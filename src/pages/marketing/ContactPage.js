@@ -164,7 +164,7 @@ export default function ContactPage() {
                   </div>
                 </div>
 
-                <div style={{ padding: '20px 24px', backgroundColor: 'var(--sp-surface-soft)', border: '1px solid var(--sp-border)', borderRadius: 'var(--sp-radius-md)' }}>
+                <div style={{ padding: '20px 24px', backgroundColor: 'var(--sp-surface-soft)', border: '1px solid var(--sp-border)', borderRadius: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--sp-navy-950)', marginBottom: 4 }}>
                     Already an Active Merchant?
                   </div>
@@ -312,7 +312,7 @@ export default function ContactPage() {
                     <button
                       type="submit"
                       className="sp-btn sp-btn-primary sp-btn-lg"
-                      style={{ width: '100%', marginTop: 8 }}
+                      style={{ width: '100%', marginTop: 8, borderRadius: 0 }}
                       disabled={submitting}
                     >
                       {submitting ? 'Sending Message...' : 'Send Message'}

@@ -124,6 +124,7 @@ export default function PricingPage() {
 
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'annual'
   const [checkoutPlan, setCheckoutPlan] = useState(null);
+  const topPlans = PLANS.filter((plan) => plan.id !== 'enterprise');
 
   useEffect(() => {
     AOS.init({
@@ -206,9 +207,9 @@ export default function PricingPage() {
               </div>
             </div>
 
-            {/* Four Core Package Cards Grid - Software Specification Format */}
+            {/* Four Core Package Cards Grid - Software Specification Format (swipeable sideways on mobile) */}
             <div className="sp-pricing-grid" role="list" aria-label="Subscription Plans">
-              {PLANS.filter((plan) => plan.id !== 'enterprise').map((plan, index) => {
+              {topPlans.map((plan, index) => {
                 const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
                 const isPayablePlan =
                   plan.id === 'starter' ||
@@ -258,7 +259,7 @@ export default function PricingPage() {
                           type="button"
                           onClick={() => setCheckoutPlan(plan.id)}
                           className={`sp-btn ${plan.featured ? 'sp-btn-primary' : 'sp-btn-secondary'}`}
-                          style={{ width: '100%' }}
+                          style={{ width: '100%', borderRadius: 0 }}
                         >
                           <span>{plan.ctaText}</span>
                           <ArrowRightIcon size={14} />
@@ -267,7 +268,7 @@ export default function PricingPage() {
                         <MarketingLink
                           href={plan.ctaHref}
                           className={`sp-btn ${plan.featured ? 'sp-btn-primary' : 'sp-btn-secondary'}`}
-                          style={{ width: '100%' }}
+                          style={{ width: '100%', borderRadius: 0 }}
                         >
                           <span>{plan.ctaText}</span>
                           <ArrowRightIcon size={14} />
@@ -307,7 +308,7 @@ export default function PricingPage() {
                         <MarketingLink
                           href={plan.ctaHref}
                           className="sp-btn sp-btn-secondary"
-                          style={{ width: '100%', maxWidth: 260 }}
+                          style={{ width: '100%', maxWidth: 260, borderRadius: 0 }}
                         >
                           <span>{plan.ctaText}</span>
                           <ArrowRightIcon size={14} />

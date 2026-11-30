@@ -1,4 +1,7 @@
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import PricingPage from './PricingPage';
@@ -50,5 +53,20 @@ describe('PricingPage layout and interactions', () => {
     expect(topGrid.querySelectorAll('.sp-pricing-doc-card')).toHaveLength(4);
     expect(belowWrap.querySelectorAll('.sp-pricing-doc-card')).toHaveLength(1);
     expect(topGrid.compareDocumentPosition(belowWrap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // All plan CTA buttons use flat corners
+    container.querySelectorAll('.sp-pricing-doc-card .sp-btn').forEach((btn) => {
+      expect(['0', '0px']).toContain(btn.style.borderRadius);
+    });
+
+    // Mobile swipe hint section is removed while sideways carousel CSS remains
+    expect(container.querySelector('.sp-mobile-swipe-bar')).toBeNull();
+    expect(screen.queryByText(/Swipe sideways to view plans/i)).not.toBeInTheDocument();
+
+    // Sections stylesheet enforces sideways horizontal carousel and flat buttons on mobile
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const cssText = fs.readFileSync(path.resolve(currentDir, '../../styles/marketing/sections.css'), 'utf8');
+    expect(cssText).toMatch(/\.sp-plan-btn,\s*\.sp-pricing-doc-card \.sp-btn\s*\{[^}]*border-radius:\s*0\s*!important;/);
+    expect(cssText).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.sp-landing-pricing-grid,\s*\.sp-pricing-grid\s*\{[^}]*display:\s*flex\s*!important;[^}]*overflow-x:\s*auto\s*!important;[^}]*scroll-snap-type:\s*x mandatory;/);
   });
 });

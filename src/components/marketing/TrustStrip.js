@@ -1,4 +1,5 @@
 import React, { forwardRef } from 'react';
+import { ChevronDownIcon } from './Icons';
 
 const CAPABILITIES = [
   {
@@ -75,7 +76,14 @@ const HOW_IT_WORKS_PRIMARY_OVERRIDES = {
 };
 
 const TrustStrip = forwardRef(function TrustStrip(
-  { activeId = '01', onSelect, showExtendedRow = false, className = '' },
+  {
+    activeId = '01',
+    onSelect,
+    expandedIds = null,
+    renderMobileDetail = null,
+    showExtendedRow = false,
+    className = '',
+  },
   ref
 ) {
   const primaryRow = showExtendedRow
@@ -85,19 +93,52 @@ const TrustStrip = forwardRef(function TrustStrip(
 
   const renderTab = (item) => {
     const isActive = activeId === item.index;
-    return (
+    const hasDropdown = typeof renderMobileDetail === 'function';
+    const isExpanded = Boolean(expandedIds && expandedIds[item.index]);
+    const panelId = `sp-mobile-feature-panel-${item.index}`;
+
+    const triggerBtn = (
       <button
-        key={item.index}
+        key={hasDropdown ? undefined : item.index}
         type="button"
         role="tab"
         aria-selected={isActive}
+        aria-expanded={hasDropdown ? isExpanded : undefined}
+        aria-controls={hasDropdown ? panelId : undefined}
         onClick={() => onSelect && onSelect(item.index)}
-        className={`sp-spec-col ${isActive ? 'active' : ''}`}
+        className={`sp-spec-col ${isActive ? 'active' : ''} ${hasDropdown ? 'has-mobile-dropdown' : ''} ${isExpanded ? 'is-expanded' : ''}`}
       >
-        <span className="sp-spec-index sp-num">{item.index}</span>
-        <h3 className="sp-spec-title">{item.title}</h3>
-        <p className="sp-spec-desc">{item.desc}</p>
+        <div className="sp-spec-head-row">
+          <div className="sp-spec-meta">
+            <span className="sp-spec-index sp-num">{item.index}</span>
+            <h3 className="sp-spec-title">{item.title}</h3>
+            <p className="sp-spec-desc">{item.desc}</p>
+          </div>
+          {hasDropdown && (
+            <span className={`sp-spec-chevron ${isExpanded ? 'open' : ''}`} aria-hidden="true">
+              <ChevronDownIcon size={18} />
+            </span>
+          )}
+        </div>
       </button>
+    );
+
+    if (!hasDropdown) return triggerBtn;
+
+    return (
+      <div key={item.index} className="sp-spec-item">
+        {triggerBtn}
+        {isExpanded && (
+          <div
+            id={panelId}
+            className="sp-spec-mobile-dropdown"
+            role="region"
+            aria-label={`${item.title} details`}
+          >
+            {renderMobileDetail(item.index)}
+          </div>
+        )}
+      </div>
     );
   };
 

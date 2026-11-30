@@ -1,8 +1,23 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { MarketingLink } from '../../utils/navigation';
-import { BrandLogoIcon } from './Icons';
+import { BrandLogoIcon, ArrowUpIcon } from './Icons';
 
 export default function MarketingFooter() {
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowBackToTop((window.pageYOffset || document.documentElement.scrollTop || 0) > 180);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const handleBackToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <footer className="sp-footer" role="contentinfo">
       <div className="sp-container">
@@ -77,6 +92,21 @@ export default function MarketingFooter() {
           </div>
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={handleBackToTop}
+        className={`sp-back-to-top ${showBackToTop ? 'is-visible' : ''}`}
+        aria-label="Back to top"
+        title="Back to top"
+        style={{
+          backgroundColor: '#800020',
+          color: '#FFFFFF',
+          borderRadius: 0,
+        }}
+      >
+        <ArrowUpIcon size={20} />
+      </button>
     </footer>
   );
 }

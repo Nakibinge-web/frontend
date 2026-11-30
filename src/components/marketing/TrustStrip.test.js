@@ -223,4 +223,53 @@ describe('LandingPage Built for businesses section', () => {
     expect(heroSection.querySelector('#hero-heading').classList.contains('sp-hero-enter')).toBe(true);
     expect(heroSection.querySelector('.sp-hero-image-wrap').classList.contains('sp-hero-enter')).toBe(true);
   });
+
+  test('toggles inline mobile feature dropdowns on click/re-click in LandingPage and HowItWorksPage and uses flat plan CTA buttons', () => {
+    window.scrollTo = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+
+    // 1. Homepage BUILT FOR BUSINESSES feature dropdown toggle + TRANSPARENT PLANS buttons & swipe bar
+    const homeRender = render(<LandingPage />);
+    const homeTabs = homeRender.getAllByRole('tab');
+    expect(homeRender.container.querySelectorAll('.sp-spec-mobile-dropdown')).toHaveLength(0);
+    expect(homeTabs[0]).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(homeTabs[0]);
+    expect(homeTabs[0]).toHaveAttribute('aria-expanded', 'true');
+    const expandedPanels = homeRender.container.querySelectorAll('.sp-spec-mobile-dropdown');
+    expect(expandedPanels).toHaveLength(1);
+    expect(expandedPanels[0].textContent).toContain('01 / Products');
+    expect(expandedPanels[0].querySelectorAll('[data-aos]')).toHaveLength(0);
+
+    // Clicking again collapses the expanded feature details
+    fireEvent.click(homeTabs[0]);
+    expect(homeTabs[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(homeRender.container.querySelectorAll('.sp-spec-mobile-dropdown')).toHaveLength(0);
+
+    // All TRANSPARENT PLANS buttons on homepage have flat corners and no mobile swipe hint bar
+    const homePlanButtons = homeRender.container.querySelectorAll('.sp-plan-btn');
+    expect(homePlanButtons.length).toBe(5);
+    homePlanButtons.forEach((btn) => {
+      expect(['0', '0px']).toContain(btn.style.borderRadius);
+    });
+    expect(homeRender.container.querySelector('.sp-mobile-swipe-bar')).toBeNull();
+
+    homeRender.unmount();
+
+    // 2. How It Works page feature dropdown toggle
+    const guideRender = render(<HowItWorksPage />);
+    const guideTabs = guideRender.getAllByRole('tab');
+    expect(guideRender.container.querySelectorAll('.sp-spec-mobile-dropdown')).toHaveLength(0);
+
+    fireEvent.click(guideTabs[0]);
+    expect(guideTabs[0]).toHaveAttribute('aria-expanded', 'true');
+    const guideDropdowns = guideRender.container.querySelectorAll('.sp-spec-mobile-dropdown');
+    expect(guideDropdowns).toHaveLength(1);
+    expect(guideDropdowns[0].textContent).toContain('How to use Products section Step-by-Step');
+
+    // Re-clicking collapses the expanded dropdown on How It Works page as well
+    fireEvent.click(guideTabs[0]);
+    expect(guideTabs[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(guideRender.container.querySelectorAll('.sp-spec-mobile-dropdown')).toHaveLength(0);
+  });
 });

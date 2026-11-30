@@ -10,6 +10,7 @@ import { usePageMeta } from '../../utils/seo';
 export default function HowItWorksPage() {
   // By default, 01 inventory is seen by the user
   const [activeFeatureId, setActiveFeatureId] = useState('01');
+  const [mobileExpandedIds, setMobileExpandedIds] = useState({});
   const [prevFeatureId, setPrevFeatureId] = useState(null);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [viewportMinHeight, setViewportMinHeight] = useState(null);
@@ -25,8 +26,9 @@ export default function HowItWorksPage() {
   const currentFeature = GUIDE_FEATURES.find((f) => f.id === activeFeatureId) || GUIDE_FEATURES[0];
   const prevFeature = prevFeatureId ? GUIDE_FEATURES.find((f) => f.id === prevFeatureId) : null;
 
-  // When a nav item is clicked: slide upward and overlay existing section
+  // When a nav item is clicked: toggle mobile accordion and update desktop viewport
   const handleSelectFeature = (id) => {
+    setMobileExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
     if (id === activeFeatureId) return;
 
     // Capture current card height so container doesn't jump during animation
@@ -97,6 +99,11 @@ export default function HowItWorksPage() {
           <TrustStrip
             activeId={activeFeatureId}
             onSelect={handleSelectFeature}
+            expandedIds={mobileExpandedIds}
+            renderMobileDetail={(id) => {
+              const feat = GUIDE_FEATURES.find((f) => f.id === id);
+              return feat ? renderFeatureContent(feat) : null;
+            }}
             showExtendedRow
           />
 

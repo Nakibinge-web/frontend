@@ -1,49 +1,174 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { MarketingLink } from '../../utils/navigation';
 import { BrandLogoIcon, MenuIcon, CloseIcon } from './Icons';
 
 export default function MarketingHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileClosing, setMobileClosing] = useState(false);
+  const closeTimerRef = useRef(null);
 
-  // Close mobile drawer on route change or ESC key
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }, []);
 
-  // Lock body scroll when mobile nav is open
-  useEffect(() => {
-    if (mobileOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [mobileOpen]);
+  const closeMobileImmediate = useCallback(() => {
+    clearCloseTimer();
+    setMobileClosing(false);
+    setMobileOpen(false);
+  }, [clearCloseTimer]);
 
-  const closeMobile = () => setMobileOpen(false);
+  const closeMobileAnimated = useCallback(() => {
+    if (!mobileOpen || mobileClosing) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+      closeMobileImmediate();
+      return;
+    }
+    clearCloseTimer();
+    setMobileClosing(true);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setMobileClosing(false);
+      setMobileOpen(false);
+    }, 1500);
+  }, [mobileOpen, mobileClosing, clearCloseTimer, closeMobileImmediate]);
+
+  const toggleMobile = useCallback(() => {
+    if (mobileOpen && !mobileClosing) {
+      closeMobileAnimated();
+    } else {
+      clearCloseTimer();
+      setMobileClosing(false);
+      setMobileOpen(true);
+    }
+  }, [mobileOpen, mobileClosing, closeMobileAnimated, clearCloseTimer]);
+
+  const handlePanelAnimationEnd = useCallback(
+    (e) => {
+      if (
+        mobileClosing &&
+        e.target === e.currentTarget &&
+        (!e.animationName || e.animationName === 'spMobileSlideOutLeft')
+      ) {
+        closeMobileImmediate();
+      }
+    },
+    [mobileClosing, closeMobileImmediate]
+  );
+
+  // Close mobile drawer on route change, ESC key, or desktop resize
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') closeMobileAnimated();
+    };
+    const handleResize = () => {
+      if (window.innerWidth > 890) closeMobileImmediate();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [closeMobileAnimated, closeMobileImmediate]);
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+
+  // Lock root vertical scroll when mobile nav is active without breaking sticky header positioning
+  const isDrawerActive = mobileOpen && !mobileClosing;
+  useEffect(() => {
+    if (!isDrawerActive) return undefined;
+
+    const root = document.documentElement;
+    const prevOverflowY = root.style.overflowY;
+    root.style.overflowY = 'hidden';
+
+    return () => {
+      root.style.overflowY = prevOverflowY;
+    };
+  }, [isDrawerActive]);
+
+  const mobileDrawer = mobileOpen ? (
+    <div
+      className={`sp-mobile-menu${mobileClosing ? ' is-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      onClick={closeMobileAnimated}
+    >
+      <div
+        className="sp-mobile-menu-panel"
+        onClick={(e) => e.stopPropagation()}
+        onAnimationEnd={handlePanelAnimationEnd}
+      >
+        <ul className="sp-mobile-nav-links">
+          <li>
+            <MarketingLink href="/" className="sp-mobile-nav-link" onClick={closeMobileImmediate}>
+              Home
+            </MarketingLink>
+          </li>
+          <li>
+            <MarketingLink href="/how-it-works" className="sp-mobile-nav-link" onClick={closeMobileImmediate}>
+              How It Works
+            </MarketingLink>
+          </li>
+          <li>
+            <MarketingLink href="/pricing" className="sp-mobile-nav-link" onClick={closeMobileImmediate}>
+              Pricing
+            </MarketingLink>
+          </li>
+          <li>
+            <MarketingLink href="/contact" className="sp-mobile-nav-link" onClick={closeMobileImmediate}>
+              Contact
+            </MarketingLink>
+          </li>
+        </ul>
+
+        <div className="sp-mobile-actions" aria-label="Account Actions">
+          <MarketingLink
+            href="/login"
+            className="sp-btn sp-btn-secondary"
+            activeClassName=""
+            onClick={closeMobileImmediate}
+          >
+            Login
+          </MarketingLink>
+          <MarketingLink
+            href="/register"
+            className="sp-btn sp-btn-primary"
+            activeClassName=""
+            onClick={closeMobileImmediate}
+          >
+            Get Started
+          </MarketingLink>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
-    <header className="sp-header" role="banner">
-      <div className="sp-container sp-header-inner">
-        {/* Brand */}
-        <MarketingLink href="/" className="sp-brand" activeClassName="" aria-label="StockPro Home">
-          <div className="sp-brand-logo-icon" aria-hidden="true">
-            <BrandLogoIcon size={18} />
-          </div>
-          <div className="sp-brand-text-wrap">
-            <span className="sp-brand-name">StockPro</span>
-            <span className="sp-brand-tagline">Inventory &amp; Sales</span>
-          </div>
-        </MarketingLink>
+    <>
+      <header className="sp-header" role="banner">
+        <div className="sp-container sp-header-inner">
+          {/* Brand */}
+          <MarketingLink href="/" className="sp-brand" activeClassName="" aria-label="StockPro Home">
+            <div className="sp-brand-logo-icon" aria-hidden="true">
+              <BrandLogoIcon size={18} />
+            </div>
+            <div className="sp-brand-text-wrap">
+              <span className="sp-brand-name">StockPro</span>
+              <span className="sp-brand-tagline">Inventory &amp; Sales</span>
+            </div>
+          </MarketingLink>
 
-        {/* Desktop Navigation */}
-        <nav className="sp-nav" aria-label="Main Navigation">
+          {/* Desktop Navigation */}
+          <nav className="sp-nav" aria-label="Main Navigation">
           <ul className="sp-nav-links">
             <li>
               <MarketingLink href="/#features" className="sp-nav-link">
@@ -82,62 +207,19 @@ export default function MarketingHeader() {
         <button
           type="button"
           className="sp-mobile-toggle"
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-expanded={mobileOpen}
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          onClick={toggleMobile}
+          aria-expanded={mobileOpen && !mobileClosing}
+          aria-label={mobileOpen && !mobileClosing ? 'Close menu' : 'Open menu'}
         >
-          {mobileOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
+          {mobileOpen && !mobileClosing ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
         </button>
       </div>
-
-      {/* Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div className="sp-mobile-menu" role="dialog" aria-modal="true" onClick={closeMobile}>
-          <div className="sp-mobile-menu-panel" onClick={(e) => e.stopPropagation()}>
-            <ul className="sp-mobile-nav-links">
-              <li>
-                <MarketingLink href="/" className="sp-mobile-nav-link" onClick={closeMobile}>
-                  Home
-                </MarketingLink>
-              </li>
-              <li>
-                <MarketingLink href="/how-it-works" className="sp-mobile-nav-link" onClick={closeMobile}>
-                  How It Works
-                </MarketingLink>
-              </li>
-              <li>
-                <MarketingLink href="/pricing" className="sp-mobile-nav-link" onClick={closeMobile}>
-                  Pricing
-                </MarketingLink>
-              </li>
-              <li>
-                <MarketingLink href="/contact" className="sp-mobile-nav-link" onClick={closeMobile}>
-                  Contact
-                </MarketingLink>
-              </li>
-            </ul>
-
-            <div className="sp-mobile-actions">
-              <MarketingLink
-                href="/login"
-                className="sp-btn sp-btn-secondary"
-                activeClassName=""
-                onClick={closeMobile}
-              >
-                Login
-              </MarketingLink>
-              <MarketingLink
-                href="/register"
-                className="sp-btn sp-btn-primary"
-                activeClassName=""
-                onClick={closeMobile}
-              >
-                Get Started
-              </MarketingLink>
-            </div>
-          </div>
-        </div>
-      )}
     </header>
+      {mobileDrawer
+        ? (typeof document !== 'undefined' && document.body
+            ? createPortal(mobileDrawer, document.body)
+            : mobileDrawer)
+        : null}
+    </>
   );
 }

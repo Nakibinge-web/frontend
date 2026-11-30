@@ -770,6 +770,55 @@ export const HOME_FEATURES = [
   },
 ];
 
+export function HomeFeatureContent({ feature, animate = true }) {
+  if (!feature) return null;
+  const IconComp = feature.icon;
+
+  return (
+    <div className="sp-editorial-row">
+      <div className="sp-editorial-text" {...(animate ? { 'data-aos': 'fade-right' } : {})}>
+        <div className="sp-editorial-eyebrow">
+          <IconComp size={14} />
+          <span>{feature.eyebrow}</span>
+        </div>
+        <h2 className="sp-editorial-title">{feature.title}</h2>
+        <p className="sp-editorial-body">{feature.body}</p>
+        <ul className="sp-editorial-checklist">
+          {feature.checklist.map((item) => (
+            <li key={item.label} className="sp-editorial-check-item">
+              <span className="sp-check-bullet"><CheckIcon size={12} /></span>
+              <span>
+                <strong>{item.label}</strong> {item.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div
+        className="sp-editorial-visual"
+        {...(animate ? { 'data-aos': 'fade-left', 'data-aos-delay': '120' } : {})}
+      >
+        <div className="sp-feature-screenshot-bar">
+          <span className="sp-feature-screenshot-title">
+            {feature.visualTitle}
+          </span>
+          <span className="sp-num sp-feature-screenshot-badge">
+            {feature.visualBadge}
+          </span>
+        </div>
+        <div className="sp-feature-screenshot-frame">
+          <img
+            src={feature.screenshot}
+            alt={feature.screenshotAlt}
+            className="sp-feature-screenshot-img"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function FeatureShowcase({ activeId = '01', textOnly = false }) {
   // If textOnly mode (StockPro Guide on How It Works page):
   if (textOnly) {
@@ -790,7 +839,6 @@ export default function FeatureShowcase({ activeId = '01', textOnly = false }) {
   }
 
   const feature = HOME_FEATURES.find((item) => item.id === activeId) || HOME_FEATURES[0];
-  const IconComp = feature.icon;
 
   return (
     <div id="features" aria-label="System Capabilities">
@@ -800,44 +848,7 @@ export default function FeatureShowcase({ activeId = '01', textOnly = false }) {
         aria-label={feature.ariaLabel}
       >
         <div className="sp-container">
-          <div className="sp-editorial-row">
-            <div className="sp-editorial-text" data-aos="fade-right">
-              <div className="sp-editorial-eyebrow">
-                <IconComp size={14} />
-                <span>{feature.eyebrow}</span>
-              </div>
-              <h2 className="sp-editorial-title">{feature.title}</h2>
-              <p className="sp-editorial-body">{feature.body}</p>
-              <ul className="sp-editorial-checklist">
-                {feature.checklist.map((item) => (
-                  <li key={item.label} className="sp-editorial-check-item">
-                    <span className="sp-check-bullet"><CheckIcon size={12} /></span>
-                    <span>
-                      <strong>{item.label}</strong> {item.text}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="sp-editorial-visual" data-aos="fade-left" data-aos-delay="120">
-              <div className="sp-feature-screenshot-bar">
-                <span className="sp-feature-screenshot-title">
-                  {feature.visualTitle}
-                </span>
-                <span className="sp-num sp-feature-screenshot-badge">
-                  {feature.visualBadge}
-                </span>
-              </div>
-              <div className="sp-feature-screenshot-frame">
-                <img
-                  src={feature.screenshot}
-                  alt={feature.screenshotAlt}
-                  className="sp-feature-screenshot-img"
-                />
-              </div>
-            </div>
-          </div>
+          <HomeFeatureContent feature={feature} animate={true} />
         </div>
       </section>
     </div>

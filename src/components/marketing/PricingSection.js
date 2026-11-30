@@ -122,6 +122,7 @@ const PRICING_PLANS = [
 export default function PricingSection() {
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [checkoutPlan, setCheckoutPlan] = useState(null);
+  const topPlans = PRICING_PLANS.filter((plan) => plan.id !== 'enterprise');
 
   const handleSelectPlan = (plan) => {
     if (plan.id === 'starter' || plan.id === 'business' || plan.id === 'business_plus') {
@@ -168,9 +169,9 @@ export default function PricingSection() {
           </div>
         </div>
 
-        {/* 4 Cards in 1 Row: Free | Starter | Business | Business Plus (B+) */}
+        {/* 4 Cards in 1 Row (swipeable sideways on mobile): Free | Starter | Business | Business Plus (B+) */}
         <div className="sp-landing-pricing-grid" role="list" aria-label="Subscription Plans">
-          {PRICING_PLANS.filter((plan) => plan.id !== 'enterprise').map((plan, index) => {
+          {topPlans.map((plan, index) => {
             const displayPrice = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
             const isPayable = plan.id === 'starter' || plan.id === 'business' || plan.id === 'business_plus';
 
@@ -212,6 +213,7 @@ export default function PricingSection() {
                       type="button"
                       onClick={() => handleSelectPlan(plan)}
                       className={`sp-btn ${plan.btnVariant} sp-plan-btn`}
+                      style={{ borderRadius: 0 }}
                     >
                       <span>{plan.ctaText}</span>
                       <ArrowRightIcon size={14} />
@@ -220,6 +222,7 @@ export default function PricingSection() {
                     <MarketingLink
                       href={plan.ctaHref}
                       className={`sp-btn ${plan.btnVariant} sp-plan-btn`}
+                      style={{ borderRadius: 0 }}
                     >
                       <span>{plan.ctaText}</span>
                       <ArrowRightIcon size={14} />
@@ -278,7 +281,7 @@ export default function PricingSection() {
                     <MarketingLink
                       href={plan.ctaHref}
                       className={`sp-btn ${plan.btnVariant} sp-plan-btn`}
-                      style={{ maxWidth: 260 }}
+                      style={{ maxWidth: 260, borderRadius: 0 }}
                     >
                       <span>{plan.ctaText}</span>
                       <ArrowRightIcon size={14} />

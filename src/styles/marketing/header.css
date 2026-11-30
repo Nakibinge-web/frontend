@@ -22,13 +22,13 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 100;
+  z-index: 1001;
   height: var(--sp-header-height);
   background-color: var(--sp-navy-950);
   border-bottom: 1px solid var(--sp-border-navy);
   box-shadow: 0 1px 3px rgba(7, 22, 41, 0.4);
   transition: background-color 0.2s ease, box-shadow 0.2s ease;
-  animation: spHeaderSlideDown 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: spHeaderSlideDown 0.65s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .sp-header-inner {
@@ -227,39 +227,58 @@
   right: 0;
   bottom: 0;
   background-color: rgba(7, 22, 41, 0.6);
-  z-index: 99;
+  z-index: 1000;
   display: flex;
   flex-direction: column;
-  animation: fadeIn 0.2s ease-out;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sp-mobile-menu.is-closing {
+  pointer-events: none;
+  animation: spMobileBackdropFadeOut 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sp-mobile-menu-panel {
   background-color: var(--sp-navy-950);
   border-bottom: 1px solid var(--sp-border-navy);
   box-shadow: var(--sp-shadow-xl);
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  padding: 20px 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  will-change: transform, opacity;
+  animation: spMobileSlideInLeft 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sp-mobile-menu.is-closing .sp-mobile-menu-panel {
+  animation: spMobileSlideOutLeft 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .sp-mobile-nav-links {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 8px;
   list-style: none;
-  padding: 0;
+  padding: 0 16px 0 0;
   margin: 0;
+  border-right: 1px solid rgba(203, 213, 225, 0.25);
+  min-width: 0;
 }
 
 .sp-mobile-nav-link {
-  font-size: 17px;
+  display: flex;
+  align-items: center;
+  font-size: 16px;
   font-weight: 600;
   color: #E2E8F0;
   text-decoration: none;
-  padding: 10px 12px;
-  border-radius: var(--sp-radius-sm);
+  padding: 9px 12px;
+  border-radius: 0;
   transition: background-color 0.5s cubic-bezier(0.4, 0, 0.2, 1), color 0.4s ease;
+  white-space: nowrap;
 }
 
 .sp-mobile-nav-link:hover,
@@ -271,19 +290,51 @@
 .sp-mobile-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--sp-border-navy);
+  justify-content: space-evenly;
+  gap: 16px;
+  padding: 4px 0 4px 16px;
+  border-top: none;
+  min-width: 0;
 }
 
 .sp-mobile-actions .sp-btn {
   width: 100%;
+  padding: 11px 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 380px) {
+  .sp-mobile-menu-panel {
+    padding: 16px 12px;
+  }
+
+  .sp-mobile-nav-links {
+    padding-right: 12px;
+    gap: 6px;
+  }
+
+  .sp-mobile-nav-link {
+    font-size: 14.5px;
+    padding: 8px 10px;
+  }
+
+  .sp-mobile-actions {
+    padding-left: 12px;
+    gap: 14px;
+  }
+
+  .sp-mobile-actions .sp-btn {
+    font-size: 13px;
+    padding: 10px 8px;
+  }
 }
 
 .sp-mobile-actions .sp-btn-secondary {
+  background-color: transparent;
   color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 0 !important;
+  box-shadow: none;
   transition: background-color 0.5s cubic-bezier(0.4, 0, 0.2, 1),
               color 0.5s cubic-bezier(0.4, 0, 0.2, 1),
               border-color 0.5s cubic-bezier(0.4, 0, 0.2, 1);
@@ -293,6 +344,12 @@
   background-color: #FFFFFF;
   color: var(--sp-navy-950, #071629);
   border-color: #FFFFFF;
+}
+
+@media (min-width: 891px) {
+  .sp-mobile-menu {
+    display: none !important;
+  }
 }
 
 @media (max-width: 890px) {
@@ -370,13 +427,57 @@
   }
 }
 
+@keyframes spMobileSlideInLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes spMobileSlideOutLeft {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes spMobileBackdropFadeOut {
+  0% {
+    background-color: rgba(7, 22, 41, 0.6);
+  }
+  100% {
+    background-color: rgba(7, 22, 41, 0);
+  }
+}
+
+@keyframes spMobileMenuFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sp-header,
   .sp-brand,
   .sp-brand-logo-icon,
   .sp-nav-links li,
   .sp-header-actions,
-  .sp-mobile-toggle {
+  .sp-mobile-toggle,
+  .sp-mobile-menu,
+  .sp-mobile-menu.is-closing,
+  .sp-mobile-menu-panel,
+  .sp-mobile-menu.is-closing .sp-mobile-menu-panel {
     animation: none !important;
     transform: none !important;
     opacity: 1 !important;
