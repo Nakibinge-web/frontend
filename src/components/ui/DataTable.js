@@ -3,6 +3,76 @@ import { theme } from '../../styles/theme';
 import Badge from './Badge';
 import EmptyState from './EmptyState';
 
+export function renderDataTableCell(column, row) {
+  if (column.render) return column.render(row[column.key], row);
+  const value = row[column.key];
+  if (column.type === 'currency') return (
+    <span style={{ fontFamily: "'DM Mono', monospace", fontFeatureSettings: "'tnum'", letterSpacing: '-0.01em', fontWeight: 500 }}>
+      UGX {parseFloat(value || 0).toLocaleString()}
+    </span>
+  );
+  if (column.type === 'date') return new Date(value).toLocaleDateString();
+  if (column.type === 'badge') {
+    const badgeProps = column.getBadgeProps ? column.getBadgeProps(value, row) : { variant: 'neutral', children: value };
+    return <Badge {...badgeProps} />;
+  }
+  if (column.type === 'number') return typeof value === 'number' ? value.toLocaleString() : value;
+  return value || '-';
+}
+
+export function MobileCardList({ columns, rows, onRowClick, renderExpanded }) {
+  return (
+    <div className="dt-mobile-cards">
+      {rows.map((row, rowIndex) => {
+        const expandedContent = renderExpanded ? renderExpanded(row, rowIndex) : null;
+        return (
+          <div
+            key={`card-${row.id || rowIndex}`}
+            className="dt-card-row"
+            style={{
+              border: '1px solid #e2e8f0',
+              padding: '12px 16px',
+              cursor: onRowClick ? 'pointer' : 'default',
+            }}
+            onClick={() => onRowClick && onRowClick(row)}
+          >
+            {columns.map((col, ci) => {
+              const hasNextField = ci < columns.length - 1;
+              return (
+                <div
+                  key={col.key || ci}
+                  className="dt-card-field"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: ci === 0 ? 2 : 8,
+                    paddingBottom: hasNextField ? 8 : 2,
+                    gap: 12,
+                    borderBottom: hasNextField ? '1px solid #e2e8f0' : 'none',
+                  }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 700, color: theme.colors.neutral[500], textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0 }}>
+                    {col.title}
+                  </span>
+                  <span style={{ fontSize: 13, color: theme.colors.neutral[700], textAlign: 'right', minWidth: 0 }}>
+                    {renderDataTableCell(col, row)}
+                  </span>
+                </div>
+              );
+            })}
+            {expandedContent && (
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+                {expandedContent}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function DataTable({ 
   columns, 
   data, 
@@ -20,7 +90,7 @@ export default function DataTable({
   const tableStyles = {
     width: '100%',
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     overflow: 'hidden',
     boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 4px 12px -2px rgba(0, 0, 0, 0.03)',
     border: '1px solid #e2e8f0'
@@ -65,23 +135,6 @@ export default function DataTable({
     borderRadius: theme.borderRadius.sm,
     height: '16px',
     animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
-  };
-
-  const renderCellContent = (column, row) => {
-    if (column.render) return column.render(row[column.key], row);
-    const value = row[column.key];
-    if (column.type === 'currency') return (
-      <span style={{ fontFamily: "'DM Mono', monospace", fontFeatureSettings: "'tnum'", letterSpacing: '-0.01em', fontWeight: 500 }}>
-        UGX {parseFloat(value || 0).toLocaleString()}
-      </span>
-    );
-    if (column.type === 'date') return new Date(value).toLocaleDateString();
-    if (column.type === 'badge') {
-      const badgeProps = column.getBadgeProps ? column.getBadgeProps(value, row) : { variant: 'neutral', children: value };
-      return <Badge {...badgeProps} />;
-    }
-    if (column.type === 'number') return typeof value === 'number' ? value.toLocaleString() : value;
-    return value || '-';
   };
 
   const handleRowHover = (e, isEntering) => {
@@ -136,7 +189,7 @@ export default function DataTable({
                 onMouseLeave={(e) => handleRowHover(e, false)}
                 onClick={() => onRowClick && onRowClick(row)}
               >
-                {columns.map((col, ci) => <td key={ci} style={cellStyles}>{renderCellContent(col, row)}</td>)}
+                {columns.map((col, ci) => <td key={ci} style={cellStyles}>{renderDataTableCell(col, row)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -144,31 +197,7 @@ export default function DataTable({
       </div>
 
       {/* Mobile card rows — hidden on desktop via CSS */}
-      <div className="dt-mobile-cards">
-        {paged.map((row, rowIndex) => (
-          <div
-            key={`card-${row.id || rowIndex}`}
-            className="dt-card-row"
-            style={{
-              borderBottom: '1px solid ' + theme.colors.neutral[100],
-              padding: '12px 16px',
-              cursor: onRowClick ? 'pointer' : 'default',
-            }}
-            onClick={() => onRowClick && onRowClick(row)}
-          >
-            {columns.map((col, ci) => (
-              <div key={ci} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '4px 0', gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: theme.colors.neutral[500], textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0, paddingTop: 2 }}>
-                  {col.title}
-                </span>
-                <span style={{ fontSize: 13, color: theme.colors.neutral[700], textAlign: 'right' }}>
-                  {renderCellContent(col, row)}
-                </span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <MobileCardList columns={columns} rows={paged} onRowClick={onRowClick} />
 
       {data.length > pageSize && (
         <PaginationBar total={data.length} page={page} pageSize={pageSize} onPageChange={setPage} />

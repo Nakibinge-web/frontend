@@ -66,7 +66,7 @@ const custS = {
     display: 'flex', alignItems: 'center', gap: 14,
     padding: '16px 18px', marginBottom: 20,
     background: 'linear-gradient(135deg, #eef2ff 0%, #f0fdf4 100%)',
-    borderRadius: 12, border: '1px solid #e0e7ff',
+    borderRadius: 0, border: '1px solid #e0e7ff',
   },
   heroIcon: {
     width: 48, height: 48, borderRadius: '50%',
@@ -81,7 +81,7 @@ const custS = {
   section: {
     display: 'flex', flexDirection: 'column', gap: 14,
     padding: '16px', background: '#f8fafc',
-    borderRadius: 12, border: '1px solid #e2e8f0',
+    borderRadius: 0, border: '1px solid #e2e8f0',
   },
   sectionTitle: {
     fontSize: 11, fontWeight: 700, color: '#6366f1',
@@ -135,12 +135,21 @@ function focusInputWrap(e, focused) {
 
 const posS = {
   searchInput: {
-    padding: '10px 14px', border: '1.5px solid #e2e8f0', borderRadius: 10,
+    padding: '10px 14px', border: '1.5px solid #e2e8f0', borderRadius: 0,
     fontSize: 14, fontFamily: 'inherit', outline: 'none', width: '100%',
     boxSizing: 'border-box', background: '#fff', color: '#0f172a',
   },
+  select: {
+    width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0',
+    borderRadius: 0, fontSize: 13.5, fontFamily: 'inherit', outline: 'none',
+    backgroundColor: '#ffffff', color: '#0f172a', boxSizing: 'border-box',
+  },
+  label: {
+    display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569',
+    textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8,
+  },
   discountInput: {
-    padding: '10px 14px', border: '1.5px solid #e2e8f0', borderRadius: 10,
+    padding: '10px 14px', border: '1.5px solid #e2e8f0', borderRadius: 0,
     fontSize: 14, fontFamily: 'inherit', outline: 'none', width: 120,
     boxSizing: 'border-box', background: '#fff', textAlign: 'right',
   },
@@ -151,7 +160,7 @@ const posS = {
   },
   productCard: {
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-    padding: '16px 12px', border: '1.5px solid #e2e8f0', borderRadius: 12,
+    padding: '16px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0,
     background: '#fff', cursor: 'pointer', textAlign: 'center',
     transition: 'border-color 0.15s, box-shadow 0.15s',
     boxShadow: '0 1px 3px rgba(0,0,0,0.04)', outline: 'none',
@@ -160,7 +169,7 @@ const posS = {
   productSku: { fontSize: 11, color: '#94a3b8' },
   productPrice: { fontSize: 13, fontWeight: 700, color: '#16a34a', marginTop: 4 },
   cartPanel: {
-    background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 14,
+    background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 0,
     display: 'flex', flexDirection: 'column', overflow: 'hidden',
     boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
   },
@@ -186,16 +195,28 @@ const posS = {
   },
   cartItemName: { fontSize: 13, fontWeight: 600, color: '#0f172a' },
   cartItemPrice: { fontSize: 11, color: '#94a3b8' },
+  cartPriceRow: { display: 'flex', alignItems: 'center', gap: 4, marginTop: 4, flexWrap: 'wrap' },
+  cartPriceInput: {
+    width: 82, padding: '3px 6px', fontSize: 12, fontWeight: 600,
+    borderRadius: 0, outline: 'none', fontFamily: 'inherit',
+    boxSizing: 'border-box', textAlign: 'right',
+  },
+  cartPriceResetBtn: {
+    background: 'none', border: 'none', padding: '0 2px',
+    color: '#3b82f6', cursor: 'pointer', fontSize: 11,
+    fontWeight: 500, textDecoration: 'underline',
+  },
   cartItemSubtotal: { fontSize: 13, fontWeight: 700, color: '#0f172a', width: '100%', textAlign: 'right', marginTop: 2 },
   qtyBtn: {
-    width: 28, height: 28, borderRadius: 6, border: '1px solid #e2e8f0',
+    width: 28, height: 28, borderRadius: 0, border: '1px solid #e2e8f0',
     background: '#f8fafc', color: '#475569', cursor: 'pointer', fontSize: 16,
     display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700,
     flexShrink: 0,
   },
   qtyInput: {
-    width: 40, textAlign: 'center', border: '1px solid #e2e8f0',
-    borderRadius: 6, padding: '4px 2px', fontSize: 13, outline: 'none',
+    width: 48, textAlign: 'center', border: '1px solid #cbd5e1',
+    borderRadius: 0, padding: '4px 2px', fontSize: 13, fontWeight: 600,
+    outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit',
   },
   removeBtn: {
     background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer',
@@ -248,18 +269,22 @@ const styles = {
   header: {
     backgroundColor: '#ffffff',
     borderBottom: '1px solid #e2e8f0',
-    display: 'flex',
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 460px) minmax(0, 1fr)',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: '16px',
+    padding: '10px 32px',
     flexShrink: 0,
-    minHeight: 64,
+    minHeight: 76,
     boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
   },
 
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing.lg
+    gap: '16px',
+    minWidth: 0,
+    justifySelf: 'start',
   },
 
   logoContainer: {
@@ -282,11 +307,14 @@ const styles = {
   },
 
   headerCenter: {
-    flex: 1,
+    width: '100%',
+    maxWidth: '460px',
+    justifySelf: 'center',
     display: 'flex',
-    justifyContent: 'center',
-    maxWidth: '500px',
-    margin: `0 ${theme.spacing.xl}`
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '6px',
+    minWidth: 0,
   },
 
   searchContainer: {
@@ -305,9 +333,9 @@ const styles = {
 
   searchInput: {
     width: '100%',
-    padding: '8px 36px 8px 38px',
+    padding: '7px 36px 7px 38px',
     border: '1px solid #e2e8f0',
-    borderRadius: 8,
+    borderRadius: 0,
     fontSize: '13.5px',
     backgroundColor: '#f8fafc',
     color: '#0f172a',
@@ -318,7 +346,10 @@ const styles = {
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing.lg
+    justifyContent: 'flex-end',
+    justifySelf: 'end',
+    gap: theme.spacing.lg,
+    minWidth: 0,
   },
 
   notificationIcon: {
@@ -332,13 +363,15 @@ const styles = {
   userInfo: {
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing.md
+    gap: '10px',
+    borderRadius: 0,
+    minWidth: 0,
   },
 
   userAvatar: {
     width: '36px',
     height: '36px',
-    borderRadius: '50%',
+    borderRadius: 0,
     backgroundColor: '#eef2ff',
     color: '#4338ca',
     border: '1px solid #c7d2fe',
@@ -346,25 +379,31 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     fontSize: '13.5px',
-    fontWeight: 700
+    fontWeight: 700,
+    flexShrink: 0,
   },
 
   userDetails: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 2
+    gap: 1,
+    minWidth: 0,
   },
 
   userName: {
     fontSize: '13.5px',
     fontWeight: 600,
-    color: '#0f172a'
+    color: '#0f172a',
+    lineHeight: 1.2,
+    whiteSpace: 'nowrap',
   },
 
   userRole: {
     fontSize: '11.5px',
     color: '#64748b',
-    fontWeight: 500
+    fontWeight: 500,
+    lineHeight: 1.2,
+    whiteSpace: 'nowrap',
   },
 
   // Container & Layout — controlled by .dash-container CSS class
@@ -454,7 +493,7 @@ const styles = {
     backgroundColor: theme.colors.danger[50],
     color: theme.colors.danger[700],
     padding: theme.spacing.lg,
-    borderRadius: theme.borderRadius.xl,
+    borderRadius: 0,
     marginBottom: theme.spacing.xl,
     display: 'flex',
     alignItems: 'center',
@@ -499,7 +538,7 @@ const styles = {
   // Content Cards
   contentCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
     overflow: 'hidden',
     boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
@@ -532,7 +571,7 @@ const styles = {
   // Alert Card
   alertCard: {
     backgroundColor: '#ffffff',
-    borderRadius: theme.borderRadius.xl,
+    borderRadius: 0,
     boxShadow: theme.shadows.md,
     border: `1px solid ${theme.colors.danger[200]}`,
     overflow: 'hidden'
@@ -567,7 +606,7 @@ const styles = {
     justifyContent: 'space-between',
     padding: theme.spacing.md,
     backgroundColor: theme.colors.neutral[50],
-    borderRadius: theme.borderRadius.lg,
+    borderRadius: 0,
     border: `1px solid ${theme.colors.neutral[200]}`
   },
 
@@ -601,7 +640,7 @@ const styles = {
   // Category Card
   categoryCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '20px 22px',
     border: '1px solid #e2e8f0',
     transition: 'all 0.15s',
@@ -642,7 +681,7 @@ const styles = {
   // Supplier Card
   supplierCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '20px 22px',
     border: '1px solid #e2e8f0',
     transition: 'all 0.15s',
@@ -696,7 +735,7 @@ const styles = {
 
   reportCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '20px 22px',
     border: '1px solid #e2e8f0',
     boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
@@ -741,7 +780,7 @@ const styles = {
   // Skeleton Loading
   skeletonCard: {
     backgroundColor: '#e2e8f0',
-    borderRadius: 12,
+    borderRadius: 0,
     height: '180px',
     animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
   }

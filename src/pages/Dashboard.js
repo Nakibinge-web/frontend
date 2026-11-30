@@ -20,9 +20,22 @@ import AiTab from './Ai';
 import UsersTab from './Users';
 import StockMovementsTab from './StockMovements';
 import InvoicesTab from './Invoices';
+import QuotationsTab from './Quotations';
 import Settings from './Settings';
-
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+import DeveloperPortal from '../developer/DeveloperPortal';
+import { isDeveloper } from '../developer/developerPermissions';
+import { API_URL as API } from '../config/api';
+import SubscriptionExpiredScreen from '../components/SubscriptionExpiredScreen';
+import {
+  computeExtendedSubscriptionExpiry,
+  isTenantSubscriptionExpired,
+  isSubscriptionExpiredResponse,
+  dispatchSubscriptionExpired,
+  hasDeveloperRole,
+  isModuleAllowedForUser,
+  getProductLimitViolation,
+  getPlanEntitlements,
+} from '../utils/subscription';
 
 const VALID_TABS = [
   'overview',
@@ -33,6 +46,7 @@ const VALID_TABS = [
   'customers',
   'sales',
   'invoices',
+  'quotations',
   'purchases',
   'stock-movements',
   'reports',
@@ -51,10 +65,262 @@ function getTabFromPath() {
   return 'overview';
 }
 
+function getSubscriptionBadge(tenant) {
+  if (!tenant) return null;
+
+  const plan = (tenant.subscription_plan || '').toLowerCase();
+  const status = (tenant.subscription_status || '').toLowerCase();
+  const expiresAt = tenant.subscription_expires_at;
+
+  const planTitle =
+    plan === 'business_plus' || plan === 'business plus' || plan === 'b+'
+      ? 'Business Plus'
+      : plan === 'business'
+      ? 'Business'
+      : plan === 'enterprise'
+      ? 'Enterprise'
+      : plan === 'starter'
+      ? 'Starter'
+      : plan === 'free'
+      ? 'Free'
+      : status === 'trial'
+      ? 'Trial'
+      : 'Subscription';
+
+  if (!expiresAt) {
+    if (['expired', 'cancelled', 'canceled', 'suspended', 'past_due'].includes(status)) {
+      return {
+        variant: 'expired',
+        text: `${planTitle}>>Expired`,
+        shortText: `${planTitle}>>Expired`,
+        subText: 'Subscription expired. Click to renew.',
+      };
+    }
+    if (status === 'trial') {
+      return {
+        variant: 'trial',
+        text: 'Free Trial>>Active',
+        shortText: 'Trial>>Active',
+        subText: 'Free trial active. Click to choose a plan.',
+      };
+    }
+    if (status === 'active') {
+      return {
+        variant: 'active',
+        text: `${planTitle}>>Active`,
+        shortText: `${planTitle}>>Active`,
+        subText: 'Subscription active. Click to manage.',
+      };
+    }
+    return null;
+  }
+
+  const expiryDate = new Date(expiresAt);
+  if (isNaN(expiryDate.getTime())) {
+    return {
+      variant: 'active',
+      text: `${planTitle}>>Active`,
+      shortText: `${planTitle}>>Active`,
+      subText: 'Subscription active. Click to manage.',
+    };
+  }
+
+  const now = new Date();
+  const diffMs = expiryDate.getTime() - now.getTime();
+  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+  if (diffMs <= 0) {
+    const expiredDays = Math.max(0, Math.floor(Math.abs(diffMs) / (1000 * 60 * 60 * 24)));
+    return {
+      variant: 'expired',
+      text: `${planTitle}>>Expired`,
+      shortText: `${planTitle}>>Expired`,
+      subText:
+        expiredDays === 0
+          ? 'Expired today. Click to renew.'
+          : `Expired ${expiredDays} day${expiredDays === 1 ? '' : 's'} ago. Click to renew.`,
+    };
+  }
+
+  if (diffDays === 0) {
+    return {
+      variant: 'warning',
+      text: `${planTitle}>>Expires today`,
+      shortText: `${planTitle}>>Today`,
+      subText: 'Subscription expires today. Click to renew.',
+    };
+  }
+
+  if (diffDays === 1) {
+    return {
+      variant: 'warning',
+      text: `${planTitle}>>1 day left`,
+      shortText: `${planTitle}>>1d left`,
+      subText: 'Renews tomorrow. Click to manage.',
+    };
+  }
+
+  if (diffDays <= 7) {
+    return {
+      variant: 'warning',
+      text: `${planTitle}>>${diffDays} days left`,
+      shortText: `${planTitle}>>${diffDays}d left`,
+      subText: `Expires on ${expiryDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}. Click to manage.`,
+    };
+  }
+
+  return {
+    variant: 'active',
+    text: `${planTitle}>>${diffDays} days left`,
+    shortText: `${planTitle}>>${diffDays}d left`,
+    subText: `Valid until ${expiryDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}. Click to manage.`,
+  };
+}
+
+function getPillColors(variant) {
+  switch (variant) {
+    case 'expired':
+      return {
+        bg: '#fef2f2',
+        border: '#fecaca',
+        color: '#991b1b',
+        dot: '#dc2626',
+      };
+    case 'warning':
+      return {
+        bg: '#fffbeb',
+        border: '#fde68a',
+        color: '#92400e',
+        dot: '#f59e0b',
+      };
+    case 'trial':
+      return {
+        bg: '#f8fafc',
+        border: '#cbd5e1',
+        color: '#334155',
+        dot: '#64748b',
+      };
+    case 'active':
+    default:
+      return {
+        bg: '#f0fdf4',
+        border: '#bbf7d0',
+        color: '#166534',
+        dot: '#22c55e',
+      };
+  }
+}
+
 export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [activeTab, setActiveTabState] = useState(getTabFromPath);
+  const [settingsInitialTab, setSettingsInitialTab] = useState('branding');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [viewDevPortal, setViewDevPortal] = useState(false);
+  const [subscriptionBlock, setSubscriptionBlock] = useState(null);
+  const [, setExpiryCheckTick] = useState(0);
   const { toasts, toast, remove } = useToast();
+
+  const canAccessDeveloperPortal = isDeveloper(user);
+  const hasDevRole = hasDeveloperRole(user);
+
+  useEffect(() => {
+    if (viewDevPortal && !canAccessDeveloperPortal) {
+      setViewDevPortal(false);
+    }
+  }, [viewDevPortal, canAccessDeveloperPortal]);
+
+  // Subscription info & pill colors computed from current tenant state
+  // Users with the 'developer' role retain full feature access even if unpaid or expired
+  const isSubscriptionBlocked = !hasDevRole && isTenantSubscriptionExpired(user?.tenant, subscriptionBlock);
+  const subBadge = getSubscriptionBadge(user?.tenant);
+  const pillColors = subBadge ? getPillColors(subBadge.variant) : null;
+
+  // Sync latest user/tenant profile from server on mount
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API}/users/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    })
+      .then(async (res) => {
+        const resData = await res.json().catch(() => null);
+        return { status: res.status, resData };
+      })
+      .then(({ status, resData }) => {
+        if (isSubscriptionExpiredResponse(status, resData)) {
+          setSubscriptionBlock(resData);
+          setLoading(false);
+          dispatchSubscriptionExpired(resData);
+          return;
+        }
+        if (
+          resData &&
+          resData.success &&
+          resData.data &&
+          typeof resData.data === 'object' &&
+          !Array.isArray(resData.data) &&
+          (resData.data.id || resData.data.email || resData.data.tenant) &&
+          onUserUpdate
+        ) {
+          onUserUpdate(resData.data);
+          if (isTenantSubscriptionExpired(resData.data?.tenant)) {
+            setLoading(false);
+          } else {
+            setSubscriptionBlock(null);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [token, onUserUpdate]);
+
+  // Lock active session immediately when subscription expires while open
+  useEffect(() => {
+    const expiresAt = user?.tenant?.subscription_expires_at;
+    if (!expiresAt) return undefined;
+    const expiryMs = new Date(expiresAt).getTime();
+    if (Number.isNaN(expiryMs)) return undefined;
+
+    if (expiryMs <= Date.now()) {
+      setLoading(false);
+      return undefined;
+    }
+
+    const timer = setInterval(() => {
+      if (Date.now() >= expiryMs) {
+        setExpiryCheckTick((n) => n + 1);
+        setLoading(false);
+        clearInterval(timer);
+      }
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [user?.tenant?.subscription_expires_at]);
+
+  // Listen for real-time subscription update and expiration events
+  useEffect(() => {
+    const handleSubUpdated = (e) => {
+      if (e.detail) {
+        setSubscriptionBlock(null);
+        if (onUserUpdate) {
+          onUserUpdate(e.detail);
+        }
+      }
+    };
+    const handleSubExpired = (e) => {
+      if (e.detail) {
+        setSubscriptionBlock(e.detail);
+        setLoading(false);
+      }
+    };
+    window.addEventListener('subscription_updated', handleSubUpdated);
+    window.addEventListener('subscription_expired', handleSubExpired);
+    return () => {
+      window.removeEventListener('subscription_updated', handleSubUpdated);
+      window.removeEventListener('subscription_expired', handleSubExpired);
+    };
+  }, [onUserUpdate]);
 
   const setActiveTab = useCallback((tabId, replace = false) => {
     setActiveTabState(tabId);
@@ -120,6 +386,22 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [limitModal, setLimitModal] = useState(null);
+
+  useEffect(() => {
+    const handleLimitReached = (e) => {
+      const detail = e?.detail || {};
+      if (detail.message) {
+        setShowAddProduct(false);
+        setLimitModal({
+          title: detail.code === 'USER_LIMIT_REACHED' ? 'User Limit Reached' : 'Product Limit Reached',
+          message: detail.message,
+        });
+      }
+    };
+    window.addEventListener('subscription_limit_reached', handleLimitReached);
+    return () => window.removeEventListener('subscription_limit_reached', handleLimitReached);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
@@ -136,17 +418,35 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
       const safeJson = async (res) => {
         if (!res.ok) {
+          if (res.status === 403) {
+            try {
+              const errData = await res.clone().json();
+              if (isSubscriptionExpiredResponse(res.status, errData)) {
+                setSubscriptionBlock(errData);
+                dispatchSubscriptionExpired(errData);
+              }
+            } catch {
+              // Ignore non-JSON error responses
+            }
+          }
           console.warn(`API ${res.url} returned ${res.status}`);
           return { data: [] };
         }
         try { return await res.json(); } catch { return { data: [] }; }
       };
 
+      const allowSuppliers = isModuleAllowedForUser(user?.tenant, 'suppliers', user);
+      const allowCustomers = isModuleAllowedForUser(user?.tenant, 'customers', user);
+
       const [productsRes, categoriesRes, suppliersRes, customersRes, salesRes, purchasesRes, lowStockRes, stockMovementsRes] = await Promise.all([
         fetch(`${API}/products?tenant_id=${user.tenant_id}`, { headers }),
         fetch(`${API}/categories?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/suppliers?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/customers?tenant_id=${user.tenant_id}`, { headers }),
+        allowSuppliers
+          ? fetch(`${API}/suppliers?tenant_id=${user.tenant_id}`, { headers })
+          : Promise.resolve(null),
+        allowCustomers
+          ? fetch(`${API}/customers?tenant_id=${user.tenant_id}`, { headers })
+          : Promise.resolve(null),
         fetch(`${API}/sales?tenant_id=${user.tenant_id}`, { headers }),
         fetch(`${API}/purchases?tenant_id=${user.tenant_id}`, { headers }),
         fetch(`${API}/products/low-stock?tenant_id=${user.tenant_id}`, { headers }),
@@ -156,8 +456,8 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       const [products, categories, suppliers, customers, sales, purchases, lowStock, stockMovements] = await Promise.all([
         safeJson(productsRes),
         safeJson(categoriesRes),
-        safeJson(suppliersRes),
-        safeJson(customersRes),
+        suppliersRes ? safeJson(suppliersRes) : Promise.resolve({ data: [] }),
+        customersRes ? safeJson(customersRes) : Promise.resolve({ data: [] }),
         safeJson(salesRes),
         safeJson(purchasesRes),
         safeJson(lowStockRes),
@@ -187,7 +487,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     } finally {
       setLoading(false);
     }
-  }, [user.tenant_id, token]);
+  }, [user, token]);
 
   // Lightweight refresh for notifications only (doesn't show loading spinner)
   const refreshNotifications = useCallback(async () => {
@@ -199,7 +499,20 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       };
 
       const safeJson = async (res) => {
-        if (!res.ok) return { data: [] };
+        if (!res.ok) {
+          if (res.status === 403) {
+            try {
+              const errData = await res.clone().json();
+              if (isSubscriptionExpiredResponse(res.status, errData)) {
+                setSubscriptionBlock(errData);
+                dispatchSubscriptionExpired(errData);
+              }
+            } catch {
+              // Ignore non-JSON error responses
+            }
+          }
+          return { data: [] };
+        }
         try { return await res.json(); } catch { return { data: [] }; }
       };
 
@@ -233,29 +546,95 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     }
   }, [user.tenant_id, token]);
 
-  const handleAddProduct = (newProduct) => {
-    setData(prev => ({
-      ...prev,
-      products: [...prev.products, newProduct],
-      stats: {
-        ...prev.stats,
-        totalProducts: prev.stats.totalProducts + 1
-      }
-    }));
+  const handleAddProduct = (newProductOrArray) => {
+    const addedList = Array.isArray(newProductOrArray) ? newProductOrArray : [newProductOrArray];
+    if (addedList.length === 0) {
+      setShowAddProduct(false);
+      return;
+    }
+
+    setData(prev => {
+      const existingCatIds = new Set(prev.categories.map(c => String(c.id)));
+      const newCategories = [];
+      addedList.forEach(item => {
+        if (item?.category && !existingCatIds.has(String(item.category.id))) {
+          existingCatIds.add(String(item.category.id));
+          newCategories.push(item.category);
+        }
+      });
+
+      return {
+        ...prev,
+        products: [...prev.products, ...addedList],
+        categories: newCategories.length > 0 ? [...prev.categories, ...newCategories] : prev.categories,
+        stats: {
+          ...prev.stats,
+          totalProducts: prev.stats.totalProducts + addedList.length,
+        },
+      };
+    });
     setShowAddProduct(false);
   };
 
+  const handleSubscriptionRestored = useCallback(
+    (tx) => {
+      setSubscriptionBlock(null);
+      if (onUserUpdate) {
+        const subMeta = tx?.tenant_subscription || {};
+        const nextPlan =
+          subMeta.subscription_plan ||
+          subMeta.plan ||
+          tx?.plan_id ||
+          tx?.plan ||
+          user?.tenant?.subscription_plan ||
+          'starter';
+        const serverExpiry = subMeta.subscription_expires_at || subMeta.expires_at || null;
+        onUserUpdate((prevUser) => {
+          if (!prevUser) return prevUser;
+          const entitlement = getPlanEntitlements({ subscription_plan: nextPlan });
+          return {
+            ...prevUser,
+            tenant: {
+              ...(prevUser.tenant || {}),
+              subscription_plan: nextPlan,
+              subscription_status: subMeta.subscription_status || subMeta.status || 'active',
+              subscription_expires_at: computeExtendedSubscriptionExpiry(
+                prevUser.tenant,
+                nextPlan,
+                tx?.billing_cycle || 'monthly',
+                serverExpiry
+              ),
+              is_subscription_expired: false,
+              ...(subMeta.enabled_modules
+                ? { enabled_modules: subMeta.enabled_modules }
+                : entitlement?.allowedModules
+                  ? { enabled_modules: entitlement.allowedModules }
+                  : {}),
+              ...(subMeta.plan_limits ? { plan_limits: subMeta.plan_limits } : {}),
+            },
+          };
+        });
+      }
+    },
+    [onUserUpdate, user?.tenant?.subscription_plan]
+  );
+
   useEffect(() => {
+    if (isSubscriptionBlocked) {
+      setLoading(false);
+      return undefined;
+    }
+
     fetchData();
-    
+
     // Lightweight auto-refresh for notifications every 30 seconds
     // Only updates stock levels, recent sales, and recent purchases
     const notificationRefreshInterval = setInterval(() => {
       refreshNotifications();
     }, 30000); // 30 seconds
-    
+
     return () => clearInterval(notificationRefreshInterval);
-  }, [fetchData, refreshNotifications]);
+  }, [fetchData, refreshNotifications, isSubscriptionBlocked]);
 
   // ── Global search ──────────────────────────────────────────────────────────
   const handleSearch = (q) => {
@@ -295,31 +674,238 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     setSearchOpen(false);
   };
 
-  const isOwnerOrAdmin = user.roles && user.roles.some(r => ['owner', 'admin'].includes(r.name));
+  const isOwner = Boolean(
+    (user.roles && user.roles.some(r => r.name === 'owner')) ||
+    user.role === 'owner' ||
+    user.is_owner
+  );
+  const isOwnerOrAdmin = isOwner || Boolean(user.roles && user.roles.some(r => ['admin'].includes(r.name)));
 
-  // Returns true if the user has a given permission (via any role) OR is owner/admin
+  // Tenant enabled modules + package entitlement check
+  const tenantProfile = user?.tenant;
+  const isModuleEnabled = useCallback((modId) => {
+    if (modId === 'overview' || modId === 'settings' || modId === 'users' || modId === 'modules') return true;
+    if (hasDevRole) return true;
+    return isModuleAllowedForUser(tenantProfile, modId, user);
+  }, [tenantProfile, user, hasDevRole]);
+
+  // Redirect to overview if current tab is toggled off or excluded from plan
+  useEffect(() => {
+    if (!isModuleEnabled(activeTab)) {
+      setActiveTab('overview');
+    }
+  }, [activeTab, isModuleEnabled, setActiveTab]);
+
+  // Returns true if the user has a given permission (via any role), is owner/admin, or has the 'developer' role
   const hasPermission = (perm) => {
-    if (isOwnerOrAdmin) return true;
+    if (isOwnerOrAdmin || hasDevRole) return true;
     return (user.roles || []).some(role =>
       (role.permissions || []).some(p => p.name === perm)
     );
   };
 
-  const menuItems = [
-    { id: 'overview', label: 'Overview', icon: '📊', color: 'primary' },
-    ...(hasPermission('sales.create') ? [{ id: 'pos', label: 'POS', icon: '🖥️', color: 'success' }] : []),
-    ...(hasPermission('products.view') ? [{ id: 'products', label: 'Products', icon: '📦', color: 'success' }] : []),
-    ...(hasPermission('categories.view') ? [{ id: 'categories', label: 'Categories', icon: '🏷️', color: 'warning' }] : []),
-    ...(hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭', color: 'neutral' }] : []),
-    ...(hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers', icon: '👥', color: 'primary' }] : []),
-    ...(hasPermission('sales.view') ? [{ id: 'sales', label: 'Sales', icon: '💰', color: 'success' }] : []),
-    ...(hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄', color: 'primary' }] : []),
-    ...(hasPermission('purchases.view') ? [{ id: 'purchases', label: 'Purchases', icon: '🛒', color: 'primary' }] : []),
-    ...(hasPermission('stock.view') ? [{ id: 'stock-movements', label: 'Stock Movements', icon: '🔄', color: 'neutral' }] : []),
-    ...(hasPermission('sales.report') || hasPermission('purchases.report') ? [{ id: 'reports', label: 'Reports', icon: '📈', color: 'danger' }] : []),
-    { id: 'ai', label: 'AI Assistant', icon: '🤖', color: 'primary' },
-    ...(isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view') ? [{ id: 'users', label: 'Users', icon: '🔑', color: 'primary' }] : []),
+  const openAddProductModal = useCallback(() => {
+    const limitMessage = getProductLimitViolation(user?.tenant, data.products.length, 1, user);
+    if (limitMessage) {
+      setLimitModal({
+        title: 'Product Limit Reached',
+        message: limitMessage,
+      });
+      return;
+    }
+    setShowAddProduct(true);
+  }, [user, data.products.length]);
+
+  const reportsModuleEnabled = isModuleEnabled('reports');
+  const canRunReportAutomation =
+    isOwnerOrAdmin ||
+    hasPermission('reports.configure_automation') ||
+    hasPermission('sales.report');
+
+  // Global background report automation scheduler so scheduled/looped reports
+  // execute on time regardless of which Dashboard tab is currently active.
+  useEffect(() => {
+    if (!token || isSubscriptionBlocked || !reportsModuleEnabled || !canRunReportAutomation) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    let exactTimer = null;
+
+    const clearExactTimer = () => {
+      if (exactTimer) {
+        clearTimeout(exactTimer);
+        exactTimer = null;
+      }
+    };
+
+    const runCheckDue = async () => {
+      if (cancelled || inFlight) return false;
+      inFlight = true;
+      try {
+        const res = await fetch(`${API}/report-preferences/check-due`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok || cancelled) return false;
+
+        const json = await res.json();
+        if (cancelled) return false;
+
+        const generated = Array.isArray(json?.generated) ? json.generated : [];
+        if (generated.length > 0) {
+          const labelList = generated
+            .map((g) => g.saved_report?.title || String(g.report_type || 'Report').replace(/_/g, ' '))
+            .join(', ');
+          toast.success(
+            'Automated Report Saved',
+            `${labelList} generated and added to Saved Reports.`
+          );
+          window.dispatchEvent(
+            new CustomEvent('automated_reports_generated', { detail: generated })
+          );
+        }
+        return true;
+      } catch (err) {
+        console.error('Background automation check failed:', err);
+        return false;
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const scheduleNextFromPreferences = async () => {
+      if (cancelled) return;
+      try {
+        const res = await fetch(`${API}/report-preferences`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok || cancelled) return;
+
+        const json = await res.json();
+        if (cancelled || !Array.isArray(json?.data)) return;
+
+        const activeTimestamps = json.data
+          .filter((p) => p.is_enabled && p.next_run_at)
+          .map((p) => new Date(p.next_run_at).getTime())
+          .filter((ms) => !Number.isNaN(ms));
+
+        clearExactTimer();
+        if (activeTimestamps.length === 0) return;
+
+        const earliestMs = Math.min(...activeTimestamps);
+        const delayMs = earliestMs - Date.now();
+        // Wait at least 500ms if already due to prevent tight retry loops; max ~24.8 days for setTimeout.
+        const safeWaitMs = Math.min(Math.max(delayMs + 350, 500), 2147483647);
+
+        exactTimer = setTimeout(async () => {
+          const ok = await runCheckDue();
+          if (ok && !cancelled) {
+            scheduleNextFromPreferences();
+          }
+        }, safeWaitMs);
+      } catch (err) {
+        console.error('Failed to schedule next automated report check:', err);
+      }
+    };
+
+    const handlePrefsUpdated = () => {
+      scheduleNextFromPreferences();
+    };
+
+    window.addEventListener('report_preferences_updated', handlePrefsUpdated);
+
+    runCheckDue().then((ok) => {
+      if (ok && !cancelled) {
+        scheduleNextFromPreferences();
+      } else if (!cancelled) {
+        scheduleNextFromPreferences();
+      }
+    });
+
+    const pollInterval = setInterval(async () => {
+      const ok = await runCheckDue();
+      if (ok && !cancelled) {
+        scheduleNextFromPreferences();
+      }
+    }, 10000);
+
+    return () => {
+      cancelled = true;
+      clearExactTimer();
+      clearInterval(pollInterval);
+      window.removeEventListener('report_preferences_updated', handlePrefsUpdated);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, isSubscriptionBlocked, reportsModuleEnabled, canRunReportAutomation]);
+
+  const menuGroups = [
+    {
+      title: 'Operations',
+      items: [
+        { id: 'overview', label: 'Overview', icon: '📊' },
+        ...(isModuleEnabled('pos') && hasPermission('sales.create') ? [{ id: 'pos', label: 'POS Terminal', icon: '🖥️' }] : []),
+        ...(isModuleEnabled('sales') && hasPermission('sales.view') ? [{ id: 'sales', label: 'Sales History', icon: '💰' }] : []),
+        ...(isModuleEnabled('invoices') && hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄' }] : []),
+        ...(isModuleEnabled('quotations') && hasPermission('sales.view') ? [{ id: 'quotations', label: 'Quotations', icon: '📋' }] : []),
+        ...(isModuleEnabled('purchases') && hasPermission('purchases.view') ? [{ id: 'purchases', label: 'Purchases', icon: '🛒' }] : []),
+        ...(isModuleEnabled('stock-movements') && hasPermission('stock.view') ? [{ id: 'stock-movements', label: 'Stock Movements', icon: '🔄' }] : []),
+        ...(isModuleEnabled('reports') && (hasPermission('sales.report') || hasPermission('purchases.report')) ? [{ id: 'reports', label: 'Analytics & Reports', icon: '📈' }] : []),
+      ]
+    },
+    {
+      title: 'Catalog & Inventory',
+      items: [
+        ...(isModuleEnabled('products') && hasPermission('products.view') ? [{ id: 'products', label: 'Products & Stock', icon: '📦' }] : []),
+        ...(isModuleEnabled('categories') && hasPermission('categories.view') ? [{ id: 'categories', label: 'Categories', icon: '🏷️' }] : []),
+        ...(isModuleEnabled('suppliers') && hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭' }] : []),
+      ]
+    },
+    {
+      title: 'CRM & Relations',
+      items: [
+        ...(isModuleEnabled('customers') && hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers (CRM)', icon: '👥' }] : []),
+      ]
+    },
+    {
+      title: 'System & Intelligence',
+      items: [
+        ...(isModuleEnabled('ai') ? [{ id: 'ai', label: 'AI Assistant', icon: '🤖' }] : []),
+        ...(isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view') ? [{ id: 'users', label: 'User Control', icon: '🔑' }] : []),
+        ...(isOwner || hasDevRole ? [{ id: 'modules', label: 'Modules', icon: '🧩' }] : []),
+        { id: 'settings', label: 'System Settings', icon: '⚙️' }
+      ]
+    }
   ];
+
+  if (viewDevPortal && canAccessDeveloperPortal) {
+    return (
+      <DeveloperPortal
+        user={user}
+        token={token}
+        onLogout={onLogout}
+        onSwitchToApp={() => setViewDevPortal(false)}
+      />
+    );
+  }
+
+  if (isSubscriptionBlocked) {
+    return (
+      <SubscriptionExpiredScreen
+        user={user}
+        blockedInfo={subscriptionBlock}
+        onLogout={onLogout}
+        onSubscriptionRestored={handleSubscriptionRestored}
+      />
+    );
+  }
 
   if (loading) {
     return (
@@ -337,7 +923,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
       {/* Header */}
       <header style={styles.header} className="dash-header">
-        <div style={styles.headerLeft}>
+        <div style={styles.headerLeft} className="dash-header-left">
           {/* Hamburger — mobile only */}
           <button
             className="ham-btn"
@@ -352,26 +938,30 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           </button>
 
           {/* Clean enterprise brand badge matching login */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="header-brand" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             {user.tenant?.logo_url ? (
               <img
                 src={user.tenant.logo_url}
                 alt={`${user.tenant?.name || 'Business'} logo`}
+                className="header-brand-logo"
                 style={{
                   width: 32, height: 32, objectFit: 'contain',
-                  borderRadius: 8, flexShrink: 0,
+                  borderRadius: 0, flexShrink: 0,
                   border: '1px solid #e2e8f0',
                   background: '#ffffff'
                 }}
               />
             ) : (
-              <div style={{
-                width: 32, height: 32,
-                backgroundColor: '#4f46e5', color: '#ffffff',
-                borderRadius: 8, display: 'flex', alignItems: 'center',
-                justifyContent: 'center', flexShrink: 0,
-                boxShadow: '0 1px 3px rgba(79, 70, 229, 0.3)'
-              }}>
+              <div
+                className="header-brand-logo"
+                style={{
+                  width: 32, height: 32,
+                  backgroundColor: '#4f46e5', color: '#ffffff',
+                  borderRadius: 0, display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', flexShrink: 0,
+                  boxShadow: '0 1px 3px rgba(79, 70, 229, 0.3)'
+                }}
+              >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                   <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
@@ -379,20 +969,41 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 </svg>
               </div>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <span className="header-brand-name" style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {user.tenant?.name || 'StockPro'}
               </span>
-              <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500, letterSpacing: '0.01em' }}>
-                {user.tenant?.name ? 'Inventory & Sales' : 'Enterprise'}
+              {!user.tenant?.name && (
+                <span className="header-brand-subtitle" style={{ fontSize: 11, color: '#64748b', fontWeight: 500, letterSpacing: '0.01em' }}>
+                  Enterprise
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="header-left-divider"
+            style={{ width: 1, height: 28, backgroundColor: '#e2e8f0', flexShrink: 0 }}
+          />
+
+          <div style={styles.userInfo} className="header-user-info">
+            <div style={styles.userAvatar} className="header-user-avatar">
+              {(user?.name || user?.username || 'U').charAt(0).toUpperCase()}
+            </div>
+            <div style={{ ...styles.userDetails }} className="user-details-text">
+              <span style={styles.userName} className="header-user-name">{user?.name || user?.username || 'User'}</span>
+              <span style={styles.userRole} className="header-user-role">
+                {user?.roles && user.roles.length > 0
+                  ? user.roles.map(r => r.name).join(', ')
+                  : (user?.role || 'No role')}
               </span>
             </div>
           </div>
         </div>
 
         <div style={styles.headerCenter} className="header-search">
-          <div style={{ ...styles.searchContainer, position: 'relative' }}>
-            <span style={{
+          <div style={{ ...styles.searchContainer, position: 'relative' }} className="header-search-input-wrap">
+            <span className="header-search-icon" style={{
               position: 'absolute',
               left: 12,
               top: '50%',
@@ -417,7 +1028,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
               onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
             />
-            <span style={{
+            <span className="header-search-shortcut" style={{
               position: 'absolute',
               right: 12,
               top: '50%',
@@ -428,7 +1039,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               color: '#94a3b8',
               background: '#f1f5f9',
               border: '1px solid #e2e8f0',
-              borderRadius: 4,
+              borderRadius: 0,
               pointerEvents: 'none'
             }}>
               /
@@ -443,7 +1054,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 zIndex: 1000,
                 background: '#ffffff',
                 border: '1px solid #e2e8f0',
-                borderRadius: 12,
+                borderRadius: 0,
                 boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04)',
                 overflow: 'hidden',
               }}>
@@ -486,11 +1097,55 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               </div>
             )}
           </div>
+
+          {/* Topbar Subscription Days Left Badge */}
+          {subBadge && pillColors && (
+            <button
+              type="button"
+              className="sub-topbar-pill"
+              onClick={() => {
+                setSettingsInitialTab('subscription');
+                setActiveTab('settings');
+              }}
+              title={subBadge.subText ? `${subBadge.subText} (Click to manage subscription)` : 'Subscription Settings'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '3px 12px',
+                borderRadius: 0,
+                fontSize: 11.5,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                border: `1px solid ${pillColors.border}`,
+                backgroundColor: pillColors.bg,
+                color: pillColors.color,
+                transition: 'all 0.15s ease',
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  backgroundColor: pillColors.dot,
+                  flexShrink: 0,
+                }}
+              />
+              <span className="sub-pill-text-long">{subBadge.text}</span>
+              <span className="sub-pill-text-short">{subBadge.shortText}</span>
+            </button>
+          )}
         </div>
 
-        <div style={styles.headerRight}>
+        <div style={styles.headerRight} className="dash-header-right">
           <div 
-            className="resp-hide"
+            className="header-notif-wrap"
+            aria-label="Notifications"
             style={{ ...styles.notificationIcon, color: '#64748b', fontSize: '18px', position: 'relative', cursor: 'pointer' }}
             onClick={() => setShowNotifications(!showNotifications)}
           >
@@ -519,7 +1174,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
             )}
             
             {showNotifications && (
-              <div style={{
+              <div className="header-notifications-dropdown" style={{
                 position: 'absolute',
                 top: '100%',
                 right: 0,
@@ -529,7 +1184,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 overflowY: 'auto',
                 background: '#fff',
                 border: '1.5px solid #e2e8f0',
-                borderRadius: 12,
+                borderRadius: 0,
                 boxShadow: '0 10px 40px rgba(0,0,0,0.12)',
                 zIndex: 1000
               }}
@@ -699,22 +1354,34 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               </div>
             )}
           </div>
-          <div style={styles.userInfo}>
-            <div style={styles.userAvatar}>
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-            <div style={{ ...styles.userDetails }} className="user-details-text">
-              <span style={styles.userName}>{user.name}</span>
-              <span style={styles.userRole}>
-                {user.roles && user.roles.length > 0
-                  ? user.roles.map(r => r.name).join(', ')
-                  : 'No role'}
-              </span>
-            </div>
-          </div>
-          <Button variant="secondary" size="sm" onClick={onLogout}>
+          {canAccessDeveloperPortal && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="header-dev-btn"
+              onClick={() => setViewDevPortal(true)}
+              style={{ backgroundColor: '#4338ca', borderColor: '#4338ca', whiteSpace: 'nowrap', borderRadius: 0 }}
+            >
+              ⚡ Developer Portal
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            className="header-logout-btn"
+            aria-label="Logout"
+            title="Logout"
+            onClick={onLogout}
+            style={{ borderRadius: 0 }}
+          >
             <span className="logout-text-long">Logout</span>
-            <span className="logout-text-short">✕</span>
+            <span className="logout-text-short" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </span>
           </Button>
         </div>
       </header>
@@ -741,95 +1408,74 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               </button>
             </div>
 
-            {/* Main nav items — preserving all icons */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {menuItems.filter(i => i.id !== 'users').map(item => (
-                <button
-                  key={item.id}
-                  style={{
-                    ...styles.menuItem,
-                    ...(activeTab === item.id ? styles.menuItemActive : {})
-                  }}
-                  onClick={() => { setActiveTab(item.id); setMobileNavOpen(false); }}
-                  onMouseEnter={e => {
-                    if (activeTab !== item.id) {
-                      e.currentTarget.style.background = '#f8fafc';
-                      e.currentTarget.style.color = '#0f172a';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (activeTab !== item.id) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = '#475569';
-                    }
-                  }}
-                >
-                  <span style={styles.menuIcon}>{item.icon}</span>
-                  <span style={styles.menuLabel}>{item.label}</span>
-                  {activeTab === item.id && <div style={styles.activeIndicator} />}
-                </button>
-              ))}
+            {/* Grouped Nav Sections */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, overflowY: 'auto', flex: 1, paddingRight: 4 }}>
+              {menuGroups.map((group, groupIdx) => {
+                const validItems = group.items;
+                if (!validItems || validItems.length === 0) return null;
+                return (
+                  <div key={groupIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <p style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      color: '#94a3b8',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      padding: '0 8px',
+                      margin: '0 0 4px 0'
+                    }}>
+                      {group.title}
+                    </p>
+                    {validItems.map(item => {
+                      const isItemActive =
+                        item.id === 'modules'
+                          ? activeTab === 'settings' && settingsInitialTab === 'modules'
+                          : item.id === 'settings'
+                            ? activeTab === 'settings' && settingsInitialTab !== 'modules'
+                            : activeTab === item.id;
+
+                      return (
+                        <button
+                          key={item.id}
+                          style={{
+                            ...styles.menuItem,
+                            ...(isItemActive ? styles.menuItemActive : {})
+                          }}
+                          onClick={() => {
+                            if (item.id === 'modules') {
+                              setSettingsInitialTab('modules');
+                              setActiveTab('settings');
+                            } else if (item.id === 'settings') {
+                              setSettingsInitialTab('branding');
+                              setActiveTab('settings');
+                            } else {
+                              setActiveTab(item.id);
+                            }
+                            setMobileNavOpen(false);
+                          }}
+                          onMouseEnter={e => {
+                            if (!isItemActive) {
+                              e.currentTarget.style.background = '#f8fafc';
+                              e.currentTarget.style.color = '#0f172a';
+                            }
+                          }}
+                          onMouseLeave={e => {
+                            if (!isItemActive) {
+                              e.currentTarget.style.background = 'transparent';
+                              e.currentTarget.style.color = '#475569';
+                            }
+                          }}
+                        >
+                          <span style={styles.menuIcon}>{item.icon}</span>
+                          <span style={styles.menuLabel}>{item.label}</span>
+                          {isItemActive && <div style={styles.activeIndicator} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
-
-            {/* Spacer pushes admin section to bottom */}
-            <div style={{ flex: 1 }} />
-
-            {/* Admin section */}
-            {(isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view')) && (
-              <div>
-                <div style={{ height: 1, background: '#f1f5f9', margin: '14px 8px 16px' }} />
-                <p style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', padding: '0 8px', marginBottom: 8 }}>
-                  Administration
-                </p>
-                <button
-                  style={{
-                    ...styles.menuItem,
-                    ...(activeTab === 'users' ? styles.menuItemActive : {})
-                  }}
-                  onClick={() => { setActiveTab('users'); setMobileNavOpen(false); }}
-                  onMouseEnter={e => {
-                    if (activeTab !== 'users') {
-                      e.currentTarget.style.background = '#f8fafc';
-                      e.currentTarget.style.color = '#0f172a';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (activeTab !== 'users') {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = '#475569';
-                    }
-                  }}
-                >
-                  <span style={styles.menuIcon}>🔑</span>
-                  <span style={styles.menuLabel}>Users</span>
-                  {activeTab === 'users' && <div style={styles.activeIndicator} />}
-                </button>
-                <button
-                  style={{
-                    ...styles.menuItem,
-                    ...(activeTab === 'settings' ? styles.menuItemActive : {})
-                  }}
-                  onClick={() => { setActiveTab('settings'); setMobileNavOpen(false); }}
-                  onMouseEnter={e => {
-                    if (activeTab !== 'settings') {
-                      e.currentTarget.style.background = '#f8fafc';
-                      e.currentTarget.style.color = '#0f172a';
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (activeTab !== 'settings') {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = '#475569';
-                    }
-                  }}
-                >
-                  <span style={styles.menuIcon}>⚙️</span>
-                  <span style={styles.menuLabel}>Settings</span>
-                  {activeTab === 'settings' && <div style={styles.activeIndicator} />}
-                </button>
-                <div style={{ height: 16 }} />
-              </div>
-            )}
           </div> 
         </nav>
 
@@ -846,7 +1492,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           )}
 
                     <ErrorBoundary fallbackTitle={`Error Loading ${activeTab.toUpperCase()}`}>
-{activeTab === 'overview' && <OverviewTab data={data} loading={loading} onNavigate={setActiveTab} onAddProduct={() => setShowAddProduct(true)}
+{activeTab === 'overview' && <OverviewTab data={data} loading={loading} onNavigate={setActiveTab} onAddProduct={openAddProductModal}
             canSell={hasPermission('sales.create')}
             canAddProduct={hasPermission('products.create')}
             canAddSupplier={hasPermission('suppliers.create')}
@@ -862,36 +1508,67 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               user={user}
               canSell={hasPermission('sales.create')}
               toast={toast}
-              onSaleCompleted={(sale) => {
+              onSaleCompleted={(saleOrSales) => {
+                const salesArray = Array.isArray(saleOrSales) ? saleOrSales : [saleOrSales];
+                if (salesArray.length === 0) return;
+
                 setData(prev => {
-                  // If the sale created a new customer, add them to the customers list
-                  const newCustomerEntry = sale.customer;
-                  const customerAlreadyExists = newCustomerEntry
-                    ? prev.customers.some(c => c.id === newCustomerEntry.id)
-                    : true;
-                  
-                  // Calculate new low stock count after sale
-                  const updatedProducts = prev.products.map(p => {
-                    const item = sale.sale_items?.find(i => i.product_id === p.id)
-                      || sale.saleItems?.find(i => i.product_id === p.id);
-                    return item ? { ...p, stock: p.stock - item.quantity } : p;
+                  // Collect new customers from salesArray
+                  const newCustomers = [];
+                  salesArray.forEach(sale => {
+                    const newCustomerEntry = sale.customer;
+                    if (
+                      newCustomerEntry &&
+                      !prev.customers.some(c => c.id === newCustomerEntry.id) &&
+                      !newCustomers.some(c => c.id === newCustomerEntry.id)
+                    ) {
+                      newCustomers.push(newCustomerEntry);
+                    }
                   });
-                  
+
+                  // Sum up quantities deducted per product_id across all sales in salesArray
+                  const qtyDeductions = {};
+                  salesArray.forEach(sale => {
+                    const items = sale.sale_items || sale.saleItems || [];
+                    items.forEach(item => {
+                      const pId = item.product_id;
+                      qtyDeductions[pId] = (qtyDeductions[pId] || 0) + Number(item.quantity || 0);
+                    });
+                  });
+
+                  // Calculate new stock and low stock count
+                  const updatedProducts = prev.products.map(p => {
+                    const deduction = qtyDeductions[p.id] || 0;
+                    return deduction > 0 ? { ...p, stock: Math.max(0, p.stock - deduction) } : p;
+                  });
+
+                  // Prepend new sales avoiding duplicate IDs
+                  const existingSaleIds = new Set(prev.sales.map(s => s.id));
+                  const newSales = salesArray.filter(s => !existingSaleIds.has(s.id));
+
+                  const batchTotal = salesArray.reduce((sum, s) => sum + parseFloat(s.total_amount || 0), 0);
+
                   return {
                     ...prev,
-                    sales: [sale, ...prev.sales],
+                    sales: [...newSales, ...prev.sales],
                     stats: { 
                       ...prev.stats, 
-                      totalSales: prev.stats.totalSales + parseFloat(sale.total_amount || 0),
+                      totalSales: prev.stats.totalSales + batchTotal,
                       lowStockCount: updatedProducts.filter(p => p.stock <= (p.reorder_level || 10)).length
                     },
                     products: updatedProducts,
-                    customers: (!customerAlreadyExists && newCustomerEntry)
-                      ? [...prev.customers, newCustomerEntry]
+                    customers: newCustomers.length > 0
+                      ? [...prev.customers, ...newCustomers]
                       : prev.customers,
                   };
                 });
-                toast.success('Sale completed!', `UGX ${parseFloat(sale.total_amount || 0).toLocaleString()} recorded.`);
+
+                const totalAmount = salesArray.reduce((sum, s) => sum + parseFloat(s.total_amount || 0), 0);
+                if (salesArray.length > 1) {
+                  toast.success('Batch sales completed!', `${salesArray.length} sales (UGX ${totalAmount.toLocaleString()}) recorded.`);
+                } else {
+                  toast.success('Sale completed!', `UGX ${totalAmount.toLocaleString()} recorded.`);
+                }
                 
                 // Refresh notifications to show updated stock levels
                 setTimeout(() => refreshNotifications(), 1000);
@@ -901,7 +1578,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           {activeTab === 'products' && (
             <ProductsTab
               products={data.products}
-              onAddProduct={() => setShowAddProduct(true)}
+              onAddProduct={openAddProductModal}
               loading={loading}
               token={token}
               user={user}
@@ -921,6 +1598,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           {activeTab === 'categories' && (
             <CategoriesTab
               categories={data.categories}
+              products={data.products}
               loading={loading}
               token={token}
               canCreate={hasPermission('categories.create')}
@@ -978,6 +1656,19 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               toast={toast}
             />
           )}
+          {activeTab === 'quotations' && (
+            <QuotationsTab
+              customers={data.customers}
+              products={data.products}
+              user={user}
+              token={token}
+              toast={toast}
+              canCreate={hasPermission('sales.create') || isOwnerOrAdmin}
+              canEdit={hasPermission('sales.edit') || isOwnerOrAdmin}
+              canDelete={hasPermission('sales.delete') || isOwnerOrAdmin}
+              onNavigateToInvoices={() => setActiveTab('invoices')}
+            />
+          )}
           {activeTab === 'purchases' && (
             <PurchasesTab
               purchases={data.purchases}
@@ -1028,8 +1719,8 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               }}
             />
           )}
-          {activeTab === 'reports' && <ReportsTab data={data} loading={loading} token={token} />}
-          {activeTab === 'ai' && <AiTab token={token} data={data} />}
+          {activeTab === 'reports' && <ReportsTab data={data} loading={loading} token={token} user={user} />}
+          {activeTab === 'ai' && <AiTab token={token} data={data} user={user} />}
           {activeTab === 'stock-movements' && <StockMovementsTab token={token} products={data.products} canCreate={hasPermission('stock.view')} />}
           {activeTab === 'users' && (isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view')) && (
             <UsersTab token={token} user={user} toast={toast}
@@ -1039,27 +1730,86 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               canViewRoles={isOwnerOrAdmin || hasPermission('roles.view')} />
           )}
           {activeTab === 'settings' && (isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view')) && (
-            <Settings user={user} token={token} toast={toast} onBusinessInfoUpdate={onUserUpdate} />
+            <Settings
+              user={user}
+              token={token}
+              toast={toast}
+              onBusinessInfoUpdate={onUserUpdate}
+              initialTab={settingsInitialTab}
+              onTabChange={setSettingsInitialTab}
+              isOwner={isOwner}
+            />
           )}
                   </ErrorBoundary>
         </main>
       </div>
 
-      {/* Add Product Modal */}
+      {/* Add Product(s) Modal */}
       <Modal
         isOpen={showAddProduct}
         onClose={() => setShowAddProduct(false)}
-        title="Add New Product"
+        title="Add New Product(s)"
         size="lg"
+        maxWidth="860px"
       >
         <AddProductForm
           token={token}
           tenantId={user.tenant_id}
+          tenant={user?.tenant}
+          user={user}
+          currentProductCount={data.products.length}
           categories={data.categories}
           suppliers={data.suppliers}
-          onSuccess={(p) => { handleAddProduct(p); toast.success('Product added', `"${p.name}" added to inventory.`); }}
+          onSuccess={(res) => {
+            handleAddProduct(res);
+            if (Array.isArray(res)) {
+              toast.success('Products added', `${res.length} products added to inventory.`);
+            } else {
+              toast.success('Product added', `"${res.name}" added to inventory.`);
+            }
+          }}
           onCancel={() => setShowAddProduct(false)}
         />
+      </Modal>
+
+      {/* Package Quota / Upgrade Notification Modal */}
+      <Modal
+        isOpen={Boolean(limitModal)}
+        onClose={() => setLimitModal(null)}
+        title={limitModal?.title || 'Package Limit Reached'}
+        size="sm"
+      >
+        {limitModal && (
+          <div data-testid="package-limit-modal" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{
+              padding: '14px 16px',
+              borderRadius: 10,
+              background: '#fffbeb',
+              border: '1px solid #fcd34d',
+              color: '#92400e',
+              fontSize: 14,
+              lineHeight: 1.55,
+              fontWeight: 500,
+            }}>
+              {limitModal.message}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <Button variant="secondary" onClick={() => setLimitModal(null)}>
+                Close
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setLimitModal(null);
+                  setSettingsInitialTab('subscription');
+                  setActiveTab('settings');
+                }}
+              >
+                Upgrade Package
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* Toast notifications */}
@@ -1077,7 +1827,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
             <span>📊</span>
             <span>Home</span>
           </button>
-          {hasPermission('sales.create') && (
+          {isModuleEnabled('pos') && hasPermission('sales.create') && (
             <button
               className={`mob-bottom-nav-item${activeTab === 'pos' ? ' active' : ''}`}
               onClick={() => setActiveTab('pos')}
@@ -1087,7 +1837,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               <span>POS</span>
             </button>
           )}
-          {hasPermission('products.view') && (
+          {isModuleEnabled('products') && hasPermission('products.view') && (
             <button
               className={`mob-bottom-nav-item${activeTab === 'products' ? ' active' : ''}`}
               onClick={() => setActiveTab('products')}
@@ -1097,7 +1847,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               <span>Products</span>
             </button>
           )}
-          {hasPermission('sales.view') && (
+          {isModuleEnabled('sales') && hasPermission('sales.view') && (
             <button
               className={`mob-bottom-nav-item${activeTab === 'sales' ? ' active' : ''}`}
               onClick={() => setActiveTab('sales')}

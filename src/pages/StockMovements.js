@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import EmptyState from '../components/ui/EmptyState';
 import styles, { fS } from '../styles/dashboardStyles';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+import { API_URL } from '../config/api';
 
 function StockMovementsTab({ token, products, canCreate = true }) {
   const headers = useMemo(() => ({
@@ -98,11 +97,30 @@ function StockMovementsTab({ token, products, canCreate = true }) {
   const totalIn = movements.filter(m => m.type === 'IN').reduce((s, m) => s + m.quantity, 0);
   const totalOut = movements.filter(m => m.type === 'OUT').reduce((s, m) => s + m.quantity, 0);
 
+  const filterSelectStyle = {
+    ...fS.select,
+    borderRadius: 0,
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+  };
+
+  const adjustFieldStyle = {
+    width: '100%',
+    padding: '10px 14px',
+    borderRadius: 0,
+    border: '1.5px solid #e2e8f0',
+    fontSize: 14,
+    color: '#0f172a',
+    outline: 'none',
+    boxSizing: 'border-box',
+  };
+
   return (
     <div style={styles.pageContainer}>
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
         <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Inventory</p>
@@ -117,7 +135,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
           { label: 'Stock In', value: totalIn, color: '#16a34a', borderColor: '#16a34a' },
           { label: 'Stock Out', value: totalOut, color: '#dc2626', borderColor: '#dc2626' },
         ].map(k => (
-          <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderTop: `3px solid ${k.borderColor}`, borderRadius: 12, padding: '18px 22px' }}>
+          <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderTop: `3px solid ${k.borderColor}`, borderRadius: 0, padding: '18px 22px' }}>
             <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k.label}</p>
             <p style={{ margin: 0, fontSize: 26, fontWeight: 800, color: k.color, letterSpacing: '-0.5px' }}>{k.value}</p>
           </div>
@@ -125,21 +143,21 @@ function StockMovementsTab({ token, products, canCreate = true }) {
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-        <input style={{ ...fS.input, maxWidth: 240 }} placeholder="Search by product…"
+      <div className="stock-movements-filters" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+        <input style={{ ...fS.input, maxWidth: 240, borderRadius: 0, minWidth: 0, boxSizing: 'border-box' }} placeholder="Search by product…"
           value={search} onChange={e => setSearch(e.target.value)} />
-        <select style={fS.select} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+        <select style={filterSelectStyle} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
           <option value="">All Types</option>
           <option value="IN">Stock In</option>
           <option value="OUT">Stock Out</option>
           <option value="ADJUSTMENT">Adjustment</option>
         </select>
-        <select style={fS.select} value={productFilter} onChange={e => setProductFilter(e.target.value)}>
+        <select style={filterSelectStyle} value={productFilter} onChange={e => setProductFilter(e.target.value)}>
           <option value="">All Products</option>
           {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         {(search || typeFilter || productFilter) && (
-          <button style={fS.clear} onClick={() => { setSearch(''); setTypeFilter(''); setProductFilter(''); }}>✕ Clear</button>
+          <button style={{ ...fS.clear, borderRadius: 0 }} onClick={() => { setSearch(''); setTypeFilter(''); setProductFilter(''); }}>✕ Clear</button>
         )}
       </div>
 
@@ -156,7 +174,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
-                {['Date', 'Product', 'Type', 'Quantity', 'Reference', 'Source'].map(h => (
+                {['Date', 'Product', 'Type', 'Quantity', 'Source'].map(h => (
                   <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
                 ))}
               </tr>
@@ -171,9 +189,9 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                     {m.product?.name || `#${m.product_id}`}
                   </td>
                   <td style={{ padding: '13px 14px' }}>
-                    <span style={{
+                    <span data-testid="stock-movement-type-badge" style={{
                       display: 'inline-flex', alignItems: 'center', gap: 5,
-                      padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                      padding: '3px 10px', borderRadius: 0, fontSize: 12, fontWeight: 600,
                       background: m.type === 'IN' ? '#f0fdf4' : m.type === 'OUT' ? '#fef2f2' : '#f5f3ff',
                       color: m.type === 'IN' ? '#16a34a' : m.type === 'OUT' ? '#dc2626' : '#7c3aed',
                       border: `1px solid ${m.type === 'IN' ? '#bbf7d0' : m.type === 'OUT' ? '#fecaca' : '#ddd6fe'}`,
@@ -184,12 +202,9 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                   <td style={{ padding: '13px 14px', fontWeight: 700, fontSize: 14, color: m.type === 'IN' ? '#16a34a' : m.type === 'OUT' ? '#dc2626' : '#7c3aed' }}>
                     {m.type === 'IN' ? '+' : m.type === 'OUT' ? '-' : '⇒'}{m.quantity}
                   </td>
-                  <td style={{ padding: '13px 14px', color: '#475569', fontSize: 13 }}>
-                    #{m.reference_id || '—'}
-                  </td>
                   <td style={{ padding: '13px 14px' }}>
-                    <span style={{
-                      padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                    <span data-testid="stock-movement-source-badge" style={{
+                      padding: '3px 10px', borderRadius: 0, fontSize: 12, fontWeight: 600,
                       background: m.reference_type === 'sale' ? '#eff6ff' : m.reference_type === 'purchase' ? '#f0fdf4' : '#f5f3ff',
                       color: m.reference_type === 'sale' ? '#2563eb' : m.reference_type === 'purchase' ? '#16a34a' : '#7c3aed',
                       border: `1px solid ${m.reference_type === 'sale' ? '#bfdbfe' : m.reference_type === 'purchase' ? '#bbf7d0' : '#ddd6fe'}`,
@@ -207,7 +222,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
 
       {/* ── Adjust Stock Form ───────────────────────────────────────────── */}
       {canCreate && (
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '28px 32px', marginTop: 28, boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
+        <div className="stock-adjust-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '28px 32px', marginTop: 28, boxShadow: '0 2px 12px rgba(15,23,42,0.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
             <span style={{ fontSize: 22 }}>📋</span>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>Adjust Stock</h2>
@@ -222,7 +237,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
               <select
                 value={adjProduct}
                 onChange={e => setAdjProduct(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, color: adjProduct ? '#0f172a' : '#94a3b8', background: '#fff', outline: 'none', cursor: 'pointer', boxSizing: 'border-box' }}
+                style={{ ...adjustFieldStyle, color: adjProduct ? '#0f172a' : '#94a3b8', background: '#fff', cursor: 'pointer' }}
               >
                 <option value="">— Select product —</option>
                 {products.map(p => (
@@ -236,7 +251,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
               <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 8 }}>
                 Adjustment Type <span style={{ color: '#dc2626' }}>*</span>
               </label>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <div className="stock-adjustment-types" style={{ display: 'flex', gap: 10, flexWrap: 'nowrap' }}>
                 {[
                   { value: 'IN', label: '⬆ Stock In', activeColor: '#16a34a', activeBg: '#f0fdf4', activeBorder: '#16a34a' },
                   { value: 'OUT', label: '⬇ Stock Out', activeColor: '#dc2626', activeBg: '#fef2f2', activeBorder: '#dc2626' },
@@ -247,7 +262,8 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                     type="button"
                     onClick={() => setAdjType(opt.value)}
                     style={{
-                      padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                      padding: '8px 18px', borderRadius: 0, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                      whiteSpace: 'nowrap',
                       border: `2px solid ${adjType === opt.value ? opt.activeBorder : '#e2e8f0'}`,
                       background: adjType === opt.value ? opt.activeBg : '#fff',
                       color: adjType === opt.value ? opt.activeColor : '#64748b',
@@ -272,7 +288,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                 placeholder="Enter quantity"
                 value={adjQty}
                 onChange={e => setAdjQty(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, color: '#0f172a', outline: 'none', boxSizing: 'border-box' }}
+                style={adjustFieldStyle}
               />
             </div>
 
@@ -286,7 +302,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                 placeholder="e.g. Damaged goods, Stock count correction..."
                 value={adjReason}
                 onChange={e => setAdjReason(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, color: '#0f172a', outline: 'none', boxSizing: 'border-box' }}
+                style={adjustFieldStyle}
               />
             </div>
 
@@ -299,7 +315,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
                 type="date"
                 value={adjDate}
                 onChange={e => setAdjDate(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1.5px solid #e2e8f0', fontSize: 14, color: '#0f172a', outline: 'none', boxSizing: 'border-box' }}
+                style={adjustFieldStyle}
               />
             </div>
 
@@ -320,7 +336,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
               type="submit"
               disabled={adjLoading}
               style={{
-                width: '100%', padding: '13px', borderRadius: 10, border: 'none',
+                width: '100%', padding: '13px', borderRadius: 0, border: 'none',
                 background: adjLoading ? '#86efac' : '#16a34a',
                 color: '#fff', fontSize: 15, fontWeight: 700, cursor: adjLoading ? 'not-allowed' : 'pointer',
                 transition: 'background 0.15s',

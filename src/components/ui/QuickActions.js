@@ -1,7 +1,7 @@
 export default function QuickActions({ actions = [], className = '' }) {
   const containerStyles = {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 0,
     padding: '20px 24px',
     border: '1px solid #e2e8f0',
     boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 4px 12px -2px rgba(0, 0, 0, 0.03)',
@@ -24,7 +24,7 @@ export default function QuickActions({ actions = [], className = '' }) {
 
   const actionCardStyles = {
     padding: '14px 16px',
-    borderRadius: 10,
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
     backgroundColor: '#ffffff',
     cursor: 'pointer',

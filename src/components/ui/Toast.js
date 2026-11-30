@@ -24,7 +24,7 @@ function ToastItem({ toast, onRemove }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'flex-start', gap: 12,
-      padding: '14px 16px', borderRadius: 12, minWidth: 280, maxWidth: 380,
+      padding: '14px 16px', borderRadius: 0, minWidth: 280, maxWidth: 380,
       background: c.bg, border: `1px solid ${c.border}`, color: c.color,
       boxShadow: '0 4px 16px rgba(0,0,0,0.10)',
       transform: visible ? 'translateX(0)' : 'translateX(110%)',

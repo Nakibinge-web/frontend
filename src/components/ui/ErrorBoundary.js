@@ -30,7 +30,7 @@ export default class ErrorBoundary extends React.Component {
           maxWidth: '680px',
           margin: '40px auto',
           background: '#ffffff',
-          borderRadius: '14px',
+          borderRadius: 0,
           border: '1.5px solid #fecaca',
           boxShadow: '0 4px 18px rgba(220, 38, 38, 0.08)',
           textAlign: 'center',

@@ -81,11 +81,12 @@ export default function DashboardCard({
 
   return (
     <div
+      className="dash-kpi-card"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
         backgroundColor: '#ffffff',
-        borderRadius: 14,
+        borderRadius: 0,
         padding: '20px 22px',
         border: '1px solid',
         borderColor: hovered ? '#cbd5e1' : '#e2e8f0',
@@ -98,6 +99,10 @@ export default function DashboardCard({
         flexDirection: 'column',
         justifyContent: 'space-between',
         minHeight: 158,
+        minWidth: 0,
+        width: '100%',
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         position: 'relative'
       }}
     >
@@ -113,32 +118,37 @@ export default function DashboardCard({
       ) : (
         <>
           {/* ── Top row: Label & Icon Chip ── */}
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
             <span style={{
               fontSize: '12.5px',
               fontWeight: 600,
               color: '#475569',
               letterSpacing: '0.01em',
-              lineHeight: 1.3
+              lineHeight: 1.3,
+              minWidth: 0,
+              overflowWrap: 'anywhere'
             }}>
               {title}
             </span>
 
             {/* 3D Emoji Icon Chip */}
-            <div style={{
-              width: 42,
-              height: 42,
-              borderRadius: 12,
-              background: c.bg,
-              border: `1px solid ${c.border}`,
-              boxShadow: `0 4px 12px ${c.shadow}, 0 1px 3px rgba(0,0,0,0.06)`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-              transform: hovered ? 'translateY(-2px) scale(1.04)' : 'none',
-            }}>
+            <div
+              className="dash-kpi-icon"
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 12,
+                background: c.bg,
+                border: `1px solid ${c.border}`,
+                boxShadow: `0 4px 12px ${c.shadow}, 0 1px 3px rgba(0,0,0,0.06)`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                transform: hovered ? 'translateY(-2px) scale(1.04)' : 'none',
+              }}
+            >
               {customIcon ? (
                 <span style={{ fontSize: 20, lineHeight: 1, filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.18))' }}>
                   {customIcon}
@@ -152,27 +162,36 @@ export default function DashboardCard({
           </div>
 
           {/* ── Metric Value ── */}
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '10px 0 14px 0' }}>
+          <div className="dash-kpi-metric" style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, margin: '10px 0 14px 0', minWidth: 0, maxWidth: '100%' }}>
             {currencyPrefix && (
-              <span style={{
-                fontSize: '13.5px',
-                fontWeight: 600,
-                color: '#64748b',
-                letterSpacing: '0.02em',
-                fontFamily: "'Inter', sans-serif"
-              }}>
+              <span
+                className="dash-kpi-currency"
+                style={{
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  color: '#64748b',
+                  letterSpacing: '0.02em',
+                  fontFamily: "'Inter', sans-serif"
+                }}
+              >
                 {currencyPrefix}
               </span>
             )}
-            <span style={{
-              fontSize: '28px',
-              fontWeight: 800,
-              color: '#0f172a',
-              letterSpacing: '-0.025em',
-              lineHeight: 1,
-              fontFamily: currencyPrefix ? "'DM Mono', monospace" : 'inherit',
-              fontFeatureSettings: "'tnum'"
-            }}>
+            <span
+              className="dash-kpi-value"
+              style={{
+                fontSize: '28px',
+                fontWeight: 800,
+                color: '#0f172a',
+                letterSpacing: '-0.025em',
+                lineHeight: 1.05,
+                maxWidth: '100%',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+                fontFamily: currencyPrefix ? "'DM Mono', monospace" : 'inherit',
+                fontFeatureSettings: "'tnum'"
+              }}
+            >
               {displayValue}
             </span>
           </div>

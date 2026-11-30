@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Modal from './components/ui/Modal';
+import { formatCurrencyInput, parseCurrency } from './utils/currency';
 
 // ════════════════════════════════════════════════
 // INVOICE SETTINGS & BRANDING STORAGE HELPERS
@@ -8,25 +9,33 @@ export function getStoredInvoiceSettings(user) {
   const tenant = user?.tenant || {};
   const defaults = {
     businessName: tenant.name || user?.name || 'SURE GADGETS',
-    tagline: 'Quality & Reliability | Inventory Management',
+    tagline: tenant.tagline || 'Quality & Reliability | Inventory Management',
     address: tenant.address || 'Shop 311, Level 3, Kooki Tower Opp. City Square, Kampala Uganda',
     phone: tenant.phone || user?.phone || '+256 754 723 743',
     email: tenant.email || user?.email || 'kategereian@gmail.com',
-    tin: '1002345678',
-    bankName: 'ABSA Bank Uganda',
-    accountName: tenant.name || 'SURE GADGETS',
-    accountNumber: '6008040719',
-    mobileMoneyNumber: '+256 754 723 743',
-    mobileMoneyName: tenant.name || 'SURE GADGETS',
-    paymentTerms: 'Due upon receipt',
-    notes: 'Please quote the invoice number as the payment reference. Thank you for your business!',
-    logoUrl: ''
+    tin: tenant.tin || '1002345678',
+    bankName: tenant.bank_name || 'ABSA Bank Uganda',
+    accountName: tenant.account_name || tenant.name || 'SURE GADGETS',
+    accountNumber: tenant.account_number || '6008040719',
+    mobileMoneyNumber: tenant.mobile_money_number || '+256 754 723 743',
+    mobileMoneyName: tenant.mobile_money_name || tenant.name || 'SURE GADGETS',
+    paymentTerms: tenant.payment_terms || 'Due upon receipt',
+    notes: tenant.invoice_notes || 'Please quote the invoice number as the payment reference. Thank you for your business!',
+    logoUrl: tenant.logo_url || '',
+    signatureUrl: tenant.signature_url || ''
   };
 
   try {
-    const saved = localStorage.getItem('zziwa_invoice_settings');
+    const storageKey = tenant.id ? `invoice_settings_${tenant.id}` : 'app_invoice_settings';
+    const saved = localStorage.getItem(storageKey) || localStorage.getItem('zziwa_invoice_settings');
     if (saved) {
-      return { ...defaults, ...JSON.parse(saved) };
+      const parsed = JSON.parse(saved);
+      return { 
+        ...defaults, 
+        ...parsed,
+        logoUrl: parsed.logoUrl || tenant.logo_url || defaults.logoUrl,
+        signatureUrl: parsed.signatureUrl || tenant.signature_url || defaults.signatureUrl
+      };
     }
   } catch (e) {
     console.error('Failed to load invoice settings', e);
@@ -300,15 +309,17 @@ export function PrintableInvoiceModal({ invoice, user, onClose }) {
     window.print();
   };
 
+  const tenant = user?.tenant || invoice.tenant || {};
   const storedSettings = getStoredInvoiceSettings(user);
 
   // Business & Remittance details (invoice specific overrides fallback to storedSettings)
-  const businessName = invoice.business_name || storedSettings.businessName;
-  const businessPhone = invoice.business_phone || storedSettings.phone;
-  const businessEmail = invoice.business_email || storedSettings.email;
-  const businessAddress = invoice.business_address || storedSettings.address;
+  const businessName = invoice.business_name || storedSettings.businessName || tenant.name;
+  const businessPhone = invoice.business_phone || storedSettings.phone || tenant.phone;
+  const businessEmail = invoice.business_email || storedSettings.email || tenant.email;
+  const businessAddress = invoice.business_address || storedSettings.address || tenant.address;
   const businessTin = invoice.business_tin || storedSettings.tin;
-  const logoUrl = invoice.logo_url || storedSettings.logoUrl;
+  const logoUrl = invoice.logo_url || invoice.tenant?.logo_url || tenant.logo_url || storedSettings.logoUrl;
+  const signatureUrl = invoice.signature_url || invoice.tenant?.signature_url || tenant.signature_url || storedSettings.signatureUrl;
 
   const bankName = invoice.bank_name || storedSettings.bankName;
   const accountNumber = invoice.account_number || storedSettings.accountNumber;
@@ -668,8 +679,17 @@ export function PrintableInvoiceModal({ invoice, user, onClose }) {
               <div>Computer generated document. Official and valid without physical seal.</div>
             </div>
             <div style={{ textAlign: 'right', minWidth: 180 }}>
-              <div style={{ borderBottom: '1px solid #94a3b8', width: 160, marginBottom: 4 }}></div>
-              <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569' }}>Authorized Signatory</div>
+              {signatureUrl && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+                  <img
+                    src={signatureUrl}
+                    alt="Authorized Signature"
+                    style={{ maxHeight: 54, maxWidth: 170, objectFit: 'contain', display: 'block' }}
+                  />
+                </div>
+              )}
+              <div style={{ borderBottom: '1px solid #94a3b8', width: 160, marginLeft: 'auto', marginBottom: 4 }}></div>
+              <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', fontWeight: 600 }}>Authorized Signatory</div>
             </div>
           </div>
         </div>
@@ -716,13 +736,14 @@ export function CustomInvoiceCreateModal({ user, customers, onClose, onCreated }
   };
 
   const handleItemChange = (idx, field, val) => {
-    setItems(prev => prev.map((item, i) => i === idx ? { ...item, [field]: val } : item));
+    const finalVal = field === 'price' ? formatCurrencyInput(val) : val;
+    setItems(prev => prev.map((item, i) => i === idx ? { ...item, [field]: finalVal } : item));
   };
 
   const calculateTotal = () => {
     return items.reduce((sum, item) => {
       const q = parseFloat(item.quantity) || 0;
-      const p = parseFloat(item.price) || 0;
+      const p = parseCurrency(item.price);
       return sum + (q * p);
     }, 0);
   };
@@ -746,7 +767,7 @@ export function CustomInvoiceCreateModal({ user, customers, onClose, onCreated }
       alert('Please enter or select a customer name.');
       return;
     }
-    const validItems = items.filter(i => i.description.trim() && parseFloat(i.price) > 0);
+    const validItems = items.filter(i => i.description.trim() && parseCurrency(i.price) > 0);
     if (validItems.length === 0) {
       alert('Please add at least one valid item with a description and unit price.');
       return;
@@ -779,8 +800,8 @@ export function CustomInvoiceCreateModal({ user, customers, onClose, onCreated }
       items: validItems.map(i => ({
         description: i.description,
         quantity: parseFloat(i.quantity) || 1,
-        price: parseFloat(i.price) || 0,
-        subtotal: (parseFloat(i.quantity) || 1) * (parseFloat(i.price) || 0)
+        price: parseCurrency(i.price),
+        subtotal: (parseFloat(i.quantity) || 1) * parseCurrency(i.price)
       }))
     };
 
@@ -918,7 +939,7 @@ export function CustomInvoiceCreateModal({ user, customers, onClose, onCreated }
               <div style={{ border: '1px solid #e2e8f0', borderTop: 'none', borderRadius: '0 0 6px 6px', padding: '8px', display: 'flex', flexDirection: 'column', gap: 6, background: '#ffffff' }}>
                 {items.map((item, idx) => {
                   const q = parseFloat(item.quantity) || 0;
-                  const p = parseFloat(item.price) || 0;
+                  const p = parseCurrency(item.price);
                   const sub = q * p;
                   return (
                     <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -942,10 +963,9 @@ export function CustomInvoiceCreateModal({ user, customers, onClose, onCreated }
                         required
                       />
                       <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        placeholder="Price"
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
                         value={item.price}
                         onChange={e => handleItemChange(idx, 'price', e.target.value)}
                         style={{ flex: 2, minWidth: 0, padding: '7px 10px', border: '1.5px solid #cbd5e1', borderRadius: 6, fontSize: 13, textAlign: 'right', boxSizing: 'border-box' }}
@@ -1197,7 +1217,7 @@ export function InvoicesTab({ sales, customers, user, token, toast }) {
             )
           },
         ].map(k => (
-          <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '16px 20px' }}>
+          <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '16px 20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{k.label}</p>
@@ -1223,7 +1243,7 @@ export function InvoicesTab({ sales, customers, user, token, toast }) {
       </div>
 
       {/* Invoices List Table */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden' }}>
         <div className="table-scroll">
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
             <thead>

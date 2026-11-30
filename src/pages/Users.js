@@ -111,11 +111,30 @@ function CustomRolePermissionEditor({ permissions, selectedIds, onChange, roleNa
 }
 
 
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+/* ── SVG Eye Icons for Password Visibility ── */
+const EyeIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+const EyeOffIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+    <line x1="1" y1="1" x2="23" y2="23" />
+  </svg>
+);
+
+import { API_URL } from '../config/api';
 
 function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit = false, canDelete = false, canViewRoles = false }) {
   const EMPTY_FORM = {
-    name: '', email: '', password: '',
+    name: '', username: '', email: '', password: '',
+    is_active: true,
     role_ids: [],
     useCustomRole: false,
     customRoleName: '', customRoleDesc: '', customPermIds: [],
@@ -127,11 +146,13 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
   const [permissions, setPermissions] = useState({}); // grouped by category
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null); // holds user object pending deletion
   const [confirmDeleteRole, setConfirmDeleteRole] = useState(null); // holds role object pending deletion
   const [deletingRoleId, setDeletingRoleId] = useState(null);
@@ -171,12 +192,14 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
     setEditTarget(null);
     setForm(EMPTY_FORM);
     setFormError(null);
+    setShowPassword(false);
     setShowModal(true);
   };
 
   // Load full user details (including custom role permissions) before opening edit modal
   const openEdit = async (u) => {
     setFormError(null);
+    setShowPassword(false);
     setLoadingUserDetail(true);
     setShowModal(true);
     try {
@@ -192,14 +215,16 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       setForm({
         ...EMPTY_FORM,
         name: fullUser.name,
-        email: fullUser.email,
+        username: fullUser.username || '',
+        email: fullUser.email || '',
+        is_active: fullUser.is_active !== undefined ? fullUser.is_active : true,
         role_ids: (fullUser.roles || []).map(r => r.id),
         editCustomRoleId: customRole ? customRole.id : null,
         editCustomPermIds,
       });
     } catch {
       setEditTarget(u);
-      setForm({ ...EMPTY_FORM, name: u.name, email: u.email, role_ids: (u.roles || []).map(r => r.id) });
+      setForm({ ...EMPTY_FORM, name: u.name, username: u.username || '', email: u.email || '', is_active: u.is_active !== undefined ? u.is_active : true, role_ids: (u.roles || []).map(r => r.id) });
     } finally {
       setLoadingUserDetail(false);
     }
@@ -224,14 +249,31 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       setFormError('User name must be at least 2 characters');
       return;
     }
-    if (!form.email.trim()) {
-      setFormError('Email is required');
+
+    const cleanEmail = form.email.trim();
+    const cleanUsername = form.username.trim();
+
+    // Staff must have at least one identifier to log in (Username or Email)
+    if (!cleanEmail && !cleanUsername) {
+      setFormError('Please provide either a staff username or an email address for login.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setFormError('Please enter a valid email address');
       return;
     }
+
+    if (cleanUsername && cleanUsername.length < 3) {
+      setFormError('Username must be at least 3 characters');
+      return;
+    }
+
+    if (cleanUsername && !/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
+      setFormError('Username can only contain letters, numbers, dashes, underscores, and dots.');
+      return;
+    }
+
     if (!editTarget && !form.password) {
       setFormError('Password is required for new users');
       return;
@@ -252,7 +294,8 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
           method: 'POST', headers,
           body: JSON.stringify({
             name: form.name.trim(),
-            email: form.email.trim(),
+            username: cleanUsername || null,
+            email: cleanEmail || null,
             password: form.password,
             role_name: form.customRoleName.trim(),
             role_description: form.customRoleDesc.trim() || null,
@@ -260,7 +303,16 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
           }),
         });
         const json = await res.json();
-        if (!res.ok) { setFormError(json?.message || 'Failed to create user with custom role.'); return; }
+        if (!res.ok) {
+          if (res.status === 403 && json?.code === 'USER_LIMIT_REACHED') {
+            setShowModal(false);
+          }
+          const firstFieldError = json?.errors
+            ? Object.values(json.errors).flat().find(Boolean)
+            : null;
+          setFormError(firstFieldError || json?.message || 'Failed to create user with custom role.');
+          return;
+        }
 
         const newUser = json.data;
         const newRole = json.data.custom_role;
@@ -299,8 +351,22 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       }
 
       const body = isEdit
-        ? { name: form.name, email: form.email, role_ids: form.role_ids, ...(form.password ? { password: form.password } : {}) }
-        : { name: form.name, email: form.email, password: form.password, role_ids: form.role_ids };
+        ? {
+            name: form.name.trim(),
+            username: cleanUsername || null,
+            email: cleanEmail || null,
+            is_active: form.is_active,
+            role_ids: form.role_ids,
+            ...(form.password ? { password: form.password } : {})
+          }
+        : {
+            name: form.name.trim(),
+            username: cleanUsername || null,
+            email: cleanEmail || null,
+            is_active: form.is_active,
+            password: form.password,
+            role_ids: form.role_ids
+          };
 
       const res = await fetch(`${API_URL}/users${isEdit ? `/${editTarget.id}` : ''}`, {
         method: isEdit ? 'PUT' : 'POST',
@@ -308,7 +374,16 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
         body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!res.ok) { setFormError(json?.message || 'Something went wrong.'); return; }
+      if (!res.ok) {
+        if (res.status === 403 && json?.code === 'USER_LIMIT_REACHED') {
+          setShowModal(false);
+        }
+        const firstFieldError = json?.errors
+          ? Object.values(json.errors).flat().find(Boolean)
+          : null;
+        setFormError(firstFieldError || json?.message || 'Something went wrong.');
+        return;
+      }
 
       if (isEdit) {
         setUsers(prev => prev.map(u => u.id === editTarget.id ? json.data : u));
@@ -345,6 +420,27 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
     finally { setDeletingRoleId(null); setConfirmDeleteRole(null); }
   };
 
+  const handleToggleStatus = async (userId, isCurrentlyActive) => {
+    setTogglingId(userId);
+    const endpoint = isCurrentlyActive
+      ? `${API_URL}/users/${userId}/disable`
+      : `${API_URL}/users/${userId}/enable`;
+    try {
+      const res = await fetch(endpoint, { method: 'POST', headers });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error('Action failed', json?.message || 'Could not update user status.');
+        return;
+      }
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, is_active: !isCurrentlyActive } : u));
+      toast.success(isCurrentlyActive ? 'User disabled' : 'User enabled', json?.message || `User has been ${isCurrentlyActive ? 'disabled' : 'enabled'}.`);
+    } catch {
+      toast.error('Action failed', 'Could not reach the server.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const filtered = users.filter(u =>
     u.name?.toLowerCase().includes(search.toLowerCase()) ||
     u.email?.toLowerCase().includes(search.toLowerCase())
@@ -358,7 +454,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
     <div style={styles.pageContainer}>
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
@@ -398,20 +494,20 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
-                  {['User', 'Email', 'Roles', 'Joined', ...(canEdit || canDelete ? ['Actions'] : [])].map(h => (
+                  {['User', 'Username', 'Email', 'Status', 'Roles', 'Joined', ...(canEdit || canDelete ? ['Actions'] : [])].map(h => (
                     <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {pagedUsers.map(u => (
-                  <tr key={u.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                  <tr key={u.id} style={{ borderBottom: '1px solid #f8fafc', opacity: u.is_active === false ? 0.65 : 1 }}>
                     {/* Avatar + Name */}
                     <td style={{ padding: '14px 14px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <div style={{
-                          width: 36, height: 36, borderRadius: '50%', background: '#ede9fe',
-                          color: '#7c3aed', fontWeight: 700, fontSize: 15,
+                          width: 36, height: 36, borderRadius: '50%', background: u.is_active === false ? '#f1f5f9' : '#ede9fe',
+                          color: u.is_active === false ? '#64748b' : '#7c3aed', fontWeight: 700, fontSize: 15,
                           display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                         }}>
                           {u.name?.charAt(0).toUpperCase()}
@@ -424,11 +520,32 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                         </div>
                       </div>
                     </td>
+                    {/* Username */}
+                    <td style={{ padding: '14px 14px', color: '#475569', fontSize: 13, fontFamily: 'monospace' }}>
+                      {u.username ? `@${u.username}` : <span style={{ color: '#cbd5e1' }}>—</span>}
+                    </td>
                     {/* Email */}
-                    <td style={{ padding: '14px 14px', color: '#475569', fontSize: 14 }}>{u.email}</td>
+                    <td style={{ padding: '14px 14px', color: '#475569', fontSize: 14 }}>
+                      {u.email ? u.email : (
+                        <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: 12 }}>
+                          No email {u.username ? `(login via @${u.username})` : ''}
+                        </span>
+                      )}
+                    </td>
+                    {/* Status */}
+                    <td style={{ padding: '14px 14px' }}>
+                      <span style={{
+                        padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                        background: u.is_active !== false ? '#dcfce7' : '#fee2e2',
+                        color: u.is_active !== false ? '#166534' : '#991b1b',
+                        border: `1px solid ${u.is_active !== false ? '#bbf7d0' : '#fecaca'}`,
+                      }}>
+                        {u.is_active !== false ? '● Active' : '○ Disabled'}
+                      </span>
+                    </td>
                     {/* Roles */}
                     <td style={{ padding: '14px 14px' }}>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {(u.roles || []).length > 0 ? u.roles.map(r => (
                           <span key={r.id} style={{
                             padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
@@ -460,6 +577,33 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                               {deletingId === u.id ? '…' : 'Delete'}
                             </button>
                           )}
+                          {isOwner && u.id !== currentUser.id && !u.roles?.some(r => r.name === 'owner') && (
+                            u.is_active !== false ? (
+                              <button
+                                onClick={() => handleToggleStatus(u.id, true)}
+                                disabled={togglingId === u.id}
+                                style={{
+                                  padding: '5px 12px', borderRadius: 6, border: '1px solid #f59e0b',
+                                  background: '#fffbeb', color: '#b45309', cursor: togglingId === u.id ? 'not-allowed' : 'pointer',
+                                  fontSize: 13, fontWeight: 500, opacity: togglingId === u.id ? 0.6 : 1,
+                                }}
+                              >
+                                {togglingId === u.id ? '…' : 'Disable'}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleToggleStatus(u.id, false)}
+                                disabled={togglingId === u.id}
+                                style={{
+                                  padding: '5px 12px', borderRadius: 6, border: '1px solid #16a34a',
+                                  background: '#f0fdf4', color: '#15803d', cursor: togglingId === u.id ? 'not-allowed' : 'pointer',
+                                  fontSize: 13, fontWeight: 500, opacity: togglingId === u.id ? 0.6 : 1,
+                                }}
+                              >
+                                {togglingId === u.id ? '…' : 'Enable'}
+                              </button>
+                            )
+                          )}
                         </div>
                       </td>
                     )}
@@ -481,7 +625,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
               <p style={{ margin: '3px 0 0', fontSize: 13, color: '#64748b' }}>All roles available in this business — default system roles cannot be deleted.</p>
             </div>
           </div>
-          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
             {roles.length === 0 ? (
               <div style={{ padding: '32px 24px', textAlign: 'center', color: '#94a3b8', fontSize: 14 }}>
                 No custom roles yet. Create one by adding a user with a custom role.
@@ -653,26 +797,141 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
           </div>
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-            {/* Row 1: Name + Email */}
+            {/* Row 1: Name + Username */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <label style={supS.label}>Staff Full Name (Required)</label>
+                <label style={supS.label}>
+                  Staff Full Name <span style={{ color: '#ef4444' }}>*</span>
+                </label>
                 <input style={supS.input} placeholder="e.g., John Mukasa" value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <label style={supS.label}>Staff Email Address (Required)</label>
-                <input style={supS.input} type="email" placeholder="staff@zziwa.com" value={form.email}
-                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))} required />
+                <label style={supS.label}>
+                  Staff Username {form.email?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no email)</span>}
+                </label>
+                <input style={supS.input} placeholder="e.g., jmukasa" value={form.username}
+                  onChange={e => setForm(f => ({ ...f, username: e.target.value }))} />
+                <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                  Staff can use this username to log in without an email.
+                </span>
               </div>
             </div>
 
-            {/* Password */}
+            {/* Row 2: Email + Account Status */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <label style={supS.label}>
+                  Staff Email Address {form.username?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no username)</span>}
+                </label>
+                <input style={supS.input} type="email" placeholder="staff@zziwa.com (leave blank if none)" value={form.email}
+                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+                <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                  Optional if a staff username is provided above.
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <label style={supS.label}>Account Access Status</label>
+                <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, is_active: true }))}
+                    style={{
+                      flex: 1, padding: '8px 0', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                      border: `1.5px solid ${form.is_active ? '#16a34a' : '#cbd5e1'}`,
+                      background: form.is_active ? '#dcfce7' : '#fff',
+                      color: form.is_active ? '#166534' : '#64748b',
+                    }}
+                  >
+                    ● Enabled
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, is_active: false }))}
+                    style={{
+                      flex: 1, padding: '8px 0', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                      border: `1.5px solid ${!form.is_active ? '#dc2626' : '#cbd5e1'}`,
+                      background: !form.is_active ? '#fee2e2' : '#fff',
+                      color: !form.is_active ? '#991b1b' : '#64748b',
+                    }}
+                  >
+                    ○ Disabled
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Password with Eye Icon Visibility Toggle */}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <label style={supS.label}>{editTarget ? 'New Password (Leave blank to keep current)' : 'Create Password (Required)'}</label>
-              <input style={supS.input} type="password" placeholder={editTarget ? '••••••••' : 'Minimum 8 characters with uppercase, lowercase & number'}
-                value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                required={!editTarget} minLength={editTarget ? 0 : 8} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <label style={{ ...supS.label, marginBottom: 0 }}>
+                  {editTarget ? 'New Password (Leave blank to keep current)' : 'Assign Password (Required)'} {!editTarget && <span style={{ color: '#ef4444' }}>*</span>}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: '2px 6px',
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: '#4f46e5',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    borderRadius: 4,
+                  }}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                  <span>{showPassword ? 'Hide Password' : 'Show Password'}</span>
+                </button>
+              </div>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  style={{ ...supS.input, paddingRight: 44 }}
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={editTarget ? '••••••••' : 'Minimum 8 characters with uppercase, lowercase & number'}
+                  value={form.password}
+                  onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                  required={!editTarget}
+                  minLength={editTarget ? 0 : 8}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: '#64748b',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 6,
+                    borderRadius: 6,
+                    transition: 'color 0.15s ease',
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.color = '#0f172a'}
+                  onMouseLeave={e => e.currentTarget.style.color = '#64748b'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                </button>
+              </div>
+              <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                {showPassword
+                  ? 'Password is visible so you can note it down or verify it for the staff member.'
+                  : 'Click the eye icon to verify or reveal the password.'}
+              </span>
             </div>
 
             {/* Role Mode Toggle — only shown when adding a new user (owners only can create custom roles) */}
@@ -732,7 +991,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                       onClick={() => toggleRole(r.id)}
                       style={{
                         display: 'flex', alignItems: 'flex-start', gap: 14,
-                        padding: '14px 16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
+                        padding: '14px 16px', borderRadius: 0, cursor: 'pointer', textAlign: 'left',
                         border: `2px solid ${selected ? color : '#e2e8f0'}`,
                         background: selected ? color + '0d' : '#fafbff',
                         transition: 'all 0.15s',

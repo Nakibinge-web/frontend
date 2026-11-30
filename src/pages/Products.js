@@ -1,26 +1,61 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import DataTable from '../components/ui/DataTable';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import EditProductForm from '../components/EditProductForm';
 import styles, { fS, exS } from '../styles/dashboardStyles';
-
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import {
+  lookupProductsByCodeInDb,
+  matchProductByCode,
+  sanitizeScannedCode,
+  useHardwareScanner,
+} from '../utils/hardwareScanner';
 
 function ProductsTab({ products, onAddProduct, loading, token, user, onProductDeleted, categories, suppliers, onProductUpdated, toast, canCreate = true, canEdit = true, canDelete = true }) {
-  const API_BASE = process.env.REACT_APP_API_URL
-    ? process.env.REACT_APP_API_URL.replace('/api', '')
-    : 'http://localhost:8000';
-
   const [editingProduct, setEditingProduct] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [showExpiry, setShowExpiry] = useState(false);
   const [filters, setFilters] = useState({ search: '', category: '', status: '' });
+  const [dbLookup, setDbLookup] = useState(null); // { code, products }
+  const searchInputRef = useRef(null);
 
   const setFilter = (key, value) => setFilters(f => ({ ...f, [key]: value }));
+
+  const handleCodeLookup = async (rawCode) => {
+    const clean = sanitizeScannedCode(rawCode);
+    if (!clean) {
+      setDbLookup(null);
+      return;
+    }
+    setFilter('search', clean);
+    const { products: matches } = await lookupProductsByCodeInDb({
+      apiUrl: API,
+      token,
+      code: clean,
+      fallbackProducts: products,
+    });
+    setDbLookup({ code: clean, products: matches });
+  };
+
+  const {
+    handleInputChange: handleSearchInputChange,
+    handleInputKeyDown: handleSearchKeyDown,
+    handleInputPaste: handleSearchPaste,
+  } = useHardwareScanner({
+    inputRef: searchInputRef,
+    value: filters.search,
+    onValueChange: (val) => {
+      if (dbLookup) setDbLookup(null);
+      setFilter('search', val);
+    },
+    onScan: (code) => handleCodeLookup(code),
+    canAutoMatch: (code) => Boolean(matchProductByCode(products, code)),
+    disabled: Boolean(editingProduct || deletingProduct),
+  });
 
   const getStockStatus = (stock, reorder) => {
     const s = Number(stock ?? 0), r = Number(reorder ?? 0);
@@ -29,9 +64,18 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
     return 'in';
   };
 
-  const filteredProducts = products.filter(p => {
+  const activeList = dbLookup ? dbLookup.products : products;
+
+  const filteredProducts = activeList.filter(p => {
     const search = filters.search.toLowerCase();
-    if (search && !p.name?.toLowerCase().includes(search) && !p.sku?.toLowerCase().includes(search)) return false;
+    if (
+      !dbLookup &&
+      search &&
+      !p.name?.toLowerCase().includes(search) &&
+      !p.sku?.toLowerCase().includes(search) &&
+      !p.barcode?.toLowerCase().includes(search) &&
+      !p.qr_code?.toLowerCase().includes(search)
+    ) return false;
     if (filters.category && String(p.category_id) !== String(filters.category)) return false;
     if (filters.status && getStockStatus(p.stock, p.reorder_level) !== filters.status) return false;
     return true;
@@ -192,7 +236,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
       {/* Hero header */}
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
@@ -236,7 +280,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
             { label: 'Low Stock', value: products.filter(p => Number(p.stock) > 0 && Number(p.stock) <= Number(p.reorder_level || 0)).length, color: '#d97706' },
             { label: 'Out of Stock', value: products.filter(p => Number(p.stock) === 0).length, color: '#dc2626' },
           ].map(s => (
-            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '16px 20px', borderTop: `3px solid ${s.color}` }}>
+            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '16px 20px', borderTop: `3px solid ${s.color}` }}>
               <p style={{ margin: '0 0 6px', fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</p>
               <p style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0f172a' }}>{s.value}</p>
             </div>
@@ -248,10 +292,14 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
         {/* Filter bar */}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', padding: '16px 20px', borderBottom: '1px solid #f1f5f9' }}>
           <input
+            ref={searchInputRef}
+            data-testid="products-search-input"
             style={{ ...fS.input, flex: '1 1 220px' }}
-            placeholder="Search by name or SKU…"
+            placeholder="Search or scan name, SKU, barcode, or QR code…"
             value={filters.search}
-            onChange={e => setFilter('search', e.target.value)}
+            onChange={e => handleSearchInputChange(e.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            onPaste={handleSearchPaste}
           />
           <select style={fS.select} value={filters.category} onChange={e => setFilter('category', e.target.value)}>
             <option value="">All Categories</option>
@@ -263,8 +311,8 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
             <option value="low">Low Stock</option>
             <option value="out">Out of Stock</option>
           </select>
-          {(filters.search || filters.category || filters.status) && (
-            <button style={fS.clear} onClick={() => setFilters({ search: '', category: '', status: '' })}>
+          {(filters.search || filters.category || filters.status || dbLookup) && (
+            <button style={fS.clear} onClick={() => { setDbLookup(null); setFilters({ search: '', category: '', status: '' }); }}>
               Clear filters
             </button>
           )}
@@ -275,10 +323,16 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
           data={filteredProducts}
           loading={loading}
           emptyStateProps={{
-            title: filters.search || filters.category || filters.status ? 'No products match your filters' : 'No products yet',
-            description: filters.search || filters.category || filters.status ? 'Try adjusting or clearing your filters.' : 'Start building your inventory by adding your first product.',
-            actionLabel: filters.search || filters.category || filters.status ? 'Clear Filters' : 'Add First Product',
-            onAction: filters.search || filters.category || filters.status ? () => setFilters({ search: '', category: '', status: '' }) : onAddProduct
+            title: dbLookup
+              ? `No products found for "${dbLookup.code}"`
+              : (filters.search || filters.category || filters.status ? 'No products match your filters' : 'No products yet'),
+            description: dbLookup
+              ? 'Check the database barcode, QR code, or SKU and try again.'
+              : (filters.search || filters.category || filters.status ? 'Try adjusting or clearing your filters.' : 'Start building your inventory by adding your first product.'),
+            actionLabel: (filters.search || filters.category || filters.status || dbLookup) ? 'Clear Filters' : 'Add First Product',
+            onAction: (filters.search || filters.category || filters.status || dbLookup)
+              ? () => { setDbLookup(null); setFilters({ search: '', category: '', status: '' }); }
+              : onAddProduct
           }}
         />
       </div>
@@ -289,6 +343,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
         onClose={() => setEditingProduct(null)}
         title="Edit Product"
         size="lg"
+        maxWidth="860px"
       >
         {editingProduct && (
           <EditProductForm

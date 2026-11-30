@@ -8,6 +8,7 @@ export default function Modal({
   footer,
   size = 'md',
   maxWidth,
+  contentStyle,
   className = '' 
 }) {
   if (!isOpen) return null;
@@ -15,7 +16,7 @@ export default function Modal({
   const sizes = {
     sm: { maxWidth: '400px' },
     md: { maxWidth: '600px' },
-    lg: { maxWidth: '800px' },
+    lg: { maxWidth: '860px' },
     xl: { maxWidth: '1100px' }
   };
 
@@ -85,11 +86,12 @@ export default function Modal({
   };
 
   const contentStyles = {
-    padding: '24px',
+    padding: '24px 28px',
     flex: 1,
     overflow: 'auto',
     WebkitOverflowScrolling: 'touch',
     overscrollBehavior: 'contain',
+    ...(contentStyle || {}),
   };
 
   const footerStyles = {
@@ -114,7 +116,13 @@ export default function Modal({
 
   return (
     <div style={overlayStyles} className="modal-overlay-responsive" onClick={handleOverlayClick}>
-      <div style={modalStyles} className={`modal-responsive ${className}`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === 'string' ? title : undefined}
+        style={modalStyles}
+        className={`modal-responsive ${className}`}
+      >
         {title && (
           <div style={headerStyles} className="modal-header-responsive">
             <h2 style={titleStyles}>{title}</h2>

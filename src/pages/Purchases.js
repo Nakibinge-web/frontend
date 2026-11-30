@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
+import { MobileCardList } from '../components/ui/DataTable';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import styles, { supS } from '../styles/dashboardStyles';
+import { formatCurrencyInput, parseCurrency } from '../utils/currency';
+import { API_URL } from '../config/api';
 
 
-function PurchasesTab({ purchases, loading, token, user, suppliers, products, categories = [], toast, onPurchaseAdded, onPurchaseUpdated, onPurchaseDeleted, canCreate = true, canEdit = true, canDelete = true }) {
-  const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
-
+function PurchasesTab({ purchases, loading, token, suppliers = [], products = [], categories = [], toast, onPurchaseAdded, onPurchaseUpdated, onPurchaseDeleted, canCreate = true, canEdit = true, canDelete = true }) {
   // Each line can be 'existing' (select from products) or 'new' (fill in details)
   const EMPTY_LINE = {
     mode: 'existing',          // 'existing' | 'new'
@@ -61,6 +62,167 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
     background: '#fff', boxSizing: 'border-box',
   };
 
+  const dateInputStyle = {
+    flex: 1,
+    minWidth: 0,
+    padding: '9px 12px',
+    border: '1.5px solid #e2e8f0',
+    borderRadius: 0,
+    fontSize: 13,
+    fontFamily: 'inherit',
+    outline: 'none',
+    background: '#fff',
+    color: '#0f172a',
+    cursor: 'pointer',
+    boxSizing: 'border-box',
+  };
+
+  const quickSelectBtnStyle = {
+    padding: '4px 10px',
+    borderRadius: 0,
+    border: '1px solid #e2e8f0',
+    background: '#f8fafc',
+    color: '#475569',
+    fontSize: 12,
+    fontWeight: 500,
+    cursor: 'pointer',
+  };
+
+  const getSupplierBadgeStyle = (hasSupplier) => ({
+    padding: '3px 10px',
+    borderRadius: 0,
+    fontSize: 12,
+    fontWeight: 600,
+    background: hasSupplier ? '#eff6ff' : '#f1f5f9',
+    color: hasSupplier ? '#2563eb' : '#64748b',
+    border: hasSupplier ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+  });
+
+  const renderSupplierBadge = (p) => (
+    <span data-testid="purchases-supplier-badge" style={getSupplierBadgeStyle(!!p.supplier?.name)}>
+      {p.supplier?.name || 'No Supplier'}
+    </span>
+  );
+
+  const renderPurchaseItemsCount = (p) =>
+    `${p.purchase_items?.length || 0} item${(p.purchase_items?.length || 0) !== 1 ? 's' : ''}`;
+
+  const purchaseColumns = [
+    {
+      key: 'purchase_date',
+      title: 'Date',
+      render: (value) => new Date(value).toLocaleDateString(),
+    },
+    {
+      key: 'supplier',
+      title: 'Supplier',
+      render: (_, p) => renderSupplierBadge(p),
+    },
+    {
+      key: 'purchase_items',
+      title: 'Items',
+      render: (_, p) => renderPurchaseItemsCount(p),
+    },
+    {
+      key: 'total_amount',
+      title: 'Total Amount',
+      render: (value) => (
+        <span style={{ fontWeight: 700, color: '#0f172a' }}>
+          UGX {parseFloat(value || 0).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'details',
+      title: 'Details',
+      render: (_, p) => (
+        <button
+          className="purchases-details-btn"
+          onClick={() => setExpandedId(expandedId === p.id ? null : p.id)}
+          style={{ padding: '5px 12px', borderRadius: 0, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
+        >
+          {expandedId === p.id ? '▲ Hide' : '▼ View'}
+        </button>
+      ),
+    },
+    ...((canEdit || canDelete) ? [{
+      key: 'actions',
+      title: 'Actions',
+      render: (_, p) => (
+        <div className="purchases-table-actions" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center' }}>
+          {canEdit && (
+            <button
+              onClick={() => openEdit(p)}
+              style={{ padding: '5px 11px', borderRadius: 0, border: '1px solid #3b82f6', background: '#eff6ff', color: '#3b82f6', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
+            >
+              Edit
+            </button>
+          )}
+          {canDelete && (
+            <button
+              onClick={() => setConfirmDelete(p)}
+              style={{ padding: '5px 11px', borderRadius: 0, border: '1px solid #ef4444', background: '#fef2f2', color: '#ef4444', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      ),
+    }] : []),
+  ];
+
+  const dayPurchaseColumns = [
+    { key: 'supplier', title: 'Supplier', render: (_, p) => renderSupplierBadge(p) },
+    {
+      key: 'purchase_items',
+      title: 'Items',
+      render: (_, p) => (
+        <>
+          {renderPurchaseItemsCount(p)}
+          {(p.purchase_items || []).length > 0 && (
+            <ul style={{ margin: '6px 0 0', paddingLeft: 16, listStyle: 'disc', textAlign: 'left', display: 'inline-block' }}>
+              {(p.purchase_items || []).map((item, idx) => (
+                <li key={idx} style={{ fontSize: 12, color: '#64748b' }}>
+                  {item.product?.name || `Product #${item.product_id}`} × {item.quantity} @ UGX {parseFloat(item.cost_price || 0).toLocaleString()}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'total_amount',
+      title: 'Total Amount',
+      render: (value) => (
+        <span style={{ fontWeight: 700, color: '#0f172a', fontFamily: "'DM Mono', monospace, sans-serif" }}>
+          UGX {parseFloat(value || 0).toLocaleString()}
+        </span>
+      ),
+    },
+  ];
+
+  const weekPurchaseColumns = [
+    {
+      key: 'purchase_date',
+      title: 'Date',
+      render: (_, p) =>
+        new Date(...(p.purchase_date || p.created_at || '').slice(0, 10).split('-').map((v, i) => i === 1 ? v - 1 : +v))
+          .toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }),
+    },
+    { key: 'supplier', title: 'Supplier', render: (_, p) => renderSupplierBadge(p) },
+    { key: 'purchase_items', title: 'Items', render: (_, p) => renderPurchaseItemsCount(p) },
+    {
+      key: 'total_amount',
+      title: 'Total Amount',
+      render: (value) => (
+        <span style={{ fontWeight: 700, color: '#0f172a', fontFamily: "'DM Mono', monospace, sans-serif" }}>
+          UGX {parseFloat(value || 0).toLocaleString()}
+        </span>
+      ),
+    },
+  ];
+
   const openModal = () => {
     setSupplierId('');
     setLines([{ ...EMPTY_LINE }]);
@@ -70,7 +232,11 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
   };
 
   const setLine = (i, key, val) => {
-    setLines(prev => prev.map((l, idx) => idx === i ? { ...l, [key]: val } : l));
+    let finalVal = val;
+    if (key === 'cost_price' || key === 'np_price') {
+      finalVal = formatCurrencyInput(val);
+    }
+    setLines(prev => prev.map((l, idx) => idx === i ? { ...l, [key]: finalVal } : l));
     // Clear line-specific errors
     if (fieldErrors[`line_${i}_${key}`]) {
       setFieldErrors(prev => ({ ...prev, [`line_${i}_${key}`]: null }));
@@ -85,21 +251,14 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
   const addLine = () => setLines(prev => [...prev, { ...EMPTY_LINE }]);
   const removeLine = (i) => setLines(prev => prev.filter((_, idx) => idx !== i));
 
-  const lineTotal = (l) => (parseFloat(l.quantity) || 0) * (parseFloat(l.cost_price) || 0);
+  const lineTotal = (l) => (parseFloat(l.quantity) || 0) * parseCurrency(l.cost_price);
   const grandTotal = lines.reduce((s, l) => s + lineTotal(l), 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Validate form
+
+    // Validate form (supplier is optional)
     const errors = {};
-    
-    if (!supplierId) {
-      errors.supplier = 'Please select a supplier';
-      setFormError('Please select a supplier');
-      setFieldErrors(errors);
-      return;
-    }
 
     // Validate lines
     let hasValidLine = false;
@@ -111,10 +270,10 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         if (!l.quantity || l.quantity <= 0) {
           errors[`line_${i}_quantity`] = 'Quantity required';
         }
-        if (!l.cost_price || l.cost_price <= 0) {
+        if (!l.cost_price || parseCurrency(l.cost_price) <= 0) {
           errors[`line_${i}_cost`] = 'Cost price required';
         }
-        if (l.product_id && l.quantity && l.cost_price) {
+        if (l.product_id && l.quantity && parseCurrency(l.cost_price) > 0) {
           hasValidLine = true;
         }
       } else {
@@ -122,19 +281,19 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         if (!l.np_name || !l.np_name.trim()) {
           errors[`line_${i}_name`] = 'Product name required';
         }
-        if (!l.np_price || l.np_price <= 0) {
+        if (!l.np_price || parseCurrency(l.np_price) <= 0) {
           errors[`line_${i}_price`] = 'Selling price required';
         }
         if (!l.quantity || l.quantity <= 0) {
           errors[`line_${i}_quantity`] = 'Quantity required';
         }
-        if (!l.cost_price || l.cost_price <= 0) {
+        if (!l.cost_price || parseCurrency(l.cost_price) <= 0) {
           errors[`line_${i}_cost`] = 'Cost price required';
         }
         if (l.np_track_expiry && !l.np_expiry_date) {
           errors[`line_${i}_expiry`] = 'Expiry date required';
         }
-        if (l.np_name && l.np_price && l.quantity && l.cost_price) {
+        if (l.np_name && parseCurrency(l.np_price) > 0 && l.quantity && parseCurrency(l.cost_price) > 0) {
           hasValidLine = true;
         }
       }
@@ -154,8 +313,8 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
 
     // Validate lines
     const validLines = lines.filter(l => {
-      if (l.mode === 'existing') return l.product_id && l.quantity && l.cost_price;
-      return l.np_name && l.np_price && l.quantity && l.cost_price;
+      if (l.mode === 'existing') return l.product_id && l.quantity && parseCurrency(l.cost_price) > 0;
+      return l.np_name && parseCurrency(l.np_price) > 0 && l.quantity && parseCurrency(l.cost_price) > 0;
     });
 
     const items = validLines.map(l => {
@@ -163,13 +322,13 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         return {
           product_id: l.product_id,
           quantity: parseInt(l.quantity),
-          cost_price: parseFloat(l.cost_price),
+          cost_price: parseCurrency(l.cost_price),
         };
       }
       // new product — omit product_id, include new_product object
       return {
         quantity: parseInt(l.quantity),
-        cost_price: parseFloat(l.cost_price),
+        cost_price: parseCurrency(l.cost_price),
         new_product: {
           name: l.np_name,
           sku: l.np_sku || undefined,
@@ -177,7 +336,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           unit: l.np_unit || undefined,
           category_id: l.np_category_mode === 'existing' ? (l.np_category_id || undefined) : undefined,
           new_category: l.np_category_mode === 'new' ? (l.np_new_category || undefined) : undefined,
-          price: parseFloat(l.np_price),
+          price: parseCurrency(l.np_price),
           reorder_level: l.np_reorder ? parseFloat(l.np_reorder) : undefined,
           description: l.np_description || undefined,
           track_expiry: l.np_track_expiry ? 1 : 0,
@@ -193,10 +352,16 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
       const res = await fetch(`${API_URL}/purchases`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ supplier_id: supplierId, items }),
+        body: JSON.stringify({ supplier_id: supplierId || null, items }),
       });
       const json = await res.json();
-      if (!res.ok) { setFormError(json?.message || 'Something went wrong.'); return; }
+      if (!res.ok) {
+        if (res.status === 403 && json?.code === 'PRODUCT_LIMIT_REACHED') {
+          setShowModal(false);
+        }
+        setFormError(json?.message || 'Something went wrong.');
+        return;
+      }
       onPurchaseAdded(json.data, json.new_products || []);
       toast.success('Purchase recorded', `UGX ${parseFloat(json.data.total_amount || 0).toLocaleString()} purchase recorded.`);
       setShowModal(false);
@@ -238,18 +403,19 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
       mode: 'existing',
       product_id: String(item.product_id),
       quantity: String(item.quantity),
-      cost_price: String(item.cost_price),
+      cost_price: formatCurrencyInput(String(item.cost_price)),
     })));
     setEditError(null);
   };
 
-  const setEditLine = (i, key, val) =>
-    setEditLines(prev => prev.map((l, idx) => idx === i ? { ...l, [key]: val } : l));
+  const setEditLine = (i, key, val) => {
+    const finalVal = key === 'cost_price' ? formatCurrencyInput(val) : val;
+    setEditLines(prev => prev.map((l, idx) => idx === i ? { ...l, [key]: finalVal } : l));
+  };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!editSupplierId) { setEditError('Please select a supplier.'); return; }
-    const validLines = editLines.filter(l => l.product_id && l.quantity && l.cost_price);
+    const validLines = editLines.filter(l => l.product_id && l.quantity && parseCurrency(l.cost_price) > 0);
     if (validLines.length === 0) { setEditError('Add at least one complete product line.'); return; }
     setEditSaving(true);
     setEditError(null);
@@ -258,11 +424,11 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         method: 'PUT',
         headers,
         body: JSON.stringify({
-          supplier_id: editSupplierId,
+          supplier_id: editSupplierId || null,
           items: validLines.map(l => ({
             product_id: parseInt(l.product_id),
             quantity: parseInt(l.quantity),
-            cost_price: parseFloat(l.cost_price),
+            cost_price: parseCurrency(l.cost_price),
           })),
         }),
       });
@@ -293,7 +459,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
       {/* Header banner */}
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
@@ -302,10 +468,10 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Purchases</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>{purchases.length} purchase{purchases.length !== 1 ? 's' : ''} recorded</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', maxWidth: '100%' }}>
           {purchases.length > 0 && (
             <input
-              style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
+              style={{ padding: '9px 14px', borderRadius: 0, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220, maxWidth: '100%', boxSizing: 'border-box' }}
               placeholder="Search by supplier or date…"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -313,8 +479,9 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           )}
           {canCreate && (
             <button
+              className="purchases-record-btn"
               onClick={openModal}
-              style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+              style={{ padding: '9px 20px', borderRadius: 0, border: 'none', background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
               onMouseEnter={e => e.currentTarget.style.background = '#4338ca'}
               onMouseLeave={e => e.currentTarget.style.background = '#4f46e5'}
             >
@@ -332,7 +499,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
             { label: 'Total Spent', value: `UGX ${filtered.reduce((s, p) => s + parseFloat(p.total_amount || 0), 0).toLocaleString()}`, icon: '💸', color: '#dc2626', bg: '#fef2f2' },
             { label: 'Average Purchase', value: `UGX ${filtered.length ? Math.round(filtered.reduce((s, p) => s + parseFloat(p.total_amount || 0), 0) / filtered.length).toLocaleString() : 0}`, icon: '📊', color: '#0891b2', bg: '#ecfeff' },
           ].map(s => (
-            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '18px 22px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div key={s.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 22px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)', display: 'flex', alignItems: 'center', gap: 14 }}>
               <div style={{ width: 44, height: 44, borderRadius: 11, background: s.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0 }}>{s.icon}</div>
               <div>
                 <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</p>
@@ -348,7 +515,11 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
 
         {/* Date filter bar */}
         {!loading && purchases.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, marginBottom: 20, padding: '4px', background: '#f1f5f9', borderRadius: 12, width: 'fit-content' }}>
+          <div
+            data-testid="purchases-table-filter-bar"
+            className="purchases-table-filter-bar"
+            style={{ display: 'flex', gap: 6, marginBottom: 20, padding: '4px', background: '#f1f5f9', borderRadius: 0, width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box' }}
+          >
             {[
               { key: 'all', label: 'All Purchases', icon: '⊞' },
               { key: 'today', label: 'Today', icon: '◎' },
@@ -360,7 +531,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 onClick={() => setDateFilter(f.key)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '7px 16px', borderRadius: 9, border: 'none',
+                  padding: '7px 16px', borderRadius: 0, border: 'none',
                   fontSize: 13, fontWeight: 600, cursor: 'pointer',
                   background: dateFilter === f.key ? '#fff' : 'transparent',
                   color: dateFilter === f.key ? '#4f46e5' : '#64748b',
@@ -384,113 +555,109 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
             onAction={search || dateFilter !== 'all' ? () => { setSearch(''); setDateFilter('all'); } : (canCreate ? openModal : undefined)}
           />
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
-                {['Date', 'Supplier', 'Items', 'Total Amount', 'Details', ...(canEdit || canDelete ? ['Actions'] : [])].map(h => (
-                  <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(p => (
-                <React.Fragment key={p.id}>
-                  <tr style={{ borderBottom: expandedId === p.id ? 'none' : '1px solid #f8fafc', background: expandedId === p.id ? '#fafbff' : 'transparent' }}>
-                    <td style={{ padding: '14px', color: '#475569', fontSize: 14 }}>{new Date(p.purchase_date).toLocaleDateString()}</td>
-                    <td style={{ padding: '14px' }}>
-                      <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
-                        {p.supplier?.name || 'N/A'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '14px', color: '#475569', fontSize: 14 }}>
-                      {p.purchase_items?.length || 0} item{(p.purchase_items?.length || 0) !== 1 ? 's' : ''}
-                    </td>
-                    <td style={{ padding: '14px', fontWeight: 700, color: '#0f172a', fontSize: 14 }}>
-                      UGX {parseFloat(p.total_amount || 0).toLocaleString()}
-                    </td>
-                    <td style={{ padding: '14px' }}>
-                      <button
-                        onClick={() => setExpandedId(expandedId === p.id ? null : p.id)}
-                        style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
-                      >
-                        {expandedId === p.id ? '▲ Hide' : '▼ View'}
-                      </button>
-                    </td>
-                    {(canEdit || canDelete) && (
-                      <td style={{ padding: '14px' }}>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          {canEdit && (
-                            <button
-                              onClick={() => openEdit(p)}
-                              style={{ padding: '5px 11px', borderRadius: 6, border: '1px solid #3b82f6', background: '#eff6ff', color: '#3b82f6', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
-                            >
-                              Edit
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              onClick={() => setConfirmDelete(p)}
-                              style={{ padding: '5px 11px', borderRadius: 6, border: '1px solid #ef4444', background: '#fef2f2', color: '#ef4444', cursor: 'pointer', fontSize: 13, fontWeight: 500 }}
-                            >
-                              Delete
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+          <>
+            <div className="dt-desktop-table table-scroll-x">
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
+                    {purchaseColumns.map(col => (
+                      <th key={col.key} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{col.title}</th>
+                    ))}
                   </tr>
-                  {expandedId === p.id && (
-                    <tr key={`${p.id}-exp`}>
-                      <td colSpan={canEdit || canDelete ? 6 : 5} style={{ padding: '0 14px 16px', background: '#fafbff' }}>
-                        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-                          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                            <thead>
-                              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                                {['Product', 'Qty', 'Cost Price', 'Subtotal'].map(h => (
-                                  <th key={h} style={{ padding: '8px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b' }}>{h}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {(p.purchase_items || []).map((item, idx) => (
-                                <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                  <td style={{ padding: '10px 14px', fontSize: 14, color: '#0f172a' }}>{item.product?.name || `Product #${item.product_id}`}</td>
-                                  <td style={{ padding: '10px 14px', fontSize: 14, color: '#475569' }}>{item.quantity}</td>
-                                  <td style={{ padding: '10px 14px', fontSize: 14, color: '#475569' }}>UGX {parseFloat(item.cost_price || 0).toLocaleString()}</td>
-                                  <td style={{ padding: '10px 14px', fontSize: 14, fontWeight: 600, color: '#0f172a' }}>UGX {(item.quantity * item.cost_price).toLocaleString()}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                </thead>
+                <tbody>
+                  {filtered.map(p => (
+                    <React.Fragment key={p.id}>
+                      <tr style={{ borderBottom: expandedId === p.id ? 'none' : '1px solid #f8fafc', background: expandedId === p.id ? '#fafbff' : 'transparent' }}>
+                        {purchaseColumns.map(col => (
+                          <td key={col.key} style={{ padding: '14px', color: '#475569', fontSize: 14 }}>
+                            {col.render(p[col.key], p)}
+                          </td>
+                        ))}
+                      </tr>
+                      {expandedId === p.id && (
+                        <tr key={`${p.id}-exp`}>
+                          <td colSpan={canEdit || canDelete ? 6 : 5} style={{ padding: '0 14px 16px', background: '#fafbff' }}>
+                            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden' }}>
+                              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                                <thead>
+                                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                                    {['Product', 'Qty', 'Cost Price', 'Subtotal'].map(h => (
+                                      <th key={h} style={{ padding: '8px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b' }}>{h}</th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(p.purchase_items || []).map((item, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                      <td style={{ padding: '10px 14px', fontSize: 14, color: '#0f172a' }}>{item.product?.name || `Product #${item.product_id}`}</td>
+                                      <td style={{ padding: '10px 14px', fontSize: 14, color: '#475569' }}>{item.quantity}</td>
+                                      <td style={{ padding: '10px 14px', fontSize: 14, color: '#475569' }}>UGX {parseFloat(item.cost_price || 0).toLocaleString()}</td>
+                                      <td style={{ padding: '10px 14px', fontSize: 14, fontWeight: 600, color: '#0f172a' }}>UGX {(item.quantity * item.cost_price).toLocaleString()}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <MobileCardList
+              columns={purchaseColumns}
+              rows={filtered}
+              renderExpanded={(p) => expandedId === p.id ? (
+                <div data-testid={`purchase-card-items-${p.id}`} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0 }}>
+                  {(p.purchase_items || []).map((item, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10,
+                        padding: '8px 10px',
+                        borderBottom: idx < (p.purchase_items || []).length - 1 ? '1px solid #e2e8f0' : 'none',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 600, color: '#0f172a' }}>{item.product?.name || `Product #${item.product_id}`}</div>
+                        <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                          Qty: {item.quantity} × UGX {parseFloat(item.cost_price || 0).toLocaleString()}
                         </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              ))}
-            </tbody>
-          </table>
+                      </div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                        UGX {(item.quantity * item.cost_price).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            />
+          </>
         )}
       </div>
 
       {/* ── Purchases Query Filters Grid (Day & Week side-by-side) ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 16, marginTop: 24, alignItems: 'stretch' }}>
+      <div className="purchases-query-filters-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16, marginTop: 24, alignItems: 'stretch' }}>
         
         {/* Card 1: Purchases by Specific Day */}
-        <div style={{ 
+        <div className="purchases-query-card" style={{ 
           background: '#fff', 
           border: customDayPurchases !== null ? '1.5px solid #6366f1' : '1px solid #e2e8f0', 
-          borderRadius: 14, 
+          borderRadius: 0, 
           padding: 20,
           boxShadow: customDayPurchases !== null ? '0 4px 14px -2px rgba(99, 102, 241, 0.12)' : '0 1px 3px rgba(0,0,0,0.03)',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           gap: 16,
+          minWidth: 0,
           transition: 'all 0.2s ease'
         }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 40, height: 40, borderRadius: 10, background: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                   🔍
@@ -512,23 +679,12 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
               <label style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Select Date
               </label>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="purchases-date-filter-row" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input
                   type="date"
                   value={customPurchaseDate}
                   onChange={e => { setCustomPurchaseDate(e.target.value); setCustomDayPurchases(null); }}
-                  style={{ 
-                    flex: 1, 
-                    padding: '9px 12px', 
-                    border: '1.5px solid #e2e8f0', 
-                    borderRadius: 9, 
-                    fontSize: 13, 
-                    fontFamily: 'inherit', 
-                    outline: 'none', 
-                    background: '#fff', 
-                    color: '#0f172a', 
-                    cursor: 'pointer' 
-                  }}
+                  style={dateInputStyle}
                 />
                 <button
                   onClick={() => {
@@ -546,7 +702,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                   }}
                   style={{ 
                     padding: '9px 18px', 
-                    borderRadius: 9, 
+                    borderRadius: 0, 
                     border: 'none', 
                     background: customPurchaseDate ? '#4f46e5' : '#f1f5f9', 
                     color: customPurchaseDate ? '#fff' : '#94a3b8', 
@@ -563,7 +719,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 {customDayPurchases !== null && (
                   <button
                     onClick={() => { setCustomDayPurchases(null); setCustomPurchaseDate(''); }}
-                    style={{ padding: '9px 13px', borderRadius: 9, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
                     Clear
                   </button>
@@ -573,7 +729,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           </div>
 
           {/* Quick presets for Day */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+          <div className="purchases-quick-select" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
@@ -591,7 +747,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 setCustomPurchaseWeekRange(null);
                 setCustomDayPurchases(results);
               }}
-              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+              style={quickSelectBtnStyle}
             >
               Today
             </button>
@@ -613,7 +769,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 setCustomPurchaseWeekRange(null);
                 setCustomDayPurchases(results);
               }}
-              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+              style={quickSelectBtnStyle}
             >
               Yesterday
             </button>
@@ -621,20 +777,21 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         </div>
 
         {/* Card 2: Purchases by Specific Week */}
-        <div style={{ 
+        <div className="purchases-query-card" style={{ 
           background: '#fff', 
           border: customWeekPurchases !== null ? '1.5px solid #3b82f6' : '1px solid #e2e8f0', 
-          borderRadius: 14, 
+          borderRadius: 0, 
           padding: 20,
           boxShadow: customWeekPurchases !== null ? '0 4px 14px -2px rgba(59, 130, 246, 0.12)' : '0 1px 3px rgba(0,0,0,0.03)',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
           gap: 16,
+          minWidth: 0,
           transition: 'all 0.2s ease'
         }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 40, height: 40, borderRadius: 10, background: '#eff6ff', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                   📅
@@ -656,23 +813,12 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
               <label style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Any Date In The Week
               </label>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="purchases-date-filter-row" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input
                   type="date"
                   value={customPurchaseWeekDate}
                   onChange={e => { setCustomPurchaseWeekDate(e.target.value); setCustomWeekPurchases(null); setCustomPurchaseWeekRange(null); }}
-                  style={{ 
-                    flex: 1, 
-                    padding: '9px 12px', 
-                    border: '1.5px solid #e2e8f0', 
-                    borderRadius: 9, 
-                    fontSize: 13, 
-                    fontFamily: 'inherit', 
-                    outline: 'none', 
-                    background: '#fff', 
-                    color: '#0f172a', 
-                    cursor: 'pointer' 
-                  }}
+                  style={dateInputStyle}
                 />
                 <button
                   onClick={() => {
@@ -696,7 +842,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                   }}
                   style={{ 
                     padding: '9px 18px', 
-                    borderRadius: 9, 
+                    borderRadius: 0, 
                     border: 'none', 
                     background: customPurchaseWeekDate ? '#4f46e5' : '#f1f5f9', 
                     color: customPurchaseWeekDate ? '#fff' : '#94a3b8', 
@@ -713,7 +859,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 {customWeekPurchases !== null && (
                   <button
                     onClick={() => { setCustomWeekPurchases(null); setCustomPurchaseWeekDate(''); setCustomPurchaseWeekRange(null); }}
-                    style={{ padding: '9px 13px', borderRadius: 9, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                    style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
                     Clear
                   </button>
@@ -723,7 +869,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           </div>
 
           {/* Quick presets for Week */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+          <div className="purchases-quick-select" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
@@ -747,7 +893,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 setCustomWeekPurchases(results);
                 setCustomPurchaseWeekRange({ monday, sunday });
               }}
-              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+              style={quickSelectBtnStyle}
             >
               This Week
             </button>
@@ -775,7 +921,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 setCustomWeekPurchases(results);
                 setCustomPurchaseWeekRange({ monday, sunday });
               }}
-              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+              style={quickSelectBtnStyle}
             >
               Last Week
             </button>
@@ -786,9 +932,9 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
 
       {/* ── Day Purchases Results View ── */}
       {customDayPurchases !== null && (
-        <div style={{ ...styles.contentCard, marginTop: 20, border: '1.5px solid #6366f1', borderRadius: 14 }}>
+        <div style={{ ...styles.contentCard, marginTop: 20, border: '1.5px solid #6366f1', borderRadius: 0 }}>
           {/* Header */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{ width: 32, height: 32, borderRadius: 8, background: '#e0e7ff', color: '#4338ca', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>🔍</div>
               <div>
@@ -807,7 +953,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
           </div>
 
           {/* Summary banner */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', gap: 0, background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
+          <div className="day-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', gap: 0, background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 0, overflow: 'hidden', marginBottom: 16 }}>
             <div style={{ padding: '16px 22px', background: '#4f46e5', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.65)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 3 }}>Date</div>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', maxWidth: 200 }}>
@@ -834,41 +980,31 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
               <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Try selecting a different date</div>
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ borderBottom: '2px solid #f1f5f9', background: '#f8fafc' }}>
-                  {['Supplier', 'Items', 'Total Amount'].map(h => (
-                    <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {customDayPurchases.map(p => (
-                  <tr key={p.id} style={{ borderBottom: '1px solid #f8fafc' }}>
-                    <td style={{ padding: '13px 14px' }}>
-                      <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
-                        {p.supplier?.name || 'N/A'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '13px 14px', color: '#475569', fontSize: 14 }}>
-                      {p.purchase_items?.length || 0} item{(p.purchase_items?.length || 0) !== 1 ? 's' : ''}
-                      {(p.purchase_items || []).length > 0 && (
-                        <ul style={{ margin: '6px 0 0', paddingLeft: 16, listStyle: 'disc' }}>
-                          {(p.purchase_items || []).map((item, idx) => (
-                            <li key={idx} style={{ fontSize: 12, color: '#64748b' }}>
-                              {item.product?.name || `Product #${item.product_id}`} × {item.quantity} @ UGX {parseFloat(item.cost_price || 0).toLocaleString()}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                    <td style={{ padding: '13px 14px', fontWeight: 700, color: '#0f172a', fontSize: 14, fontFamily: "'DM Mono', monospace, sans-serif" }}>
-                      UGX {parseFloat(p.total_amount || 0).toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <>
+              <div className="dt-desktop-table table-scroll-x">
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '2px solid #f1f5f9', background: '#f8fafc' }}>
+                      {dayPurchaseColumns.map(col => (
+                        <th key={col.key} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{col.title}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customDayPurchases.map(p => (
+                      <tr key={p.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                        {dayPurchaseColumns.map(col => (
+                          <td key={col.key} style={{ padding: '13px 14px', color: '#475569', fontSize: 14 }}>
+                            {col.render(p[col.key], p)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <MobileCardList columns={dayPurchaseColumns} rows={customDayPurchases} />
+            </>
           )}
         </div>
       )}
@@ -899,9 +1035,9 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
         return (
-          <div style={{ ...styles.contentCard, marginTop: 20, border: '1.5px solid #3b82f6', borderRadius: 14 }}>
+          <div style={{ ...styles.contentCard, marginTop: 20, border: '1.5px solid #3b82f6', borderRadius: 0 }}>
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #f1f5f9' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 32, height: 32, borderRadius: 8, background: '#dbeafe', color: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>📅</div>
                 <div>
@@ -920,7 +1056,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
             </div>
 
             {/* Summary banner */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', gap: 0, background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', marginBottom: 16 }}>
+            <div className="day-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', gap: 0, background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 0, overflow: 'hidden', marginBottom: 16 }}>
               <div style={{ padding: '16px 22px', background: 'linear-gradient(135deg, #1d4ed8, #3b82f6)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.65)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 3 }}>Week</div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{fmt(monday)}</div>
@@ -942,7 +1078,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 const isToday = day.getTime() === today.getTime();
                 const barPct = Math.round((total / maxDayTotal) * 100);
                 return (
-                  <div key={name} style={{ background: isToday ? '#eff6ff' : '#fff', border: `1.5px solid ${isToday ? '#3b82f6' : '#e2e8f0'}`, borderRadius: 12, padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div key={name} style={{ background: isToday ? '#eff6ff' : '#fff', border: `1.5px solid ${isToday ? '#3b82f6' : '#e2e8f0'}`, borderRadius: 0, padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontSize: 10, fontWeight: 700, color: isToday ? '#3b82f6' : '#94a3b8', letterSpacing: '0.07em', textTransform: 'uppercase' }}>{name}</div>
                     <div style={{ fontSize: 11, color: '#64748b' }}>{day.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</div>
                     <div style={{ height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
@@ -962,36 +1098,31 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Try picking a date from a different week</div>
               </div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ borderBottom: '2px solid #f1f5f9', background: '#f8fafc' }}>
-                    {['Date', 'Supplier', 'Items', 'Total Amount'].map(h => (
-                      <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {customWeekPurchases.map(p => (
-                    <tr key={p.id} style={{ borderBottom: '1px solid #f8fafc' }}>
-                      <td style={{ padding: '13px 14px', color: '#475569', fontSize: 13 }}>
-                        {new Date(...(p.purchase_date || p.created_at || '').slice(0, 10).split('-').map((v, i) => i === 1 ? v - 1 : +v))
-                          .toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' })}
-                      </td>
-                      <td style={{ padding: '13px 14px' }}>
-                        <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
-                          {p.supplier?.name || 'N/A'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '13px 14px', color: '#475569', fontSize: 14 }}>
-                        {p.purchase_items?.length || 0} item{(p.purchase_items?.length || 0) !== 1 ? 's' : ''}
-                      </td>
-                      <td style={{ padding: '13px 14px', fontWeight: 700, color: '#0f172a', fontSize: 14, fontFamily: "'DM Mono', monospace, sans-serif" }}>
-                        UGX {parseFloat(p.total_amount || 0).toLocaleString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <>
+                <div className="dt-desktop-table table-scroll-x">
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ borderBottom: '2px solid #f1f5f9', background: '#f8fafc' }}>
+                        {weekPurchaseColumns.map(col => (
+                          <th key={col.key} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{col.title}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customWeekPurchases.map(p => (
+                        <tr key={p.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                          {weekPurchaseColumns.map(col => (
+                            <td key={col.key} style={{ padding: '13px 14px', color: '#475569', fontSize: 13 }}>
+                              {col.render(p[col.key], p)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <MobileCardList columns={weekPurchaseColumns} rows={customWeekPurchases} />
+              </>
             )}
           </div>
         );
@@ -1001,11 +1132,13 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
       <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Record New Purchase" size="lg">
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
 
-          {/* Supplier */}
+          {/* Supplier (Optional) */}
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <label style={supS.label}>Select Supplier (Required)</label>
-            <select style={{ ...supS.input, borderColor: fieldErrors.supplier ? '#dc2626' : '#e2e8f0' }} value={supplierId} onChange={e => { setSupplierId(e.target.value); if (fieldErrors.supplier) setFieldErrors(prev => ({ ...prev, supplier: null })); }}>
-              <option value="">— Choose supplier for this purchase —</option>
+            <label style={supS.label} htmlFor="purchase-supplier-select">
+              Select Supplier (Optional)
+            </label>
+            <select id="purchase-supplier-select" style={{ ...supS.input, borderColor: fieldErrors.supplier ? '#dc2626' : '#e2e8f0' }} value={supplierId} onChange={e => { setSupplierId(e.target.value); if (fieldErrors.supplier) setFieldErrors(prev => ({ ...prev, supplier: null })); }}>
+              <option value="">— No supplier (Direct / Walk-in Purchase) —</option>
               {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             {fieldErrors.supplier && <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 500, marginTop: 4 }}>{fieldErrors.supplier}</span>}
@@ -1071,7 +1204,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                     </div>
                     <div>
                       <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Purchase Cost (UGX) (Required)</span>
-                      <input style={inp} type="number" min="0" step="0.01" placeholder="0.00" value={line.cost_price}
+                      <input style={inp} type="text" inputMode="decimal" placeholder="0" value={line.cost_price}
                         onChange={e => setLine(i, 'cost_price', e.target.value)} />
                     </div>
                   </div>
@@ -1152,7 +1285,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
                       <div>
                         <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Retail Price (UGX) (Required)</span>
-                        <input style={inp} type="number" min="0" step="0.01" placeholder="0.00" value={line.np_price}
+                        <input style={inp} type="text" inputMode="decimal" placeholder="0" value={line.np_price}
                           onChange={e => setLine(i, 'np_price', e.target.value)} />
                       </div>
                       <div>
@@ -1167,7 +1300,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                       </div>
                       <div>
                         <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Purchase Cost (UGX) (Required)</span>
-                        <input style={inp} type="number" min="0" step="0.01" placeholder="0.00" value={line.cost_price}
+                        <input style={inp} type="text" inputMode="decimal" placeholder="0" value={line.cost_price}
                           onChange={e => setLine(i, 'cost_price', e.target.value)} />
                       </div>
                     </div>
@@ -1209,12 +1342,12 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '10px 12px', background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 8 }}>
                         <div>
                           <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Manufacture Date</span>
-                          <input style={inp} type="date" value={line.np_manufacture_date}
+                          <input style={{ ...inp, borderRadius: 0 }} type="date" value={line.np_manufacture_date}
                             onChange={e => setLine(i, 'np_manufacture_date', e.target.value)} />
                         </div>
                         <div>
                           <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Expiry Date *</span>
-                          <input style={inp} type="date" value={line.np_expiry_date}
+                          <input style={{ ...inp, borderRadius: 0 }} type="date" value={line.np_expiry_date}
                             min={line.np_manufacture_date || undefined}
                             onChange={e => setLine(i, 'np_expiry_date', e.target.value)} />
                         </div>
@@ -1266,16 +1399,18 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
         {editingPurchase && (
           <form onSubmit={handleEditSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
-            {/* Supplier */}
+            {/* Supplier (Optional) */}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <label style={{ fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 5 }}>Supplier *</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 5 }} htmlFor="edit-purchase-supplier-select">
+                Supplier (Optional)
+              </label>
               <select
+                id="edit-purchase-supplier-select"
                 style={{ ...inp, padding: '10px 12px', borderRadius: 10, fontSize: 14 }}
                 value={editSupplierId}
                 onChange={e => setEditSupplierId(e.target.value)}
-                required
               >
-                <option value="">— Select supplier —</option>
+                <option value="">— No supplier (Optional) —</option>
                 {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
@@ -1322,7 +1457,7 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                       <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Cost Price (UGX) *</span>
                       <input
                         style={inp}
-                        type="number" min="0" step="0.01" placeholder="0.00"
+                        type="text" inputMode="decimal" placeholder="0"
                         value={line.cost_price}
                         onChange={e => setEditLine(i, 'cost_price', e.target.value)}
                         required
@@ -1338,10 +1473,10 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
                     </button>
                   </div>
                   {/* line subtotal */}
-                  {(parseFloat(line.quantity) || 0) * (parseFloat(line.cost_price) || 0) > 0 && (
+                  {(parseFloat(line.quantity) || 0) * parseCurrency(line.cost_price) > 0 && (
                     <div style={{ marginTop: 8, textAlign: 'right', fontSize: 12, color: '#64748b' }}>
                       Subtotal: <strong style={{ color: '#0f172a' }}>
-                        UGX {((parseFloat(line.quantity) || 0) * (parseFloat(line.cost_price) || 0)).toLocaleString()}
+                        UGX {((parseFloat(line.quantity) || 0) * parseCurrency(line.cost_price)).toLocaleString()}
                       </strong>
                     </div>
                   )}
@@ -1349,10 +1484,10 @@ function PurchasesTab({ purchases, loading, token, user, suppliers, products, ca
               ))}
 
               {/* Grand total */}
-              {editLines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * (parseFloat(l.cost_price) || 0), 0) > 0 && (
+              {editLines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * parseCurrency(l.cost_price), 0) > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6, borderTop: '1px solid #f1f5f9' }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                    Total: UGX {editLines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * (parseFloat(l.cost_price) || 0), 0).toLocaleString()}
+                    Total: UGX {editLines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * parseCurrency(l.cost_price), 0).toLocaleString()}
                   </span>
                 </div>
               )}

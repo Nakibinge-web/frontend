@@ -43,7 +43,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
       {/* ── Hero header ───────────────────────────────────── */}
       <div className="section-hero" style={{
         background: '#ffffff',
-        borderRadius: 14, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         border: '1px solid #e2e8f0',
         boxShadow: '0 1px 3px 0 rgba(0,0,0,0.04), 0 4px 12px -2px rgba(0,0,0,0.03)',
@@ -58,7 +58,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
               objectFit: 'contain', 
               background: '#ffffff', 
               padding: '6px', 
-              borderRadius: 14, 
+              borderRadius: 0, 
               flexShrink: 0,
               border: '1px solid #e2e8f0',
               boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
@@ -74,23 +74,26 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
             </p>
           </div>
         </div>
-        <div style={{
-          flexShrink: 0,
-          background: '#ffffff',
-          padding: '14px 20px',
-          borderRadius: 12,
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-          minWidth: 200,
-          textAlign: 'right'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginBottom: 4 }}>
+        <div
+          className="overview-today-sales-card"
+          style={{
+            flexShrink: 0,
+            background: '#ffffff',
+            padding: '14px 20px',
+            borderRadius: 0,
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+            minWidth: 200,
+            textAlign: 'right'
+          }}
+        >
+          <div className="overview-today-sales-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginBottom: 4 }}>
             <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#10b981' }} />
             <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               Today's Sales
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 5 }}>
+          <div className="overview-today-sales-row" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 5 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: '#64748b' }}>UGX</span>
             <span style={{
               fontSize: 24,
@@ -106,7 +109,6 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
                 .toLocaleString()}
             </span>
           </div>
-          <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94a3b8' }}>Real-time register sync</p>
         </div>
       </div>
 
@@ -127,7 +129,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
           <div className="quick-actions-grid" style={{ gridTemplateColumns: `repeat(${quickActions.length}, 1fr)` }}>
             {quickActions.map(q => (
               <button key={q.label} onClick={q.action} style={{
-                padding: '18px 20px', borderRadius: 12,
+                padding: '18px 20px', borderRadius: 0,
                 border: `1.5px solid #e2e8f0`,
                 background: '#ffffff', cursor: 'pointer', textAlign: 'left',
                 transition: 'all 0.15s', outline: 'none', position: 'relative', overflow: 'hidden',
@@ -157,10 +159,10 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
       </div>
 
       {/* ── Bottom row: Recent Sales + Low Stock ──────────── */}
-      <div className="overview-bottom-grid" style={{ gridTemplateColumns: data.lowStock.length > 0 ? '1fr 340px' : '1fr' }}>
+      <div className="overview-bottom-grid" style={{ gridTemplateColumns: data.lowStock.length > 0 ? 'minmax(0, 1fr) minmax(0, 340px)' : 'minmax(0, 1fr)' }}>
 
         {/* Recent Sales */}
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+        <div style={{ minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
           <div style={{ padding: '16px 22px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Recent Sales</h3>
@@ -188,7 +190,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
 
         {/* Low Stock */}
         {data.lowStock.length > 0 && (
-          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+          <div style={{ minWidth: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
             <div style={{ padding: '16px 22px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Low Stock</h3>

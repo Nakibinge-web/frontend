@@ -1,0 +1,374 @@
+import { API_URL as API } from '../config/api';
+
+const EXPIRED_STATUSES = ['expired', 'cancelled', 'canceled', 'suspended', 'past_due'];
+export const MONTHLY_DURATION_DAYS = 30;
+export const ANNUAL_DURATION_DAYS = 365;
+
+export const ALWAYS_ENABLED_MODULES = ['overview', 'users', 'modules', 'settings'];
+
+export const PLAN_ENTITLEMENTS = {
+  free: {
+    key: 'free',
+    name: 'Free',
+    maxProducts: 500,
+    maxUsers: null,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: true,
+    },
+    productLimitMessage: 'Free version only accepts 500 products, upgrade to add more products',
+  },
+  trial: {
+    key: 'trial',
+    name: 'Free Trial',
+    maxProducts: 500,
+    maxUsers: 5,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: true,
+    },
+    productLimitMessage: 'Free Trial version only accepts 500 products, upgrade to add more products',
+  },
+  starter: {
+    key: 'starter',
+    name: 'Starter',
+    maxProducts: 200,
+    maxUsers: 10,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: false,
+      customers: false,
+      sales: true,
+      invoices: false,
+      quotations: false,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: false,
+    },
+    productLimitMessage: 'Starter package only accepts 200 products, upgrade to add more products',
+  },
+  business: {
+    key: 'business',
+    name: 'Business',
+    maxProducts: 1000,
+    maxUsers: 10,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: false,
+    },
+    productLimitMessage: 'Business package only accepts 1000 products, upgrade to add more products',
+  },
+  business_plus: {
+    key: 'business_plus',
+    name: 'Business Plus (B+)',
+    maxProducts: null,
+    maxUsers: null,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: true,
+    },
+    productLimitMessage: null,
+  },
+  professional: {
+    key: 'professional',
+    name: 'Professional',
+    maxProducts: 2500,
+    maxUsers: 10,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: false,
+    },
+    productLimitMessage: 'Professional package only accepts 2500 products, upgrade to add more products',
+  },
+  enterprise: {
+    key: 'enterprise',
+    name: 'Enterprise',
+    maxProducts: 50000,
+    maxUsers: 100,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: true,
+    },
+    productLimitMessage: 'Enterprise package only accepts 50000 products, upgrade to add more products',
+  },
+};
+
+export function hasDeveloperRole(user) {
+  return Boolean(user?.roles?.some((r) => r.name === 'developer'));
+}
+
+export function normalizePlanKey(rawPlan) {
+  const clean = String(rawPlan || '').trim().toLowerCase().replace(/\s+plan$/, '');
+  if (!clean) return null;
+  const spaced = clean.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (spaced === 'business plus' || spaced === 'business plus (b+)' || spaced === 'b+' || spaced === 'business+') {
+    return 'business_plus';
+  }
+  if (PLAN_ENTITLEMENTS[clean]) return clean;
+  if (PLAN_ENTITLEMENTS[spaced]) return spaced;
+  return clean;
+}
+
+export function getPlanEntitlements(tenant) {
+  const key = normalizePlanKey(tenant?.plan_limits?.plan_key || tenant?.subscription_plan);
+  if (key && PLAN_ENTITLEMENTS[key]) {
+    return PLAN_ENTITLEMENTS[key];
+  }
+  if (tenant?.plan_limits) {
+    return {
+      key: tenant.plan_limits.plan_key || null,
+      name: tenant.plan_limits.plan_name || null,
+      maxProducts: tenant.plan_limits.max_products ?? null,
+      maxUsers: tenant.plan_limits.max_users ?? null,
+      allowedModules: tenant.plan_limits.allowed_modules || null,
+      productLimitMessage: tenant.plan_limits.product_limit_message || null,
+    };
+  }
+  return null;
+}
+
+export function isModuleIncludedInPlan(tenant, moduleId, user = null) {
+  if (hasDeveloperRole(user)) return true;
+  if (ALWAYS_ENABLED_MODULES.includes(moduleId)) return true;
+
+  const entitlements = getPlanEntitlements(tenant);
+  if (entitlements?.allowedModules && moduleId in entitlements.allowedModules) {
+    return entitlements.allowedModules[moduleId] !== false;
+  }
+
+  return true;
+}
+
+export function isModuleAllowedForUser(tenant, moduleId, user = null) {
+  if (hasDeveloperRole(user)) return true;
+  if (ALWAYS_ENABLED_MODULES.includes(moduleId)) return true;
+  if (!isModuleIncludedInPlan(tenant, moduleId, user)) return false;
+
+  const modules = tenant?.enabled_modules || {};
+  return modules[moduleId] !== false;
+}
+
+export function getProductLimitViolation(tenant, currentCount = 0, incomingCount = 1, user = null) {
+  if (hasDeveloperRole(user)) return null;
+  const entitlements = getPlanEntitlements(tenant);
+  if (!entitlements || entitlements.maxProducts === null || entitlements.maxProducts === undefined) {
+    return null;
+  }
+  if (currentCount + incomingCount > entitlements.maxProducts) {
+    return entitlements.productLimitMessage;
+  }
+  return null;
+}
+
+export function dispatchPlanLimitModal(detail) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('subscription_limit_reached', { detail }));
+  } catch {
+    // Ignore event dispatch errors
+  }
+}
+
+export function getDurationDays(billingCycle = 'monthly') {
+  return String(billingCycle || '').toLowerCase() === 'annual'
+    ? ANNUAL_DURATION_DAYS
+    : MONTHLY_DURATION_DAYS;
+}
+
+export function isSubscriptionExpiredResponse(status, data) {
+  return (
+    status === 403 &&
+    Boolean(data && (data.code === 'SUBSCRIPTION_EXPIRED' || data.subscription_expired === true))
+  );
+}
+
+export function isTenantSubscriptionExpired(tenant, blockedInfo = null) {
+  if (
+    blockedInfo &&
+    (blockedInfo.subscription_expired === true || blockedInfo.code === 'SUBSCRIPTION_EXPIRED')
+  ) {
+    return true;
+  }
+
+  if (!tenant) return false;
+
+  if (tenant.is_subscription_expired === true) {
+    return true;
+  }
+
+  const status = String(tenant.subscription_status || '').toLowerCase();
+  if (EXPIRED_STATUSES.includes(status)) {
+    return true;
+  }
+
+  if (tenant.subscription_expires_at) {
+    const expiry = new Date(tenant.subscription_expires_at);
+    if (!Number.isNaN(expiry.getTime()) && expiry.getTime() <= Date.now()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function getRemainingSubscriptionDays(tenant) {
+  if (!tenant || isTenantSubscriptionExpired(tenant) || !tenant.subscription_expires_at) {
+    return 0;
+  }
+
+  const expiry = new Date(tenant.subscription_expires_at);
+  if (Number.isNaN(expiry.getTime())) return 0;
+
+  const diffMs = expiry.getTime() - Date.now();
+  if (diffMs <= 0) return 0;
+
+  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+}
+
+export function computeExtendedSubscriptionExpiry(
+  tenant,
+  planId,
+  billingCycle = 'monthly',
+  serverExpiresAt = null
+) {
+  if (serverExpiresAt) {
+    const parsedServerDate = new Date(serverExpiresAt);
+    if (!Number.isNaN(parsedServerDate.getTime())) {
+      return typeof serverExpiresAt === 'string'
+        ? serverExpiresAt
+        : parsedServerDate.toISOString();
+    }
+  }
+
+  const durationDays = getDurationDays(billingCycle);
+  const durationMs = durationDays * 24 * 60 * 60 * 1000;
+  const currentPlan = String(tenant?.subscription_plan || '').trim().toLowerCase();
+  const targetPlan = String(planId || '').trim().toLowerCase();
+
+  if (
+    tenant &&
+    !isTenantSubscriptionExpired(tenant) &&
+    currentPlan !== '' &&
+    currentPlan === targetPlan &&
+    tenant.subscription_expires_at
+  ) {
+    const existingExpiry = new Date(tenant.subscription_expires_at);
+    if (!Number.isNaN(existingExpiry.getTime()) && existingExpiry.getTime() > Date.now()) {
+      return new Date(existingExpiry.getTime() + durationMs).toISOString();
+    }
+  }
+
+  return new Date(Date.now() + durationMs).toISOString();
+}
+
+export function getDefaultExpiredMessage(user) {
+  const isOwner = Boolean(user?.roles?.some((r) => r.name === 'owner'));
+  if (isOwner) {
+    return 'Your subscription period has ended. Please subscribe to a plan to continue using StockPro.';
+  }
+  return 'Your business subscription period has ended. Please subscribe to a plan or ask your business owner to subscribe to continue using the application.';
+}
+
+export function dispatchSubscriptionExpired(detail) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('subscription_expired', { detail }));
+  } catch {
+    // Ignore window event dispatch errors in restricted environments
+  }
+}
+
+export function installSubscriptionInterceptor() {
+  if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
+  if (window.__spSubscriptionFetchPatched) return;
+
+  const originalFetch = window.fetch.bind(window);
+
+  window.fetch = async (...args) => {
+    const response = await originalFetch(...args);
+
+    try {
+      const input = args[0];
+      const url = typeof input === 'string' ? input : input?.url || '';
+      const isApiCall = !API || url.startsWith(API) || url.includes('/api/');
+
+      if (isApiCall && response && response.status === 403 && typeof response.clone === 'function') {
+        const payload = await response.clone().json().catch(() => null);
+        if (isSubscriptionExpiredResponse(response.status, payload)) {
+          dispatchSubscriptionExpired(payload);
+        } else if (payload && (payload.code === 'PRODUCT_LIMIT_REACHED' || payload.code === 'USER_LIMIT_REACHED')) {
+          dispatchPlanLimitModal(payload);
+        }
+      }
+    } catch {
+      // Ignore non-JSON or cloned body read errors
+    }
+
+    return response;
+  };
+
+  window.__spSubscriptionFetchPatched = true;
+}

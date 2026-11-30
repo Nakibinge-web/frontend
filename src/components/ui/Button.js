@@ -9,8 +9,10 @@ export default function Button({
   onClick,
   type = 'button',
   className = '',
+  style = {},
   icon,
-  iconPosition = 'left'
+  iconPosition = 'left',
+  ...rest
 }) {
   const variants = {
     primary: {
@@ -103,7 +105,8 @@ export default function Button({
     position: 'relative',
     ...sizes[size],
     ...variants[variant],
-    opacity: disabled || loading ? 0.6 : 1
+    ...style,
+    opacity: disabled || loading ? 0.6 : (style.opacity ?? 1)
   };
 
   const handleMouseEnter = (e) => {
@@ -115,9 +118,9 @@ export default function Button({
   const handleMouseLeave = (e) => {
     if (!disabled && !loading) {
       Object.assign(e.target.style, {
-        backgroundColor: variants[variant].backgroundColor,
-        borderColor: variants[variant].border?.split(' ')[2] || 'transparent',
-        color: variants[variant].color
+        backgroundColor: style.backgroundColor ?? variants[variant].backgroundColor,
+        borderColor: style.borderColor ?? variants[variant].border?.split(' ')[2] ?? 'transparent',
+        color: style.color ?? variants[variant].color
       });
     }
   };
@@ -133,6 +136,7 @@ export default function Button({
 
   return (
     <button
+      {...rest}
       type={type}
       style={baseStyles}
       onClick={disabled || loading ? undefined : onClick}

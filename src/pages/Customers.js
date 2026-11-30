@@ -3,10 +3,10 @@ import { usePagination } from '../components/ui/Pagination';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import styles, { supS, custS, focusInputWrap } from '../styles/dashboardStyles';
+import { API_URL as API } from '../config/api';
 
 
 function CustomersTab({ customers, loading, token, user, toast, onCustomerAdded, onCustomerUpdated, onCustomerDeleted, canCreate = true, canEdit = true, canDelete = true }) {
-  const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 
   const [showModal, setShowModal] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -118,7 +118,7 @@ function CustomersTab({ customers, loading, token, user, toast, onCustomerAdded,
       {/* Hero header */}
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
@@ -320,7 +320,7 @@ function CustomersTab({ customers, loading, token, user, toast, onCustomerAdded,
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
             {pagedCustomers.map(c => (
               <div key={c.id} style={{
-                background: '#fff', borderRadius: 16, padding: '20px',
+                background: '#fff', borderRadius: 0, padding: '20px',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.07)', border: '1px solid #f1f5f9',
                 display: 'flex', flexDirection: 'column', gap: 12,
               }}>

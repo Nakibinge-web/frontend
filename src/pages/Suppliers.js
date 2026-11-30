@@ -3,11 +3,10 @@ import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import styles, { supS } from '../styles/dashboardStyles';
+import { API_URL } from '../config/api';
 
 
 function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded, onSupplierUpdated, onSupplierDeleted, canCreate = true, canEdit = true, canDelete = true }) {
-  const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
-
   const EMPTY_FORM = { name: '', contact: '', email: '', address: '' };
   const [showModal, setShowModal] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
@@ -123,7 +122,7 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
       {/* Hero header */}
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
-        borderRadius: 16, padding: '28px 32px', marginBottom: 28,
+        borderRadius: 0, padding: '28px 32px', marginBottom: 28,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
