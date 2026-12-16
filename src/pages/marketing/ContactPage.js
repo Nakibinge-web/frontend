@@ -7,8 +7,8 @@ import { CheckIcon } from '../../components/marketing/Icons';
 
 export default function ContactPage() {
   usePageMeta(
-    'Contact StockPro — Business Inquiries & Support',
-    'Get in touch with the StockPro team for pricing discussions, product demonstrations, onboarding assistance, and technical questions.'
+    'Contact Catalog Plus — Business Inquiries & Support',
+    'Get in touch with the Catalog Plus team for pricing discussions, product demonstrations, onboarding assistance, and technical questions.'
   );
 
   const [form, setForm] = useState({
@@ -134,8 +134,8 @@ export default function ContactPage() {
                   <div className="sp-contact-spec-item">
                     <div className="sp-contact-spec-label">EMAIL</div>
                     <div className="sp-contact-spec-val">
-                      <a href="mailto:support@stockpro.com" className="sp-contact-method-link">
-                        support@stockpro.com
+                      <a href="mailto:support@catalogplus.com" className="sp-contact-method-link">
+                        support@catalogplus.com
                       </a>
                     </div>
                     <div className="sp-contact-spec-sub">Direct support response within 2 business hours</div>

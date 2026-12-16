@@ -27,7 +27,7 @@ export default function LandingPage() {
   };
 
   usePageMeta(
-    'StockPro — Inventory & Sales Management System',
+    'Catalog Plus — Inventory & Sales Management System',
     'Run your inventory, sales, purchases, and staff permissions from one unified business control system. Built for modern retail and wholesale operations.'
   );
 
@@ -177,7 +177,7 @@ export default function LandingPage() {
           {/* Dynamic Capability Information (Features) */}
           <FeatureShowcase activeId={activeCapability} />
 
-          {/* How Stockpro helps to simplify your business */}
+          {/* How Catalog Plus helps to simplify your business */}
           <WhyStockPro />
 
           {/* Who needs stock? */}
@@ -193,7 +193,7 @@ export default function LandingPage() {
           <CTASection
             eyebrow="GET STARTED TODAY"
             title="Simplify your business operations."
-            subtitle="Join growing merchants and wholesalers who manage stock, sales, and purchases seamlessly with StockPro."
+            subtitle="Join growing merchants and wholesalers who manage stock, sales, and purchases seamlessly with Catalog Plus."
             primaryCtaText="Register Your Business"
             primaryCtaHref="/register"
             secondaryCtaText="Explore Pricing"

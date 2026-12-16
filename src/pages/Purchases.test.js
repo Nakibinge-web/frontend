@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import PurchasesTab from './Purchases';
+import Dashboard from './Dashboard';
+import { PRODUCT_UNITS } from '../utils/productUnits';
 
 describe('PurchasesTab optional supplier selection', () => {
   beforeEach(() => {
@@ -349,4 +351,314 @@ describe('PurchasesTab optional supplier selection', () => {
     expect(cssText).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.purchases-table-filter-bar[\s\S]*?\.purchases-date-filter-row/);
     expect(cssText).toMatch(/@media\s*\(max-width:\s*360px\)\s*\{[\s\S]*?\.purchases-table-filter-bar button/);
   });
+
+  test('autofills editable Purchase Cost from product cost_price when selecting an existing product', async () => {
+    globalThis.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          id: 801,
+          supplier_id: null,
+          supplier: null,
+          total_amount: 55000,
+          purchase_date: '2026-12-04',
+          purchase_items: [{ id: 1, product_id: 11, quantity: 2, cost_price: 27500 }],
+        },
+        new_products: [],
+        new_categories: [],
+      }),
+    });
+
+    const onPurchaseAdded = vi.fn();
+    render(
+      <PurchasesTab
+        purchases={[]}
+        loading={false}
+        token="test-token"
+        suppliers={[]}
+        products={[
+          { id: 10, name: 'Queen Mattress', sku: 'MAT-01', stock: 5, cost_price: '120000.00' },
+          { id: 11, name: 'Foam Pillow', sku: 'FP-01', stock: 8, cost_price: 25000 },
+        ]}
+        categories={[]}
+        toast={{ success: vi.fn(), error: vi.fn(), info: vi.fn() }}
+        onPurchaseAdded={onPurchaseAdded}
+        onPurchaseUpdated={vi.fn()}
+        onPurchaseDeleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /\+ Record Purchase/i }));
+
+    const productSelect = screen.getByTestId('purchase-existing-product-0');
+    const qtyInput = screen.getByTestId('purchase-existing-qty-0');
+    const costInput = screen.getByTestId('purchase-existing-cost-0');
+
+    // Selecting Queen Mattress autofills its catalog cost_price (120,000)
+    fireEvent.change(productSelect, { target: { value: '10' } });
+    expect(costInput).toHaveValue('120,000');
+
+    // Switching to Foam Pillow updates the autofilled purchase cost (25,000)
+    fireEvent.change(productSelect, { target: { value: '11' } });
+    expect(costInput).toHaveValue('25,000');
+
+    // User can still edit the autofilled purchase cost freely
+    fireEvent.change(costInput, { target: { value: '27500' } });
+    expect(costInput).toHaveValue('27,500');
+    fireEvent.change(qtyInput, { target: { value: '2' } });
+
+    const submitBtns = screen.getAllByRole('button', { name: 'Record Purchase' });
+    fireEvent.click(submitBtns[submitBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(onPurchaseAdded).toHaveBeenCalledTimes(1);
+    });
+    const [, init] = globalThis.fetch.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({
+      supplier_id: null,
+      items: [{ product_id: '11', quantity: 2, cost_price: 27500 }],
+    });
+  });
+
+  test('new product in Purchases auto-generates SKU, switches Barcode/QR code, uses identical Units of Measure, and creates new category', async () => {
+    globalThis.fetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, sku: 'OH-001' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            id: 802,
+            supplier_id: null,
+            supplier: null,
+            total_amount: 180000,
+            purchase_date: '2026-12-04',
+            purchase_items: [{ id: 1, product_id: 99, quantity: 10, cost_price: 18000 }],
+          },
+          new_products: [
+            {
+              id: 99,
+              name: 'Organic Honey',
+              sku: 'OH-001',
+              code_type: 'qr_code',
+              qr_code: 'QR-HONEY-99',
+              unit: 'Bottles',
+              stock: 10,
+              cost_price: 18000,
+              price: 25000,
+              category: { id: 77, name: 'Natural Sweeteners' },
+            },
+          ],
+          new_categories: [{ id: 77, name: 'Natural Sweeteners' }],
+        }),
+      });
+
+    const onPurchaseAdded = vi.fn();
+    render(
+      <PurchasesTab
+        purchases={[]}
+        loading={false}
+        token="test-token"
+        suppliers={[]}
+        products={[]}
+        categories={[{ id: 1, name: 'Groceries' }]}
+        toast={{ success: vi.fn(), error: vi.fn(), info: vi.fn() }}
+        onPurchaseAdded={onPurchaseAdded}
+        onPurchaseUpdated={vi.fn()}
+        onPurchaseDeleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /\+ Record Purchase/i }));
+    fireEvent.click(screen.getByRole('button', { name: /New Product/i }));
+
+    // 1. Units of Measure matches Products module exactly
+    const unitSelect = screen.getByTestId('purchase-new-unit-0');
+    const renderedUnits = Array.from(unitSelect.querySelectorAll('option'))
+      .map((opt) => opt.value)
+      .filter(Boolean);
+    expect(renderedUnits).toEqual(PRODUCT_UNITS);
+
+    // 2. Typing Product Name & blurring auto-generates SKU
+    const nameInput = screen.getByTestId('purchase-new-name-0');
+    const skuInput = screen.getByTestId('purchase-new-sku-0');
+    fireEvent.change(nameInput, { target: { value: 'Organic Honey' } });
+    fireEvent.blur(nameInput);
+
+    await waitFor(() => {
+      expect(skuInput).toHaveValue('OH-001');
+    });
+    expect(screen.getByText('AUTO')).toBeInTheDocument();
+
+    // 3. Barcode / QR Code switcher + camera scan trigger
+    const barcodeBtn = screen.getByRole('button', { name: 'Barcode' });
+    const qrBtn = screen.getByRole('button', { name: 'QR Code' });
+    expect(barcodeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('product-code-scan-btn')).toBeInTheDocument();
+
+    fireEvent.click(qrBtn);
+    expect(qrBtn).toHaveAttribute('aria-pressed', 'true');
+    const qrInput = screen.getByPlaceholderText('Scan or manually enter QR code');
+    fireEvent.change(qrInput, { target: { value: 'QR-HONEY-99' } });
+
+    // 4. Create New Category + remaining fields
+    fireEvent.change(unitSelect, { target: { value: 'Bottles' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create New Category/i }));
+    fireEvent.change(screen.getByTestId('purchase-new-category-input-0'), {
+      target: { value: 'Natural Sweeteners' },
+    });
+    fireEvent.change(screen.getByTestId('purchase-new-qty-0'), { target: { value: '10' } });
+    fireEvent.change(screen.getByTestId('purchase-new-cost-0'), { target: { value: '18000' } });
+    fireEvent.change(screen.getByTestId('purchase-new-price-0'), { target: { value: '25000' } });
+
+    const submitBtns = screen.getAllByRole('button', { name: 'Record Purchase' });
+    fireEvent.click(submitBtns[submitBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(onPurchaseAdded).toHaveBeenCalledTimes(1);
+    });
+
+    const [postUrl, postInit] = globalThis.fetch.mock.calls[1];
+    expect(postUrl).toContain('/purchases');
+    expect(JSON.parse(postInit.body)).toEqual({
+      supplier_id: null,
+      items: [
+        {
+          quantity: 10,
+          cost_price: 18000,
+          new_product: {
+            name: 'Organic Honey',
+            sku: 'OH-001',
+            code_type: 'qr_code',
+            qr_code: 'QR-HONEY-99',
+            unit: 'Bottles',
+            new_category: 'Natural Sweeteners',
+            price: 25000,
+            track_expiry: 0,
+          },
+        },
+      ],
+    });
+    expect(onPurchaseAdded.mock.calls[0][2]).toEqual([{ id: 77, name: 'Natural Sweeteners' }]);
+  });
+
+  test('new category created while recording a purchase appears immediately in Categories module without refresh', async () => {
+    window.history.pushState(null, '', '/purchases');
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    globalThis.fetch.mockImplementation(async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/products/generate-sku')) {
+        return { ok: true, status: 200, clone() { return this; }, json: async () => ({ success: true, sku: 'SP-001' }) };
+      }
+      if (urlStr.includes('/purchases') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 201,
+          clone() { return this; },
+          json: async () => ({
+            success: true,
+            data: {
+              id: 901,
+              supplier_id: null,
+              supplier: null,
+              total_amount: 500000,
+              purchase_date: '2026-12-04',
+              purchase_items: [{ id: 1, product_id: 201, quantity: 2, cost_price: 250000 }],
+            },
+            new_products: [
+              {
+                id: 201,
+                name: 'Solar Panel 200W',
+                sku: 'SP-001',
+                unit: 'Pieces (pcs)',
+                stock: 2,
+                cost_price: 250000,
+                price: 350000,
+                category_id: 88,
+                category: { id: 88, name: 'Solar Equipment' },
+              },
+            ],
+            new_categories: [{ id: 88, name: 'Solar Equipment' }],
+          }),
+        };
+      }
+      const payload = urlStr.includes('/users/me')
+        ? { success: true, data: {} }
+        : { success: true, data: [], notifications: [], unreadCount: 0 };
+      return {
+        ok: true,
+        status: 200,
+        clone() { return this; },
+        json: async () => payload,
+      };
+    });
+
+    const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    render(
+      <Dashboard
+        user={{
+          id: 1,
+          tenant_id: 10,
+          name: 'Owner User',
+          email: 'owner@test.com',
+          role: 'owner',
+          roles: [{ name: 'owner' }],
+          tenant: {
+            id: 10,
+            name: 'Demo Store',
+            subscription_status: 'active',
+            subscription_plan: 'business_plus',
+            subscription_expires_at: futureDate,
+          },
+        }}
+        token="test-token"
+        onLogout={vi.fn()}
+        onUserUpdate={vi.fn()}
+      />
+    );
+
+    const recordBtn = await screen.findByRole('button', { name: /\+ Record Purchase/i });
+    fireEvent.click(recordBtn);
+    fireEvent.click(screen.getByRole('button', { name: /New Product/i }));
+
+    fireEvent.change(screen.getByTestId('purchase-new-name-0'), { target: { value: 'Solar Panel 200W' } });
+    fireEvent.blur(screen.getByTestId('purchase-new-name-0'));
+    await waitFor(() => {
+      expect(screen.getByTestId('purchase-new-sku-0')).toHaveValue('SP-001');
+    });
+
+    fireEvent.change(screen.getByTestId('purchase-new-unit-0'), { target: { value: 'Pieces (pcs)' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create New Category/i }));
+    fireEvent.change(screen.getByTestId('purchase-new-category-input-0'), { target: { value: 'Solar Equipment' } });
+    fireEvent.change(screen.getByTestId('purchase-new-qty-0'), { target: { value: '2' } });
+    fireEvent.change(screen.getByTestId('purchase-new-cost-0'), { target: { value: '250000' } });
+    fireEvent.change(screen.getByTestId('purchase-new-price-0'), { target: { value: '350000' } });
+
+    const submitBtns = screen.getAllByRole('button', { name: 'Record Purchase' });
+    fireEvent.click(submitBtns[submitBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    // Switch straight to Categories tab without refreshing — new category appears immediately
+    const categoriesNavBtns = screen.getAllByRole('button', { name: /Categories/i });
+    fireEvent.click(categoriesNavBtns[0]);
+
+    expect(await screen.findByText('Solar Equipment')).toBeInTheDocument();
+  }, 15000);
 });

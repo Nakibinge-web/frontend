@@ -118,7 +118,7 @@ export const PLANS = [
 
 export default function PricingPage() {
   usePageMeta(
-    'StockPro Pricing & Plans — Transparent Business Tiers',
+    'Catalog Plus Pricing & Plans — Transparent Business Tiers',
     'Simple, predictable pricing for retail and wholesale businesses. Subscribe with MTN Mobile Money or Airtel Money via NexumPay.'
   );
 

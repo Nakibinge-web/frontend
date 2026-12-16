@@ -17,7 +17,7 @@ export default function ValueSplitSection() {
               Most retail and wholesale operations struggle because their inventory count in the backroom never matches what cashiers ring up at the front counter. Purchases get recorded on paper, stock goes missing, and owners only discover shortages after customers walk away empty-handed.
             </p>
             <p className="sp-body" style={{ marginBottom: 32 }}>
-              StockPro links your physical catalog directly to cashier registers and supplier purchase logs. Every single sale automatically decrements stock, alerts you before you run out, and rolls into daily revenue audits without manual tallying.
+              Catalog Plus links your physical catalog directly to cashier registers and supplier purchase logs. Every single sale automatically decrements stock, alerts you before you run out, and rolls into daily revenue audits without manual tallying.
             </p>
             <MarketingLink href="/how-it-works" className="sp-btn sp-btn-secondary sp-btn-sm">
               <span>Read the operational walkthrough</span>

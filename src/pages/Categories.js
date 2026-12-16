@@ -4,6 +4,9 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import styles, { catS } from '../styles/dashboardStyles';
 import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import { isBrowserOffline, isNetworkError } from '../utils/offlineStore';
+import { queueOfflineCategory } from '../utils/offlineSync';
+import { formatDate } from '../utils/dateFormat';
 
 function getProductStatusMeta(product) {
   const stock = Number(product?.stock ?? 0);
@@ -35,7 +38,7 @@ function getProductStatusMeta(product) {
   };
 }
 
-function CategoriesTab({ categories, products, loading, token, canCreate = true, canEdit = true, canDelete = true, onCategoryAdded, onCategoryUpdated, onCategoryDeleted }) {
+function CategoriesTab({ categories, products, loading, token, tenantId = null, isOnline = true, canCreate = true, canEdit = true, canDelete = true, onCategoryAdded, onCategoryUpdated, onCategoryDeleted }) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
   const [deletingCat, setDeletingCat] = useState(null);
@@ -75,8 +78,18 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
     return 0;
   };
 
+  const effectiveOffline = !isOnline || isBrowserOffline();
   const openAdd = () => { setForm({ name: '', description: '' }); setFormError(null); setFieldErrors({}); setShowAddModal(true); };
-  const openEdit = (cat) => { setForm({ name: cat.name, description: cat.description || '' }); setFormError(null); setFieldErrors({}); setEditingCat(cat); };
+  const openEdit = (cat) => {
+    if (effectiveOffline || cat?._offlinePending) {
+      setFormError('Editing categories requires an internet connection. Only adding categories is supported offline.');
+      return;
+    }
+    setForm({ name: cat.name, description: cat.description || '' });
+    setFormError(null);
+    setFieldErrors({});
+    setEditingCat(cat);
+  };
 
   const openCategoryDetails = async (category) => {
     setViewingCat(category);
@@ -185,6 +198,34 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
     }
 
     const isEdit = !!editingCat;
+    const isCurrentlyOffline = !isOnline || isBrowserOffline();
+
+    // Editing categories is strictly online-only
+    if (isEdit && (isCurrentlyOffline || editingCat?._offlinePending)) {
+      setFormError('Editing categories requires an internet connection.');
+      setSaving(false);
+      return;
+    }
+
+    // Adding categories is allowed offline -> persist in IndexedDB sync queue
+    if (!isEdit && isCurrentlyOffline) {
+      try {
+        const queued = await queueOfflineCategory({
+          tenantId: tenantId ?? 'default',
+          name: form.name.trim(),
+          description: form.description.trim(),
+        });
+        onCategoryAdded?.(queued.category);
+        setShowAddModal(false);
+        setForm({ name: '', description: '' });
+      } catch {
+        setFormError('Could not save category offline.');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(
         isEdit ? `${API}/categories/${editingCat.id}` : `${API}/categories`,
@@ -209,8 +250,27 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
         }
         setForm({ name: '', description: '' });
       }
-    } catch {
-      setFormError('Failed to save. Check your connection.');
+    } catch (err) {
+      if (!isEdit && isNetworkError(err)) {
+        try {
+          const queued = await queueOfflineCategory({
+            tenantId: tenantId ?? 'default',
+            name: form.name.trim(),
+            description: form.description.trim(),
+          });
+          onCategoryAdded?.(queued.category);
+          setShowAddModal(false);
+          setForm({ name: '', description: '' });
+        } catch {
+          setFormError('Failed to save category offline.');
+        }
+      } else {
+        setFormError(
+          isEdit
+            ? 'Editing categories requires an internet connection.'
+            : 'Failed to save. Check your connection.'
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -218,6 +278,10 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
 
   const handleDelete = async () => {
     if (!deletingCat) return;
+    if (!isOnline || isBrowserOffline() || deletingCat?._offlinePending) {
+      setDeleteError('Deleting categories requires an internet connection.');
+      return;
+    }
     setDeleteLoading(true);
     setDeleteError(null);
     try {
@@ -295,7 +359,7 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
         </div>
         {canCreate && (
           <button onClick={openAdd} style={{
-            padding: '9px 20px', borderRadius: 8, border: 'none',
+            padding: '9px 20px', borderRadius: 0, border: 'none',
             background: '#4f46e5', color: '#fff', cursor: 'pointer',
             fontSize: 13, fontWeight: 600,
           }}
@@ -362,13 +426,30 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
               >
                 <div>
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
-                    <h3 style={{ ...styles.categoryTitle, margin: 0 }}>{category.name}</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                      <h3 style={{ ...styles.categoryTitle, margin: 0 }}>{category.name}</h3>
+                      {category._offlinePending && (
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 700,
+                            padding: '2px 6px',
+                            background: '#fffbeb',
+                            color: '#92400e',
+                            border: '1px solid #fcd34d',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          Pending Sync
+                        </span>
+                      )}
+                    </div>
                     <span
                       data-testid={`category-count-${category.id}`}
                       style={{
                         flexShrink: 0,
                         padding: '3px 10px',
-                        borderRadius: 999,
+                        borderRadius: 0,
                         fontSize: 12,
                         fontWeight: 600,
                         background: '#f1f5f9',
@@ -387,14 +468,27 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
 
                 <div style={{ ...styles.categoryFooter, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
                   <span style={styles.categoryDate}>
-                    {category.created_at ? new Date(category.created_at).toLocaleDateString() : ''}
+                    {category.created_at ? formatDate(category.created_at, '') : ''}
                   </span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {canEdit && (
                       <button
                         type="button"
+                        disabled={effectiveOffline || Boolean(category._offlinePending)}
+                        title={
+                          category._offlinePending
+                            ? 'Wait for sync to edit this category'
+                            : effectiveOffline
+                              ? 'Editing categories requires an internet connection'
+                              : 'Edit category'
+                        }
                         onClick={(e) => { e.stopPropagation(); openEdit(category); }}
-                        style={catS.editBtn}
+                        style={{
+                          ...catS.editBtn,
+                          ...((effectiveOffline || category._offlinePending)
+                            ? { opacity: 0.45, cursor: 'not-allowed' }
+                            : {}),
+                        }}
                       >
                         Edit
                       </button>
@@ -402,8 +496,26 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
                     {canDelete && (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); setDeleteError(null); setDeletingCat(category); }}
-                        style={catS.deleteBtn}
+                        disabled={effectiveOffline || Boolean(category._offlinePending)}
+                        title={
+                          category._offlinePending
+                            ? 'Wait for sync to delete this category'
+                            : effectiveOffline
+                              ? 'Deleting categories requires an internet connection'
+                              : 'Delete category'
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (effectiveOffline || category._offlinePending) return;
+                          setDeleteError(null);
+                          setDeletingCat(category);
+                        }}
+                        style={{
+                          ...catS.deleteBtn,
+                          ...((effectiveOffline || category._offlinePending)
+                            ? { opacity: 0.45, cursor: 'not-allowed' }
+                            : {}),
+                        }}
                       >
                         Delete
                       </button>
@@ -550,7 +662,7 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
                                   alignItems: 'center',
                                   gap: 5,
                                   padding: '3px 10px',
-                                  borderRadius: 20,
+                                  borderRadius: 0,
                                   fontSize: 12,
                                   fontWeight: 600,
                                   background: status.bg,
@@ -594,14 +706,14 @@ function CategoriesTab({ categories, products, loading, token, canCreate = true,
       >
         {deletingCat && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ padding: '14px 16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10 }}>
+            <div style={{ padding: '14px 16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0 }}>
               <div style={{ fontWeight: 700, color: '#0f172a', fontSize: 15, marginBottom: 4 }}>{deletingCat.name}</div>
               <div style={{ fontSize: 13, color: '#64748b' }}>
                 This will permanently delete the category. Products in this category will not be deleted.
               </div>
             </div>
             {deleteError && (
-              <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>
+              <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>
                 {deleteError}
               </div>
             )}

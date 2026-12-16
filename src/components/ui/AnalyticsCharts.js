@@ -254,8 +254,7 @@ export function RevenueProfitBarChart({
           flexWrap: 'wrap',
           gap: 14,
           alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 12,
+          marginBottom: 16,
           fontSize: 12,
           color: '#475569',
         }}
@@ -290,7 +289,6 @@ export function RevenueProfitBarChart({
             <span>⚠</span> Cost Unavailable
           </span>
         </div>
-        <span style={{ fontSize: 11, color: '#64748b' }}>Hover any bar group for full UGX breakdown</span>
       </div>
 
       {/* Scrollable responsive SVG wrapper */}
@@ -767,8 +765,7 @@ export function RevenueProfitLineChart({
           flexWrap: 'wrap',
           gap: 14,
           alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 12,
+          marginBottom: 16,
           fontSize: 12,
           color: '#475569',
         }}
@@ -799,7 +796,6 @@ export function RevenueProfitLineChart({
             <span>⚠</span> Cost Unavailable (Gap)
           </span>
         </div>
-        <span style={{ fontSize: 11, color: '#64748b' }}>Hover points to inspect trend metrics</span>
       </div>
 
       {/* Scrollable responsive SVG wrapper */}

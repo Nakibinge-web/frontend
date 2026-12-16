@@ -73,21 +73,21 @@ export default function Button({
       fontSize: '13px',
       fontWeight: 500,
       minHeight: '32px',
-      borderRadius: '6px'
+      borderRadius: 0
     },
     md: {
       padding: '8px 16px',
       fontSize: '14px',
       fontWeight: 600,
       minHeight: '38px',
-      borderRadius: '8px'
+      borderRadius: 0
     },
     lg: {
       padding: '10px 22px',
       fontSize: '15px',
       fontWeight: 600,
       minHeight: '44px',
-      borderRadius: '8px'
+      borderRadius: 0
     }
   };
 
@@ -96,7 +96,6 @@ export default function Button({
     alignItems: 'center',
     justifyContent: 'center',
     gap: '8px',
-    borderRadius: '8px',
     fontFamily: theme.typography.fontFamily,
     cursor: disabled || loading ? 'not-allowed' : 'pointer',
     transition: 'all 0.15s ease',
@@ -106,6 +105,7 @@ export default function Button({
     ...sizes[size],
     ...variants[variant],
     ...style,
+    borderRadius: 0,
     opacity: disabled || loading ? 0.6 : (style.opacity ?? 1)
   };
 
@@ -145,7 +145,7 @@ export default function Button({
       className={className}
       disabled={disabled || loading}
     >
-      {loading && <div style={spinnerStyles}></div>}
+      {loading && <div className="btn-spinner" style={spinnerStyles}></div>}
       {!loading && icon && iconPosition === 'left' && <span>{icon}</span>}
       {!loading && children}
       {!loading && icon && iconPosition === 'right' && <span>{icon}</span>}

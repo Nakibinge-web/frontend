@@ -4,6 +4,7 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import developerApi from './developerApi';
 import { can, PERMISSIONS } from './developerPermissions';
+import { formatDateTime } from '../utils/dateFormat';
 
 export default function DeveloperDashboard({ user, token, onNavigate, onNotify }) {
   const [loading, setLoading] = useState(true);
@@ -133,6 +134,36 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
           </div>
         </div>
 
+        {/* Failed Payments KPI */}
+        <div
+          data-testid="dev-failed-payments-kpi"
+          style={{
+            ...cardStyle,
+            cursor: can(user, PERMISSIONS.SUBSCRIPTIONS_VIEW) ? 'pointer' : 'default',
+            borderTop: (stats?.payments?.failed ?? 0) > 0 ? '3px solid #dc2626' : '1px solid #e2e8f0',
+          }}
+          onClick={() => {
+            if (can(user, PERMISSIONS.SUBSCRIPTIONS_VIEW)) {
+              onNavigate('payments');
+            }
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={statLabelStyle}>Failed Payments</span>
+            <Badge variant={(stats?.payments?.failed ?? 0) > 0 ? 'danger' : 'success'}>
+              {(stats?.payments?.failed ?? 0) > 0 ? 'Failed Attempts' : 'None'}
+            </Badge>
+          </div>
+          <div style={{ ...statNumberStyle, color: (stats?.payments?.failed ?? 0) > 0 ? '#dc2626' : '#059669' }}>
+            {loading ? '...' : (stats?.payments?.failed ?? 0)}
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '12px', fontSize: '12px', color: '#475569', flexWrap: 'wrap' }}>
+            <span><strong>{stats?.payments?.failed_24h ?? 0}</strong> last 24h</span>
+            <span>•</span>
+            <span><strong>{stats?.payments?.successful ?? 0}</strong> succeeded</span>
+          </div>
+        </div>
+
         {/* 24h Requests */}
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -236,6 +267,76 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
           </div>
         )}
       </div>
+
+        {/* Recent Failed Payments Panel */}
+        <div style={{ ...cardStyle, borderTop: '3px solid #dc2626' }} data-testid="dev-recent-failed-payments">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', margin: 0 }}>
+                Recent Failed Customer Payments
+              </h2>
+              <p style={{ fontSize: '12.5px', color: '#64748b', margin: '2px 0 0 0' }}>
+                Users who attempted to subscribe or renew and encountered a payment failure.
+              </p>
+            </div>
+            {can(user, PERMISSIONS.SUBSCRIPTIONS_VIEW) && (
+              <button
+                onClick={() => onNavigate('payments')}
+                style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                View all failed payments →
+              </button>
+            )}
+          </div>
+
+          {loading ? (
+            <p style={{ fontSize: '13px', color: '#64748b' }}>Loading payment attempts...</p>
+          ) : !stats?.recent_failed_payments?.length ? (
+            <div style={{ padding: '20px 0', textAlign: 'center', color: '#10b981', fontSize: '13.5px' }}>
+              ✓ No failed customer payments recorded.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {stats.recent_failed_payments.map(fp => (
+                <div
+                  key={fp.id}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    padding: '12px 14px',
+                    borderRadius: 0,
+                    backgroundColor: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    fontSize: '13px',
+                    gap: '4px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <Badge variant="danger">{fp.status}</Badge>
+                      <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                        {fp.customer_name || 'Customer'}
+                        {fp.business_name ? ` (${fp.business_name})` : ''}
+                      </span>
+                      <span style={{ color: '#475569', fontSize: '12px' }}>
+                        {fp.plan_name} &bull; {fp.currency || 'UGX'} {Number(fp.amount || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                      {fp.gateway_label} &bull; {formatDateTime(fp.created_at, '—')}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#991b1b' }}>
+                    <strong>Reason:</strong> {fp.failure_reason || 'Payment failed on Mobile Money network.'}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                    {fp.customer_email || '—'} &bull; {fp.phone_number || '—'} &bull; Ref: <code>{fp.client_ref || fp.reference_id}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
       {/* Two-column view: Recent Telemetry Errors & Recent Audit Events */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '20px' }}>

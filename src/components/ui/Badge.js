@@ -4,7 +4,9 @@ export default function Badge({
   children, 
   variant = 'neutral', 
   size = 'md',
-  className = '' 
+  className = '',
+  style = {},
+  ...rest
 }) {
   const variants = {
     primary: {
@@ -63,11 +65,12 @@ export default function Badge({
     fontFamily: theme.typography.fontFamily,
     lineHeight: '1',
     ...sizes[size],
-    ...variants[variant]
+    ...variants[variant],
+    ...style,
   };
 
   return (
-    <span style={baseStyles} className={className}>
+    <span {...rest} style={baseStyles} className={className}>
       {children}
     </span>
   );

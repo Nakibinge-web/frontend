@@ -1,5 +1,5 @@
 /**
- * StockPro Marketing Footer
+ * Catalog Plus Marketing Footer
  * Navy background (#0B1F3A / #071629), structured typography, zero gradients.
  */
 
@@ -49,15 +49,25 @@
 }
 
 .sp-footer-brand-icon {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--sp-navy-800);
+  background-color: #FFFFFF;
   color: var(--sp-white);
-  border-radius: var(--sp-radius-sm);
-  border: 1px solid var(--sp-border-navy);
+  border-radius: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sp-footer-brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .sp-footer-desc {

@@ -4,7 +4,7 @@ export default function ProductPreview() {
   const [activeTab, setActiveTab] = useState('overview');
 
   return (
-    <div className="sp-preview-window" role="region" aria-label="Interactive StockPro Dashboard Preview">
+    <div className="sp-preview-window" role="region" aria-label="Interactive Catalog Plus Dashboard Preview">
       {/* OS Titlebar */}
       <div className="sp-window-titlebar">
         <div className="sp-window-dots" aria-hidden="true">
@@ -13,7 +13,7 @@ export default function ProductPreview() {
           <span className="sp-window-dot sp-window-dot-green" />
         </div>
         <div className="sp-window-title">
-          <span style={{ fontWeight: 700, color: '#FFFFFF' }}>StockPro</span>
+          <span style={{ fontWeight: 700, color: '#FFFFFF' }}>Catalog Plus</span>
           <span style={{ color: '#486581' }}>/</span>
           <span>Zziwa Retailers &amp; Wholesale</span>
           <span style={{ color: '#486581' }}>&bull;</span>

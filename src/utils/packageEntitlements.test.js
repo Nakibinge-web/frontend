@@ -110,7 +110,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(nav.textContent).toContain('Stock Movements');
     expect(nav.textContent).toContain('Analytics & Reports');
     expect(nav.textContent).toContain('User Control');
-    expect(nav.textContent).toContain('Modules');
+    expect(nav.textContent).not.toContain('Modules');
     expect(nav.textContent).toContain('System Settings');
 
     // Excluded modules NOT shown
@@ -187,7 +187,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(nav.textContent).toContain('Invoices');
     expect(nav.textContent).toContain('Quotations');
     expect(nav.textContent).toContain('User Control');
-    expect(nav.textContent).toContain('Modules');
+    expect(nav.textContent).not.toContain('Modules');
     expect(nav.textContent).toContain('System Settings');
   });
 

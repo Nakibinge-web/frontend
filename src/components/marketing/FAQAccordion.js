@@ -5,15 +5,15 @@ import { ChevronDownIcon } from './Icons';
 const DEFAULT_FAQS = [
   {
     q: 'Can I create an account and start managing my business immediately?',
-    a: 'Yes. When you register on StockPro, an isolated business tenant workspace is immediately configured. You can upload your business logo, configure currency and contact details, and begin importing your product catalog right away.',
+    a: 'Yes. When you register on Catalog Plus, an isolated business tenant workspace is immediately configured. You can upload your business logo, configure currency and contact details, and begin importing your product catalog right away.',
   },
   {
     q: 'Can multiple employees use the system at the same time?',
-    a: 'Yes. StockPro supports multi-user concurrent access. Cashiers can ring up sales on different registers simultaneously while managers record incoming supplier deliveries and owners review real-time revenue reports.',
+    a: 'Yes. Catalog Plus supports multi-user concurrent access. Cashiers can ring up sales on different registers simultaneously while managers record incoming supplier deliveries and owners review real-time revenue reports.',
   },
   {
     q: 'How does role-based access control and security work?',
-    a: 'StockPro features built-in roles including Owner, Admin, Manager, and Cashier. In addition, owners can assign granular permissions (such as restricting cashiers strictly to the POS register while preventing them from editing product cost prices or viewing full financial statements).',
+    a: 'Catalog Plus features built-in roles including Owner, Admin, Manager, and Cashier. In addition, owners can assign granular permissions (such as restricting cashiers strictly to the POS register while preventing them from editing product cost prices or viewing full financial statements).',
   },
   {
     q: 'Does the system automatically update inventory when sales take place?',
@@ -25,11 +25,11 @@ const DEFAULT_FAQS = [
   },
   {
     q: 'Can I manage customer accounts and generate sales receipts or invoices?',
-    a: 'Yes. StockPro lets you save customer contact information and associate sales with specific clients. You can print thermal receipts directly at checkout or generate proforma and tax invoices for wholesale clients.',
+    a: 'Yes. Catalog Plus lets you save customer contact information and associate sales with specific clients. You can print thermal receipts directly at checkout or generate proforma and tax invoices for wholesale clients.',
   },
   {
     q: 'Is my business data completely separated from other businesses?',
-    a: 'Yes. StockPro is architected with strict multi-tenant data isolation. Every database query enforces tenant scoping, ensuring no other company can ever access, query, or view your inventory, sales, customers, or financial records.',
+    a: 'Yes. Catalog Plus is architected with strict multi-tenant data isolation. Every database query enforces tenant scoping, ensuring no other company can ever access, query, or view your inventory, sales, customers, or financial records.',
   },
   {
     q: 'What financial and operational reports does the system provide?',
@@ -41,7 +41,7 @@ const DEFAULT_FAQS = [
   },
 ];
 
-export default function FAQAccordion({ items = DEFAULT_FAQS, title = 'Frequently Asked Questions', subtitle = 'Clear answers about how StockPro manages inventory, users, and multi-tenant security.' }) {
+export default function FAQAccordion({ items = DEFAULT_FAQS, title = 'Frequently Asked Questions', subtitle = 'Clear answers about how Catalog Plus manages inventory, users, and multi-tenant security.' }) {
   const [openIndex, setOpenIndex] = useState(0);
 
   const toggle = (index) => {

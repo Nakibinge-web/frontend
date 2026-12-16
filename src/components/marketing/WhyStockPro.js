@@ -69,11 +69,11 @@ export default function WhyStockPro() {
           </div>
 
           <h2 id="why-stockpro-heading" className="sp-why-title">
-            How Stockpro helps to simplify your business?
+            How Catalog Plus helps to simplify your business?
           </h2>
 
           <p className="sp-why-desc">
-            Running a growing retail or wholesale store shouldn't mean drowning in messy logbooks, stock discrepancies, and endless manual math. Here is why modern businesses rely on StockPro.
+            Running a growing retail or wholesale store shouldn't mean drowning in messy logbooks, stock discrepancies, and endless manual math. Here is why modern businesses rely on Catalog Plus.
           </p>
         </div>
 

@@ -4,6 +4,8 @@ import { API_URL as API } from '../config/api';
 import NexumPayCheckoutModal from '../components/marketing/NexumPayCheckoutModal';
 import { navigateTo } from '../utils/navigation';
 import { isSubscriptionExpiredResponse } from '../utils/subscription';
+import PwaInstallControl from '../components/pwa/PwaInstallControl';
+import { DEFAULT_APP_LOGO } from '../utils/branding';
 
 /* ── Password strength evaluation ── */
 function getStrength(pwd) {
@@ -120,6 +122,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
   const [renewalPrefill, setRenewalPrefill] = useState(null);
   const [renewalCheckoutOpen, setRenewalCheckoutOpen] = useState(false);
   const [renewalSuccess, setRenewalSuccess] = useState(null);
+  const [loginLockoutSeconds, setLoginLockoutSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
 
   /* ── Multi-step Forgot Password State (Owner OTP Flow) ── */
@@ -146,6 +149,21 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
 
   const handle = e => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
+  useEffect(() => {
+    if (loginLockoutSeconds <= 0) return undefined;
+    const timer = setInterval(() => {
+      setLoginLockoutSeconds(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [loginLockoutSeconds]);
+
+  const formatLockoutCountdown = (totalSeconds) => {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
   const handleLogoChange = (file) => {
     if (!file) return;
     setLogoFile(file);
@@ -156,6 +174,9 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
 
   const submit = async e => {
     e.preventDefault();
+    if (mode === 'login' && loginLockoutSeconds > 0) {
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -213,6 +234,11 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
       setLoading(false);
       return;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setError('You are currently offline. Please connect to the internet to sign in or register.');
+      setLoading(false);
+      return;
+    }
     try {
       let res;
       if (mode === 'login') {
@@ -253,11 +279,21 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
           setExpiredSubscription(null);
         }
         setRenewalSuccess(null);
+        if (mode === 'login' && res.status === 429) {
+          const retryHeader = res.headers && typeof res.headers.get === 'function'
+            ? res.headers.get('Retry-After')
+            : null;
+          const retryAfter = Number(data?.retry_after || retryHeader || 600);
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            setLoginLockoutSeconds(Math.ceil(retryAfter));
+          }
+        }
         const firstFieldError = data?.errors
           ? Object.values(data.errors).flat().find(Boolean)
           : null;
         setError(firstFieldError || data?.message || `Error ${res.status}`);
       } else if (data.success && data.user && data.token) {
+        setLoginLockoutSeconds(0);
         setExpiredSubscription(null);
         setRenewalPrefill(null);
         setRenewalCheckoutOpen(false);
@@ -577,17 +613,16 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
             }}
             className="auth-brand-badge-wrap"
             style={{ textDecoration: 'none', cursor: 'pointer' }}
-            title="Return to StockPro Homepage"
+            title="Return to Catalog Plus Homepage"
           >
-            <div className="auth-brand-logo" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                <line x1="12" y1="22.08" x2="12" y2="12" />
-              </svg>
+            <div className="auth-brand-logo">
+              <img
+                src={DEFAULT_APP_LOGO}
+                alt="Catalog Plus Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
             </div>
-            <span className="auth-brand-name">StockPro</span>
-            <span className="auth-brand-tag">Inventory &amp; Sales</span>
+            <span className="auth-brand-name">Catalog Plus</span>
           </a>
         </div>
 
@@ -627,7 +662,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                 gap: 8,
                 padding: '10px 12px',
                 background: '#f8fafc',
-                borderRadius: 10,
+                borderRadius: 0,
                 border: '1px solid #e2e8f0',
               }}
             >
@@ -647,7 +682,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                       alignItems: 'center',
                       justifyContent: 'center',
                       padding: '6px 8px',
-                      borderRadius: 6,
+                      borderRadius: 0,
                       fontSize: 12,
                       fontWeight: isCurrent || isDone ? 700 : 500,
                       backgroundColor: isCurrent
@@ -706,7 +741,17 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                 <line x1="12" y1="8" x2="12" y2="12" />
                 <line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
-              <span>{error}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span>{error}</span>
+                {isLogin && loginLockoutSeconds > 0 && (
+                  <span
+                    data-testid="login-lockout-countdown"
+                    style={{ fontSize: '0.82rem', fontWeight: 700, opacity: 0.92 }}
+                  >
+                    Time remaining: {formatLockoutCountdown(loginLockoutSeconds)}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
@@ -716,7 +761,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
               role="status"
               style={{
                 padding: '10px 12px',
-                borderRadius: 8,
+                borderRadius: 0,
                 backgroundColor: '#ecfdf5',
                 border: '1px solid #6ee7b7',
                 color: '#065f46',
@@ -736,7 +781,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                 marginTop: 10,
                 marginBottom: 14,
                 padding: '12px 14px',
-                borderRadius: 10,
+                borderRadius: 0,
                 backgroundColor: '#fef2f2',
                 border: '1px solid #fecaca',
                 display: 'flex',
@@ -755,7 +800,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                   onClick={() => setRenewalCheckoutOpen(true)}
                   style={{
                     padding: '9px 16px',
-                    borderRadius: 8,
+                    borderRadius: 0,
                     border: 'none',
                     backgroundColor: '#071629',
                     color: '#ffffff',
@@ -772,7 +817,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                   onClick={() => navigateTo('/pricing')}
                   style={{
                     padding: '9px 14px',
-                    borderRadius: 8,
+                    borderRadius: 0,
                     border: '1px solid #cbd5e1',
                     backgroundColor: '#ffffff',
                     color: '#0f172a',
@@ -795,7 +840,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
               style={{
                 marginBottom: 14,
                 padding: '10px 12px',
-                borderRadius: 8,
+                borderRadius: 0,
                 backgroundColor: '#ecfdf5',
                 border: '1px solid #6ee7b7',
                 color: '#065f46',
@@ -1074,15 +1119,16 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                           if (f && f.type.startsWith('image/')) handleLogoChange(f);
                         }}
                         style={{
-                          border: `2px dashed ${logoDragOver ? '#4f46e5' : '#e2e8f0'}`,
-                          borderRadius: 12,
+                          border: `2px dashed ${logoDragOver ? '#800020' : '#cbd5e1'}`,
+                          borderRadius: 0,
                           padding: '20px 16px',
                           cursor: 'pointer',
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
                           gap: 10,
-                          background: logoDragOver ? '#eef2ff' : '#fafafa',
+                          background: logoDragOver ? '#fdf2f4' : '#fafafa',
+                          fontFamily: "'Poppins', sans-serif",
                           transition: 'all 0.15s',
                         }}
                       >
@@ -1091,18 +1137,18 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                             <img
                               src={logoPreview}
                               alt="Logo preview"
-                              style={{ width: 72, height: 72, objectFit: 'contain', borderRadius: 10 }}
+                              style={{ width: 72, height: 72, objectFit: 'contain', borderRadius: 0 }}
                             />
-                            <span style={{ fontSize: 12, color: '#4f46e5', fontWeight: 600 }}>{logoFile?.name}</span>
+                            <span style={{ fontSize: 12, color: '#800020', fontWeight: 600 }}>{logoFile?.name}</span>
                             <span style={{ fontSize: 11, color: '#94a3b8' }}>Click to change</span>
                           </>
                         ) : (
                           <>
                             <div style={{
-                              width: 48, height: 48, borderRadius: 12,
-                              background: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                              width: 48, height: 48, borderRadius: 0,
+                              background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center'
                             }}>
-                              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1F3A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <rect x="3" y="3" width="18" height="18" rx="2" />
                                 <circle cx="8.5" cy="8.5" r="1.5" />
                                 <polyline points="21 15 16 10 5 21" />
@@ -1162,11 +1208,17 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                   </>
                 )}
 
-                <button className="submit-btn" type="submit" disabled={loading}>
+                <button
+                  className="submit-btn"
+                  type="submit"
+                  disabled={loading || (isLogin && loginLockoutSeconds > 0)}
+                >
                   {loading && <span className="btn-spinner" />}
                   {loading
                     ? (isLogin ? 'Signing in...' : 'Creating account...')
-                    : (isLogin ? 'Sign in' : 'Create business account')}
+                    : (isLogin && loginLockoutSeconds > 0
+                      ? `Try again in ${formatLockoutCountdown(loginLockoutSeconds)}`
+                      : (isLogin ? 'Sign in' : 'Create business account'))}
                 </button>
               </form>
 
@@ -1185,38 +1237,26 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
           )}
         </div>
 
-        {/* High-trust footer */}
-        <div className="auth-footer">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-          </svg>
-          <span>Multi-tenant data isolation &bull; 256-bit SSL session</span>
+        <div className="auth-install-wrap" style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+          <PwaInstallControl
+            variant="inline"
+            className="auth-install-btn"
+            style={{ fontFamily: "'Nunito Sans', sans-serif" }}
+          />
         </div>
 
-        <div style={{ textAlign: 'center', marginTop: 12 }}>
+        <div style={{ textAlign: 'center', marginTop: 4 }}>
           <a
             href="/"
+            className="auth-return-home-link"
             onClick={(e) => {
               e.preventDefault();
               window.history.pushState(null, '', '/');
               window.dispatchEvent(new Event('popstate'));
             }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 13,
-              color: '#64748b',
-              textDecoration: 'none',
-              fontWeight: 500,
-              transition: 'color 0.15s ease',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = '#0b1f3a')}
-            onMouseLeave={(e) => (e.currentTarget.style.color = '#64748b')}
           >
             <span>&larr;</span>
-            <span>Return to StockPro Homepage</span>
+            <span>Return to Catalog Plus Homepage</span>
           </a>
         </div>
       </div>

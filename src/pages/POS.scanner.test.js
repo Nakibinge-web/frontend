@@ -577,4 +577,39 @@ describe('POS Barcode / QR Code switcher & Hardware Scanners', () => {
     expectFlat(screen.getByRole('button', { name: /Complete Current Sale/i }));
     expectFlat(screen.getByRole('button', { name: /Complete All Sales/i }));
   });
+
+  test('ProductsTab renders flat corners on Category and Status column badges for In Stock, Low Stock, and Out of Stock', () => {
+    const productsForBadges = [
+      { id: 1, name: 'In Stock Phone', sku: 'PH-1', stock: 15, reorder_level: 5, price: 500000, category: { id: 10, name: 'Phones' } },
+      { id: 2, name: 'Low Stock Charger', sku: 'CH-2', stock: 3, reorder_level: 5, price: 25000, category: { id: 11, name: 'Accessories' } },
+      { id: 3, name: 'Out Stock Case', sku: 'CS-3', stock: 0, reorder_level: 5, price: 15000, category: { id: 11, name: 'Accessories' } },
+    ];
+
+    render(
+      <ProductsTab
+        products={productsForBadges}
+        categories={[{ id: 10, name: 'Phones' }, { id: 11, name: 'Accessories' }]}
+        suppliers={[]}
+        token="tok"
+        user={{ id: 1, tenant_id: 1 }}
+        loading={false}
+        onAddProduct={vi.fn()}
+        onProductDeleted={vi.fn()}
+        onProductUpdated={vi.fn()}
+        toast={{ success: vi.fn(), error: vi.fn() }}
+      />
+    );
+
+    const categoryBadges = screen.getAllByTestId('product-category-badge');
+    expect(categoryBadges.length).toBeGreaterThanOrEqual(3);
+    categoryBadges.forEach((badge) => {
+      expect(['0', '0px']).toContain(badge.style.borderRadius);
+    });
+
+    const statusBadges = screen.getAllByTestId('product-status-badge');
+    expect(statusBadges.length).toBeGreaterThanOrEqual(3);
+    statusBadges.forEach((badge) => {
+      expect(['0', '0px']).toContain(badge.style.borderRadius);
+    });
+  });
 });

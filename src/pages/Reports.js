@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Button from '../components/ui/Button';
 import {
   RevenueProfitBarChart,
   RevenueProfitLineChart,
-  CostAccuracyBadge,
   formatUGX,
 } from '../components/ui/AnalyticsCharts';
 import styles, { supS } from '../styles/dashboardStyles';
 import { API_URL } from '../config/api';
+import { formatDate, formatDateTime, formatDateRange, formatTime } from '../utils/dateFormat';
 
 function ReportExportBar({ title, onExportPdf, onExportWord, isPdfLoading, isWordLoading, extraActions }) {
   return (
@@ -28,7 +28,7 @@ function ReportExportBar({ title, onExportPdf, onExportWord, isPdfLoading, isWor
         <div style={{
           width: 36,
           height: 36,
-          borderRadius: 8,
+          borderRadius: 0,
           background: '#eef2ff',
           color: '#4f46e5',
           display: 'flex',
@@ -54,7 +54,7 @@ function ReportExportBar({ title, onExportPdf, onExportWord, isPdfLoading, isWor
             background: isPdfLoading ? '#94a3b8' : '#dc2626',
             color: '#ffffff',
             border: 'none',
-            borderRadius: 8,
+            borderRadius: 0,
             fontSize: 13,
             fontWeight: 600,
             cursor: isPdfLoading ? 'not-allowed' : 'pointer',
@@ -78,7 +78,7 @@ function ReportExportBar({ title, onExportPdf, onExportWord, isPdfLoading, isWor
             background: isWordLoading ? '#94a3b8' : '#2563eb',
             color: '#ffffff',
             border: 'none',
-            borderRadius: 8,
+            borderRadius: 0,
             fontSize: 13,
             fontWeight: 600,
             cursor: isWordLoading ? 'not-allowed' : 'pointer',
@@ -94,6 +94,125 @@ function ReportExportBar({ title, onExportPdf, onExportWord, isPdfLoading, isWor
           {isWordLoading ? '⏳ Generating Word...' : '📝 Export as Word'}
         </button>
       </div>
+    </div>
+  );
+}
+
+const REPORT_EXPORT_FORMAT_OPTIONS = [
+  {
+    format: 'pdf',
+    label: 'Export as PDF',
+    ext: '.pdf',
+    loadingText: 'Generating PDF...',
+    iconClass: 'fa-solid fa-file-pdf',
+    iconColor: '#dc2626',
+    iconBg: '#fef2f2',
+  },
+  {
+    format: 'docx',
+    label: 'Export as Word Document',
+    ext: '.docx',
+    loadingText: 'Generating Word...',
+    iconClass: 'fa-solid fa-file-word',
+    iconColor: '#2563eb',
+    iconBg: '#eff6ff',
+  },
+  {
+    format: 'xlsx',
+    label: 'Export as Excel Document',
+    ext: '.xlsx',
+    loadingText: 'Generating Excel...',
+    iconClass: 'fa-solid fa-file-excel',
+    iconColor: '#16a34a',
+    iconBg: '#f0fdf4',
+  },
+];
+
+function ReportExportDropdownButton({
+  id,
+  label,
+  iconClass,
+  accentBg,
+  accentHover,
+  isOpen,
+  onToggle,
+  loadingFormat,
+  onSelectFormat,
+  alignRight = false,
+}) {
+  const [hovered, setHovered] = useState(false);
+  const isLoading = Boolean(loadingFormat);
+  const activeLoadingOption = isLoading
+    ? REPORT_EXPORT_FORMAT_OPTIONS.find(opt => opt.format === loadingFormat)
+    : null;
+
+  return (
+    <div className="reports-export-dropdown" data-testid={`report-export-dropdown-${id}`}>
+      <button
+        type="button"
+        className="btn-report-export-trigger"
+        data-testid={`report-export-trigger-${id}`}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        disabled={isLoading}
+        onClick={onToggle}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        style={{
+          background: isLoading ? '#94a3b8' : hovered || isOpen ? accentHover : accentBg,
+          borderColor: isLoading ? '#94a3b8' : hovered || isOpen ? accentHover : accentBg,
+          color: '#ffffff',
+          borderRadius: 0,
+        }}
+      >
+        <span className="reports-export-trigger-label">
+          <i
+            className={isLoading ? 'fa-solid fa-spinner fa-spin' : iconClass}
+            aria-hidden="true"
+            style={{ fontSize: 13 }}
+          />
+          <span>{isLoading ? (activeLoadingOption?.loadingText || 'Exporting...') : label}</span>
+        </span>
+        <i
+          className="fa-solid fa-chevron-down"
+          aria-hidden="true"
+          style={{
+            fontSize: 11,
+            transition: 'transform 0.16s ease',
+            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+            opacity: 0.9,
+          }}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          role="menu"
+          aria-label={`${label} format options`}
+          data-testid={`report-export-menu-${id}`}
+          className={`reports-export-dropdown-menu${alignRight ? ' align-right' : ''}`}
+        >
+          {REPORT_EXPORT_FORMAT_OPTIONS.map(option => (
+            <button
+              key={option.format}
+              type="button"
+              role="menuitem"
+              className="btn-report-export-option"
+              data-testid={`report-export-option-${id}-${option.format}`}
+              onClick={() => onSelectFormat(option.format)}
+            >
+              <span
+                className="reports-export-option-icon"
+                style={{ background: option.iconBg, color: option.iconColor }}
+              >
+                <i className={option.iconClass} aria-hidden="true" />
+              </span>
+              <span className="reports-export-option-text">{option.label}</span>
+              <span className="reports-export-option-ext">{option.ext}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -155,8 +274,65 @@ function ReportsTab({ data, loading, token }) {
   // Report Preview Modal
   const [viewingReport, setViewingReport] = useState(null);
 
-  // PDF / Word export loading key
+  // Delete Saved Report Confirmation Modal & Success SweetAlert
+  const [pendingDeleteReport, setPendingDeleteReport] = useState(null);
+  const [deletingReport, setDeletingReport] = useState(false);
+  const [deleteReportError, setDeleteReportError] = useState(null);
+  const [deleteSuccessAlert, setDeleteSuccessAlert] = useState(null);
+
+  useEffect(() => {
+    if (!deleteSuccessAlert) return undefined;
+    const timer = setTimeout(() => {
+      setDeleteSuccessAlert(null);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [deleteSuccessAlert]);
+
+  useEffect(() => {
+    if (!pendingDeleteReport) return undefined;
+    const handleEsc = (event) => {
+      if (event.key === 'Escape' && !deletingReport) {
+        setPendingDeleteReport(null);
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [pendingDeleteReport, deletingReport]);
+
+  // PDF / Word / Excel export loading key
   const [exportingKey, setExportingKey] = useState(null);
+
+  // Active open hero export dropdown menu ('overview' | 'sold-items' | 'sales' | 'purchases' | null)
+  const [openExportMenu, setOpenExportMenu] = useState(null);
+  const heroExportGroupRef = useRef(null);
+
+  useEffect(() => {
+    if (!openExportMenu) return undefined;
+
+    const handleClickOutside = (event) => {
+      if (heroExportGroupRef.current && !heroExportGroupRef.current.contains(event.target)) {
+        setOpenExportMenu(null);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpenExportMenu(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openExportMenu]);
+
+  const getHeroLoadingFormat = (prefix) => {
+    if (!exportingKey || !exportingKey.startsWith(`${prefix}_`)) return null;
+    return exportingKey.slice(prefix.length + 1);
+  };
 
   // Expanded sold-items dropdown state keyed by sale row key
   const [expandedSales, setExpandedSales] = useState({});
@@ -537,7 +713,7 @@ function ReportsTab({ data, loading, token }) {
     return (
       <div
         data-testid={`products-sold-summary-${scopeKey}`}
-        style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden' }}
+        style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden' }}
       >
         <div
           style={{
@@ -550,28 +726,7 @@ function ReportsTab({ data, loading, token }) {
             gap: 8,
           }}
         >
-          <div>
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Products Sold</h3>
-            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-              Aggregated units sold, unit price, total revenue, and profit per product
-            </p>
-          </div>
-          {productsSold.length > 0 && (
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: '#4f46e5',
-                background: '#eef2ff',
-                border: '1px solid #c7d2fe',
-                borderRadius: 20,
-                padding: '3px 10px',
-              }}
-            >
-              {productsSold.length} {productsSold.length === 1 ? 'product' : 'products'} &bull;{' '}
-              {totalUnitsSold} {totalUnitsSold === 1 ? 'unit' : 'units'} sold
-            </span>
-          )}
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Products Sold</h3>
         </div>
 
         {productsSold.length === 0 ? (
@@ -579,6 +734,7 @@ function ReportsTab({ data, loading, token }) {
             No products sold in this period.
           </p>
         ) : (
+          <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#f8fafc' }}>
@@ -658,6 +814,7 @@ function ReportsTab({ data, loading, token }) {
               </tr>
             </tfoot>
           </table>
+          </div>
         )}
       </div>
     );
@@ -726,14 +883,6 @@ function ReportsTab({ data, loading, token }) {
       setAutoIntervalMinutes(mins);
     }
     setAutoFrequency('custom_minutes');
-  };
-
-  const handleSelectQuickFutureOffset = (minutesFromNow) => {
-    const target = new Date(Date.now() + minutesFromNow * 60000);
-    setAutoFrequency('scheduled_once');
-    setAutoScheduledDate(formatLocalDateInput(target));
-    setAutoScheduledTime(formatLocalTimeInput(target));
-    setAutoIsEnabled(true);
   };
 
   const computeNextCalendarUtcIso = (freq, timeOfDay, dayOfWeek, dayOfMonth) => {
@@ -943,8 +1092,8 @@ function ReportsTab({ data, loading, token }) {
         setAutomationAlert({
           type: 'success',
           text: completedOnce
-            ? `✅ Scheduled report "${json.data?.title || automationType.replace(/_/g, ' ')}" was generated at ${new Date().toLocaleTimeString()} and saved to Saved Reports!`
-            : `⚡ Automated report generated & saved to database at ${new Date().toLocaleTimeString()}! Countdown restarted for next run.`,
+            ? `✅ Scheduled report "${json.data?.title || automationType.replace(/_/g, ' ')}" was generated at ${formatTime(new Date())} and saved to Saved Reports!`
+            : `⚡ Automated report generated & saved to database at ${formatTime(new Date())}! Countdown restarted for next run.`,
         });
       }
     } catch (err) {
@@ -1026,7 +1175,7 @@ function ReportsTab({ data, loading, token }) {
           text:
             matched.is_enabled === false
               ? `✅ Scheduled report "${matched.saved_report?.title || automationType.replace(/_/g, ' ')}" generated and saved to Saved Reports!`
-              : `⚡ Automated report saved to Saved Reports at ${new Date().toLocaleTimeString()}! Countdown restarted.`,
+              : `⚡ Automated report saved to Saved Reports at ${formatTime(new Date())}! Countdown restarted.`,
         });
       }
     };
@@ -1101,11 +1250,11 @@ function ReportsTab({ data, loading, token }) {
       if (!autoIsEnabled) {
         alertMsg = 'Automation schedule saved (currently paused).';
       } else if (built.isOnce && json.data?.next_run_at) {
-        alertMsg = `One-time report scheduled for ${new Date(json.data.next_run_at).toLocaleString()}. When reached, it will be saved to Saved Reports automatically.`;
+        alertMsg = `One-time report scheduled for ${formatDateTime(json.data.next_run_at)}. When reached, it will be saved to Saved Reports automatically.`;
       } else if (built.isLoop) {
         alertMsg = `Loop automation started (every ${built.finalInterval} minute${built.finalInterval === 1 ? '' : 's'}). Reports will compile and appear in Saved Reports continuously.`;
       } else if (built.isCalendar && json.data?.next_run_at) {
-        alertMsg = `Recurring schedule saved! Next run at ${new Date(json.data.next_run_at).toLocaleString()}.`;
+        alertMsg = `Recurring schedule saved! Next run at ${formatDateTime(json.data.next_run_at)}.`;
       }
       setAutomationAlert({ type: 'success', text: alertMsg });
     } catch {
@@ -1180,8 +1329,16 @@ function ReportsTab({ data, loading, token }) {
     }
   };
 
-  const handleDeleteReport = async (reportId) => {
-    if (!window.confirm('Are you sure you want to delete this saved report from database?')) return;
+  const requestDeleteReport = (report) => {
+    setDeleteReportError(null);
+    setPendingDeleteReport(report);
+  };
+
+  const confirmDeleteReport = async () => {
+    if (!pendingDeleteReport || deletingReport) return;
+    const reportId = pendingDeleteReport.id;
+    setDeletingReport(true);
+    setDeleteReportError(null);
     try {
       const res = await fetch(`${API_URL}/generated-reports/${reportId}`, {
         method: 'DELETE',
@@ -1192,11 +1349,18 @@ function ReportsTab({ data, loading, token }) {
         if (viewingReport && viewingReport.id === reportId) {
           setViewingReport(null);
         }
+        setPendingDeleteReport(null);
+        setDeleteSuccessAlert({
+          title: 'Deleted!',
+          message: 'The saved report has been deleted successfully.',
+        });
       } else {
-        alert('Failed to delete report.');
+        setDeleteReportError('Failed to delete report. Please try again.');
       }
     } catch {
-      alert('Network error deleting report.');
+      setDeleteReportError('Network error deleting report. Please try again.');
+    } finally {
+      setDeletingReport(false);
     }
   };
 
@@ -1210,8 +1374,8 @@ function ReportsTab({ data, loading, token }) {
   const totalRevenue = data.stats.totalSales - data.stats.totalPurchases;
 
   // ── Export Functions ──────────────────────────────────────────────────────
-  const handleExport = async (endpoint, payload, fallbackFileName, format = 'pdf') => {
-    const key = `${endpoint}_${format}`;
+  const handleExport = async (endpoint, payload, fallbackFileName, format = 'pdf', customKey = null) => {
+    const key = customKey || `${endpoint}_${format}`;
     setExportingKey(key);
     try {
       const res = await fetch(`${API_URL}/${endpoint}`, {
@@ -1463,62 +1627,6 @@ function ReportsTab({ data, loading, token }) {
       orders_count: item.salesCount || 0
     }));
     exportToCSV(exportData, filename);
-  };
-
-  const exportOverviewToCSV = () => {
-    const overviewData = [
-      { metric: 'Total Revenue', value: `UGX ${data.stats.totalSales.toLocaleString()}` },
-      { metric: 'Total Costs', value: `UGX ${data.stats.totalPurchases.toLocaleString()}` },
-      { metric: 'Net Profit', value: `UGX ${totalRevenue.toLocaleString()}` },
-      { metric: 'Low Stock Items', value: data.stats.lowStockCount },
-      { metric: 'Total Products', value: data.stats.totalProducts },
-      { metric: 'Total Sales Count', value: data.sales.length },
-      { metric: 'Total Purchases Count', value: data.purchases.length },
-      { metric: 'Total Customers', value: data.customers.length },
-      { metric: 'Total Suppliers', value: data.suppliers.length },
-    ];
-    exportToCSV(overviewData, 'overview_report');
-  };
-
-  const exportSalesData = () => {
-    const salesData = data.sales.map(sale => ({
-      id: sale.id,
-      date: sale.sale_date || sale.created_at,
-      customer: sale.customer?.name || 'Walk-in',
-      payment_method: sale.payment_method,
-      total_amount: sale.total_amount,
-      discount: sale.discount_amount || 0,
-      tax: sale.tax_amount || 0,
-      items_count: (sale.sale_items || sale.saleItems || []).length,
-      sold_items: formatSaleItemsSummary(sale),
-    }));
-    exportToCSV(salesData, 'sales_report');
-  };
-
-  const exportPurchasesData = () => {
-    const purchasesData = data.purchases.map(purchase => ({
-      id: purchase.id,
-      date: purchase.purchase_date || purchase.created_at,
-      supplier: purchase.supplier?.name || 'Unknown',
-      total_amount: purchase.total_amount,
-      items_count: (purchase.purchase_items || []).length
-    }));
-    exportToCSV(purchasesData, 'purchases_report');
-  };
-
-  const exportProductsData = () => {
-    const productsData = data.products.map(product => ({
-      sku: product.sku || '',
-      name: product.name,
-      category: product.category?.name || '',
-      stock: product.stock,
-      unit: product.unit || '',
-      cost_price: product.cost_price || 0,
-      selling_price: product.price,
-      reorder_level: product.reorder_level || 0,
-      status: product.stock <= (product.reorder_level || 10) ? 'Low Stock' : 'In Stock'
-    }));
-    exportToCSV(productsData, 'products_inventory');
   };
 
   // ── Derived Sold Items for Dedicated Tab ─────────────────────────────────
@@ -1973,7 +2081,7 @@ function ReportsTab({ data, loading, token }) {
                                 <tbody>
                                   {item.salesHistory.map((h, hi) => (
                                     <tr key={hi} style={{ borderTop: '1px solid #f1f5f9' }}>
-                                      <td style={{ padding: '6px 12px', color: '#475569' }}>{new Date(h.date).toLocaleDateString()}</td>
+                                      <td style={{ padding: '6px 12px', color: '#475569' }}>{formatDate(h.date)}</td>
                                       <td style={{ padding: '6px 12px', fontWeight: 600, color: '#4f46e5' }}>#{h.saleId}</td>
                                       <td style={{ padding: '6px 12px', color: '#334155' }}>{h.customer}</td>
                                       <td style={{ padding: '6px 12px', color: '#64748b' }}>{h.cashier}</td>
@@ -2107,15 +2215,15 @@ function ReportsTab({ data, loading, token }) {
                       <tr style={{ borderTop: '1px solid #f1f5f9', background: isExp ? '#fafbff' : '#fff' }}>
                         <td style={{ padding: '12px 16px', fontSize: 13, color: '#475569' }}>
                           {showCustomer
-                            ? new Date(s.sale_date).toLocaleDateString()
-                            : new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            ? formatDate(s.sale_date)
+                            : formatTime(s.created_at)}
                         </td>
                         <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{s.user?.name || '—'}</td>
                         {showCustomer && (
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{s.customer?.name || 'Walk-in'}</td>
                         )}
                         <td style={{ padding: '12px 16px' }}>
-                          <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
+                          <span style={{ padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
                             {s.payment_method?.replace(/_/g, ' ')}
                           </span>
                         </td>
@@ -2261,159 +2369,69 @@ function ReportsTab({ data, loading, token }) {
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Analyse your business performance and trends</p>
         </div>
         
-        {/* Export Buttons */}
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            onClick={() => handleExport('reports/overview/export', {}, 'business_overview_report', 'pdf')}
-            disabled={exportingKey === 'reports/overview/export_pdf'}
-            style={{
-              padding: '10px 16px',
-              background: exportingKey === 'reports/overview/export_pdf' ? '#94a3b8' : '#dc2626',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: exportingKey === 'reports/overview/export_pdf' ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s',
-              boxShadow: '0 2px 6px rgba(220,38,38,0.2)'
+        {/* Export Dropdown Buttons */}
+        <div
+          ref={heroExportGroupRef}
+          className="reports-hero-export-group"
+          data-testid="reports-hero-export-group"
+        >
+          <ReportExportDropdownButton
+            id="overview"
+            label="Business Overview Report"
+            iconClass="fa-solid fa-chart-pie"
+            accentBg="#4f46e5"
+            accentHover="#4338ca"
+            isOpen={openExportMenu === 'overview'}
+            onToggle={() => setOpenExportMenu(prev => (prev === 'overview' ? null : 'overview'))}
+            loadingFormat={getHeroLoadingFormat('hero_overview')}
+            onSelectFormat={(fmt) => {
+              setOpenExportMenu(null);
+              handleExport('reports/overview/export', {}, 'business_overview_report', fmt, `hero_overview_${fmt}`);
             }}
-            onMouseEnter={e => { if (exportingKey !== 'reports/overview/export_pdf') e.currentTarget.style.background = '#b91c1c'; }}
-            onMouseLeave={e => { if (exportingKey !== 'reports/overview/export_pdf') e.currentTarget.style.background = '#dc2626'; }}
-          >
-            {exportingKey === 'reports/overview/export_pdf' ? '⏳ Generating...' : '📄 Overview PDF'}
-          </button>
-          <button
-            onClick={() => handleExport('reports/overview/export', {}, 'business_overview_report', 'docx')}
-            disabled={exportingKey === 'reports/overview/export_docx'}
-            style={{
-              padding: '10px 16px',
-              background: exportingKey === 'reports/overview/export_docx' ? '#94a3b8' : '#2563eb',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: exportingKey === 'reports/overview/export_docx' ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s',
-              boxShadow: '0 2px 6px rgba(37,99,235,0.2)'
+          />
+          <ReportExportDropdownButton
+            id="sold-items"
+            label="Export Sold Items Report"
+            iconClass="fa-solid fa-boxes-stacked"
+            accentBg="#0891b2"
+            accentHover="#0e7490"
+            isOpen={openExportMenu === 'sold-items'}
+            onToggle={() => setOpenExportMenu(prev => (prev === 'sold-items' ? null : 'sold-items'))}
+            loadingFormat={getHeroLoadingFormat('hero_sold_items')}
+            onSelectFormat={(fmt) => {
+              setOpenExportMenu(null);
+              handleExport('reports/sold-items/export', {}, 'sold_items_report', fmt, `hero_sold_items_${fmt}`);
             }}
-            onMouseEnter={e => { if (exportingKey !== 'reports/overview/export_docx') e.currentTarget.style.background = '#1d4ed8'; }}
-            onMouseLeave={e => { if (exportingKey !== 'reports/overview/export_docx') e.currentTarget.style.background = '#2563eb'; }}
-          >
-            {exportingKey === 'reports/overview/export_docx' ? '⏳ Generating...' : '📝 Overview Word'}
-          </button>
-          <button
-            onClick={() => exportSoldItemsToCSV(aggregateSoldItems(data.sales), 'all_sold_items_report')}
-            style={{
-              padding: '10px 16px',
-              background: '#0891b2',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s'
+          />
+          <ReportExportDropdownButton
+            id="sales"
+            label="Export Sales Report"
+            iconClass="fa-solid fa-receipt"
+            accentBg="#2563eb"
+            accentHover="#1d4ed8"
+            isOpen={openExportMenu === 'sales'}
+            onToggle={() => setOpenExportMenu(prev => (prev === 'sales' ? null : 'sales'))}
+            loadingFormat={getHeroLoadingFormat('hero_sales')}
+            onSelectFormat={(fmt) => {
+              setOpenExportMenu(null);
+              handleExport('reports/sales/export', { report_type: 'all' }, 'sales_report', fmt, `hero_sales_${fmt}`);
             }}
-            onMouseEnter={e => e.currentTarget.style.background = '#0e7490'}
-            onMouseLeave={e => e.currentTarget.style.background = '#0891b2'}
-          >
-            📦 Export Sold Items
-          </button>
-          <button
-            onClick={exportOverviewToCSV}
-            style={{
-              padding: '10px 16px',
-              background: '#16a34a',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s'
+          />
+          <ReportExportDropdownButton
+            id="purchases"
+            label="Export Purchases"
+            iconClass="fa-solid fa-cart-shopping"
+            accentBg="#7c3aed"
+            accentHover="#6d28d9"
+            isOpen={openExportMenu === 'purchases'}
+            onToggle={() => setOpenExportMenu(prev => (prev === 'purchases' ? null : 'purchases'))}
+            loadingFormat={getHeroLoadingFormat('hero_purchases')}
+            onSelectFormat={(fmt) => {
+              setOpenExportMenu(null);
+              handleExport('reports/purchases/export', { report_type: 'all' }, 'purchases_report', fmt, `hero_purchases_${fmt}`);
             }}
-            onMouseEnter={e => e.currentTarget.style.background = '#15803d'}
-            onMouseLeave={e => e.currentTarget.style.background = '#16a34a'}
-          >
-            📊 Export Overview
-          </button>
-          <button
-            onClick={exportSalesData}
-            style={{
-              padding: '10px 16px',
-              background: '#2563eb',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s'
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = '#1d4ed8'}
-            onMouseLeave={e => e.currentTarget.style.background = '#2563eb'}
-          >
-            💰 Export Sales
-          </button>
-          <button
-            onClick={exportPurchasesData}
-            style={{
-              padding: '10px 16px',
-              background: '#7c3aed',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s'
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = '#6d28d9'}
-            onMouseLeave={e => e.currentTarget.style.background = '#7c3aed'}
-          >
-            🛒 Export Purchases
-          </button>
-          <button
-            onClick={exportProductsData}
-            style={{
-              padding: '10px 16px',
-              background: '#d97706',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'background 0.15s'
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = '#c2410c'}
-            onMouseLeave={e => e.currentTarget.style.background = '#d97706'}
-          >
-            📦 Export Inventory
-          </button>
+            alignRight
+          />
         </div>
       </div>
 
@@ -2434,42 +2452,12 @@ function ReportsTab({ data, loading, token }) {
       {/* ── OVERVIEW ── */}
       {activeReport === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-          <ReportExportBar
-            title="Business Overview Report"
-            onExportPdf={() => handleExport('reports/overview/export', {}, 'business_overview_report', 'pdf')}
-            onExportWord={() => handleExport('reports/overview/export', {}, 'business_overview_report', 'docx')}
-            isPdfLoading={exportingKey === 'reports/overview/export_pdf'}
-            isWordLoading={exportingKey === 'reports/overview/export_docx'}
-            extraActions={
-              <button
-                type="button"
-                onClick={exportOverviewToCSV}
-                style={{
-                  padding: '8px 14px',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                📊 Export CSV
-              </button>
-            }
-          />
-
           {/* KPI row */}
-          <div className="reports-kpi-grid">
+          <div className="reports-kpi-grid-3" data-testid="reports-overview-kpi-grid">
             {[
               { label: 'Total Collected Sales', value: `UGX ${data.stats.totalSales.toLocaleString()}`, icon: '💰', color: '#16a34a', bg: '#f0fdf4' },
               { label: 'Total Stock Purchases', value: `UGX ${data.stats.totalPurchases.toLocaleString()}`, icon: '🛒', color: '#d97706', bg: '#fffbeb' },
               { label: 'Net Cash Flow (Sales − Purchases)', value: `UGX ${totalRevenue.toLocaleString()}`, icon: '📈', color: totalRevenue >= 0 ? '#16a34a' : '#dc2626', bg: totalRevenue >= 0 ? '#f0fdf4' : '#fef2f2' },
-              { label: 'Low Stock', value: data.stats.lowStockCount, icon: '⚠️', color: data.stats.lowStockCount > 0 ? '#dc2626' : '#16a34a', bg: data.stats.lowStockCount > 0 ? '#fef2f2' : '#f0fdf4' },
             ].map(k => (
               <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '20px 22px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -2485,6 +2473,7 @@ function ReportsTab({ data, loading, token }) {
 
           {/* ── REVENUE & GROSS PROFIT ANALYTICS SECTION ── */}
           <div
+            className="reports-analytics-section"
             style={{
               background: '#ffffff',
               border: '1px solid #e2e8f0',
@@ -2496,138 +2485,90 @@ function ReportsTab({ data, loading, token }) {
               boxShadow: '0 1px 4px rgba(15,23,42,0.04)',
             }}
           >
-            {/* Header & Filter Controls */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                flexWrap: 'wrap',
-                gap: 16,
-                borderBottom: '1px solid #f1f5f9',
-                paddingBottom: 16,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
-                    📊 Revenue & Gross Profit Analytics
-                  </h2>
-                  {analyticsData?.cost_status && (
-                    <CostAccuracyBadge status={analyticsData.cost_status} size="md" />
-                  )}
-                </div>
-                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
-                  Net Sales Revenue excludes tax collected and subtracts discounts. Gross Profit = Net Sales Revenue − COGS (operating expenses are not tracked).
-                </p>
+            {/* Header & Organized Filter Controls */}
+            <div className="analytics-header-block">
+              <div className="analytics-title-row">
+                <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
+                  📊 Revenue & Gross Profit Analytics
+                </h2>
               </div>
 
-              {/* Filter Bar: Date Range Presets + Grouping */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginRight: 4 }}>
-                    Range:
-                  </span>
-                  {[
-                    { id: 'last_7_days', label: 'Last 7 Days' },
-                    { id: 'last_30_days', label: 'Last 30 Days' },
-                    { id: 'this_month', label: 'This Month' },
-                    { id: 'this_year', label: 'This Year' },
-                    { id: 'custom', label: 'Custom Range' },
-                  ].map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleSelectAnalyticsPreset(p.id)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 20,
-                        border: analyticsPreset === p.id ? '1px solid #4f46e5' : '1px solid #cbd5e1',
-                        background: analyticsPreset === p.id ? '#4f46e5' : '#f8fafc',
-                        color: analyticsPreset === p.id ? '#fff' : '#475569',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                  {/* Custom or active date inputs */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <input
-                      type="date"
-                      value={analyticsStartDate}
-                      onChange={e => {
-                        setAnalyticsPreset('custom');
-                        setAnalyticsStartDate(e.target.value);
-                      }}
-                      aria-label="Analytics Start Date"
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #cbd5e1',
-                        fontSize: 12,
-                        color: '#0f172a',
-                      }}
-                    />
-                    <span style={{ fontSize: 12, color: '#64748b' }}>to</span>
-                    <input
-                      type="date"
-                      value={analyticsEndDate}
-                      onChange={e => {
-                        setAnalyticsPreset('custom');
-                        setAnalyticsEndDate(e.target.value);
-                      }}
-                      aria-label="Analytics End Date"
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #cbd5e1',
-                        fontSize: 12,
-                        color: '#0f172a',
-                      }}
-                    />
-                  </div>
-
-                  {/* Grouping Toggle: Daily / Weekly / Monthly */}
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      background: '#f1f5f9',
-                      borderRadius: 8,
-                      padding: 3,
-                      border: '1px solid #e2e8f0',
-                    }}
-                  >
+              {/* Filter Bar: Date Range Presets + Date Period + Grouping */}
+              <div className="analytics-filter-bar" data-testid="analytics-filter-bar">
+                <div className="analytics-filter-group analytics-filter-group-presets">
+                  <span className="analytics-filter-label">Range</span>
+                  <div className="analytics-preset-buttons" role="group" aria-label="Date range presets">
                     {[
-                      { id: 'daily', label: 'Daily' },
-                      { id: 'weekly', label: 'Weekly' },
-                      { id: 'monthly', label: 'Monthly' },
-                    ].map(g => (
+                      { id: 'last_7_days', label: 'Last 7 Days' },
+                      { id: 'last_30_days', label: 'Last 30 Days' },
+                      { id: 'this_month', label: 'This Month' },
+                      { id: 'this_year', label: 'This Year' },
+                      { id: 'custom', label: 'Custom Range' },
+                    ].map(p => (
                       <button
-                        key={g.id}
+                        key={p.id}
                         type="button"
-                        onClick={() => setAnalyticsGroupBy(g.id)}
-                        style={{
-                          padding: '5px 12px',
-                          border: 'none',
-                          borderRadius: 6,
-                          background: analyticsGroupBy === g.id ? '#ffffff' : 'transparent',
-                          color: analyticsGroupBy === g.id ? '#4f46e5' : '#64748b',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          boxShadow: analyticsGroupBy === g.id ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                        }}
+                        onClick={() => handleSelectAnalyticsPreset(p.id)}
+                        className={`analytics-preset-btn${analyticsPreset === p.id ? ' is-active' : ''}`}
                       >
-                        {g.label}
+                        {p.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                <div className="analytics-filter-right">
+                  <div className="analytics-filter-group analytics-filter-group-dates">
+                    <span className="analytics-filter-label">Date Period</span>
+                    <div className="analytics-date-inputs">
+                      <div className="analytics-date-field">
+                        <span className="analytics-date-mobile-tag" aria-hidden="true">From</span>
+                        <input
+                          type="date"
+                          value={analyticsStartDate}
+                          onChange={e => {
+                            setAnalyticsPreset('custom');
+                            setAnalyticsStartDate(e.target.value);
+                          }}
+                          aria-label="Analytics Start Date"
+                          className="analytics-date-input"
+                        />
+                      </div>
+                      <span className="analytics-date-sep" aria-hidden="true">to</span>
+                      <div className="analytics-date-field">
+                        <span className="analytics-date-mobile-tag" aria-hidden="true">To</span>
+                        <input
+                          type="date"
+                          value={analyticsEndDate}
+                          onChange={e => {
+                            setAnalyticsPreset('custom');
+                            setAnalyticsEndDate(e.target.value);
+                          }}
+                          aria-label="Analytics End Date"
+                          className="analytics-date-input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="analytics-filter-group analytics-filter-group-grouping">
+                    <span className="analytics-filter-label">Group By</span>
+                    <div className="analytics-group-toggle" role="group" aria-label="Time bucket grouping">
+                      {[
+                        { id: 'daily', label: 'Daily' },
+                        { id: 'weekly', label: 'Weekly' },
+                        { id: 'monthly', label: 'Monthly' },
+                      ].map(g => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setAnalyticsGroupBy(g.id)}
+                          className={`analytics-group-btn${analyticsGroupBy === g.id ? ' is-active' : ''}`}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2689,64 +2630,21 @@ function ReportsTab({ data, loading, token }) {
             )}
 
             {/* Analytics Summary KPI Cards */}
-            <div className="reports-kpi-grid">
+            <div className="reports-kpi-grid" data-testid="reports-analytics-kpi-grid">
               {/* 1. Net Sales Revenue */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div data-testid="analytics-card-net-revenue" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       Net Sales Revenue
                     </p>
-                    <p style={{ margin: '6px 0 4px', fontSize: 21, fontWeight: 700, color: '#2563eb' }}>
+                    <p style={{ margin: '8px 0 0', fontSize: 21, fontWeight: 700, color: '#2563eb' }}>
                       {analyticsLoading
                         ? '...'
                         : analyticsError || !analyticsData
                         ? '—'
                         : formatUGX(analyticsData.net_sales_revenue ?? 0)}
                     </p>
-                    <div style={{ fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span>
-                        Gross Item Sales:{' '}
-                        <strong>
-                          {analyticsError || !analyticsData ? '—' : formatUGX(analyticsData.gross_item_sales ?? 0)}
-                        </strong>
-                      </span>
-                      <span>
-                        Discounts Subtracted:{' '}
-                        <strong style={{ color: '#d97706' }}>
-                          {analyticsError || !analyticsData
-                            ? '—'
-                            : `-${formatUGX(analyticsData.effective_discounts ?? analyticsData.total_discounts ?? 0)}`}
-                        </strong>
-                      </span>
-                      {analyticsData &&
-                        Number(analyticsData.total_discounts ?? 0) >
-                          Number(analyticsData.effective_discounts ?? analyticsData.total_discounts ?? 0) && (
-                          <span style={{ color: '#b45309' }}>
-                            Raw Discount: <strong>{formatUGX(analyticsData.total_discounts)}</strong> (Excess Capped:{' '}
-                            <strong>
-                              {formatUGX(
-                                analyticsData.excess_discounts ??
-                                  Number(analyticsData.total_discounts || 0) -
-                                    Number(analyticsData.effective_discounts ?? 0)
-                              )}
-                            </strong>
-                            )
-                          </span>
-                        )}
-                      <span>
-                        Tax Collected (Excl.):{' '}
-                        <strong>
-                          {analyticsError || !analyticsData ? '—' : formatUGX(analyticsData.tax_collected ?? 0)}
-                        </strong>
-                      </span>
-                      <span>
-                        Total Collected:{' '}
-                        <strong>
-                          {analyticsError || !analyticsData ? '—' : formatUGX(analyticsData.total_collected ?? 0)}
-                        </strong>
-                      </span>
-                    </div>
                   </div>
                   <div style={{ width: 38, height: 38, borderRadius: 10, background: '#dbeafe', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                     💵
@@ -2755,15 +2653,15 @@ function ReportsTab({ data, loading, token }) {
               </div>
 
               {/* 2. Cost of Goods Sold (COGS) */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div data-testid="analytics-card-cogs" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       Cost of Goods Sold (COGS)
                     </p>
                     <p
                       style={{
-                        margin: '6px 0 4px',
+                        margin: '8px 0 0',
                         fontSize: 21,
                         fontWeight: 700,
                         color: analyticsData?.cost_status === 'unavailable' ? '#b91c1c' : '#d97706',
@@ -2777,28 +2675,6 @@ function ReportsTab({ data, loading, token }) {
                         ? 'Cost Unavailable'
                         : formatUGX(analyticsData.total_cogs ?? 0)}
                     </p>
-                    <div style={{ fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      {analyticsData?.cost_status === 'unavailable' && (
-                        <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                          Known Partial COGS: {formatUGX(analyticsData?.known_cogs ?? 0)}
-                        </span>
-                      )}
-                      <span>
-                        Recorded Snapshots:{' '}
-                        <strong>{analyticsError || !analyticsData ? '—' : (analyticsData?.cost_accuracy?.recorded_items ?? 0)}</strong>{' '}
-                        {analyticsError || !analyticsData ? '' : `item(s) (${formatUGX(analyticsData?.cost_accuracy?.recorded_cogs ?? 0)})`}
-                      </span>
-                      <span>
-                        Estimated Historical:{' '}
-                        <strong>{analyticsError || !analyticsData ? '—' : (analyticsData?.cost_accuracy?.estimated_items ?? 0)}</strong>{' '}
-                        {analyticsError || !analyticsData ? '' : `item(s) (${formatUGX(analyticsData?.cost_accuracy?.estimated_cogs ?? 0)})`}
-                      </span>
-                      {(analyticsData?.cost_accuracy?.unavailable_items ?? 0) > 0 && (
-                        <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                          Unavailable Cost: {analyticsData.cost_accuracy.unavailable_items} item(s)
-                        </span>
-                      )}
-                    </div>
                   </div>
                   <div style={{ width: 38, height: 38, borderRadius: 10, background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                     📦
@@ -2807,22 +2683,15 @@ function ReportsTab({ data, loading, token }) {
               </div>
 
               {/* 3. Gross Profit */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div data-testid="analytics-card-gross-profit" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        Gross Profit
-                      </p>
-                      {analyticsData?.cost_status === 'estimated' && (
-                        <span style={{ fontSize: 10, fontWeight: 700, background: '#fef3c7', color: '#b45309', padding: '1px 6px', borderRadius: 999 }}>
-                          Estimated
-                        </span>
-                      )}
-                    </div>
+                    <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Gross Profit
+                    </p>
                     <p
                       style={{
-                        margin: '6px 0 4px',
+                        margin: '8px 0 0',
                         fontSize: 21,
                         fontWeight: 700,
                         color:
@@ -2843,18 +2712,6 @@ function ReportsTab({ data, loading, token }) {
                         ? 'Unavailable'
                         : formatUGX(analyticsData.gross_profit ?? 0)}
                     </p>
-                    <div style={{ fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span>Formula: Net Sales Revenue − COGS</span>
-                      <span>
-                        {analyticsError || !analyticsData
-                          ? 'Select a valid date range to calculate gross profit.'
-                          : analyticsData?.cost_status === 'unavailable'
-                          ? 'Missing product cost prevents accurate gross profit calculation.'
-                          : analyticsData?.cost_status === 'estimated'
-                          ? 'Includes estimated COGS from current catalog costs.'
-                          : 'Based on recorded cost snapshots.'}
-                      </span>
-                    </div>
                   </div>
                   <div style={{ width: 38, height: 38, borderRadius: 10, background: '#dcfce7', color: '#16a34a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                     📈
@@ -2863,15 +2720,15 @@ function ReportsTab({ data, loading, token }) {
               </div>
 
               {/* 4. Gross Profit Margin */}
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div data-testid="analytics-card-gross-margin" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       Gross Profit Margin
                     </p>
                     <p
                       style={{
-                        margin: '6px 0 4px',
+                        margin: '8px 0 0',
                         fontSize: 21,
                         fontWeight: 700,
                         color:
@@ -2892,13 +2749,6 @@ function ReportsTab({ data, loading, token }) {
                         ? 'Unavailable'
                         : `${Number(analyticsData.gross_profit_margin ?? 0).toFixed(1)}%`}
                     </p>
-                    <div style={{ fontSize: 11, color: '#64748b', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span>(Gross Profit ÷ Net Sales Revenue) × 100</span>
-                      <span>
-                        Transactions in range:{' '}
-                        <strong>{analyticsError || !analyticsData ? '—' : (analyticsData?.transaction_count ?? 0)}</strong>
-                      </span>
-                    </div>
                   </div>
                   <div style={{ width: 38, height: 38, borderRadius: 10, background: '#eef2ff', color: '#4f46e5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
                     🎯
@@ -2910,16 +2760,11 @@ function ReportsTab({ data, loading, token }) {
             {/* Graphs Grid: Bar Graph + Line Graph */}
             <div className="reports-2col">
               {/* Bar Graph */}
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 20, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-                      Revenue, COGS & Gross Profit Comparison
-                    </h3>
-                    <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                      Grouped bar graph ({analyticsGroupBy} buckets, {analyticsData?.filters?.start_date || analyticsStartDate} to {analyticsData?.filters?.end_date || analyticsEndDate})
-                    </p>
-                  </div>
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+                    Revenue, COGS & Gross Profit Comparison
+                  </h3>
                 </div>
                 <RevenueProfitBarChart
                   series={analyticsData?.series || []}
@@ -2931,16 +2776,11 @@ function ReportsTab({ data, loading, token }) {
               </div>
 
               {/* Line Graph */}
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 20, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-                      Net Sales Revenue & Gross Profit Trend
-                    </h3>
-                    <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                      Continuous time-series trend line ({analyticsData?.series?.length || 0} {analyticsGroupBy} buckets)
-                    </p>
-                  </div>
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+                    Net Sales Revenue & Gross Profit Trend
+                  </h3>
                 </div>
                 <RevenueProfitLineChart
                   series={analyticsData?.series || []}
@@ -3069,112 +2909,101 @@ function ReportsTab({ data, loading, token }) {
       {/* ── DEDICATED SOLD ITEMS DETAILS REPORT ── */}
       {activeReport === 'sold-items' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Controls Bar: Time Filter, Category, Search, Sort, Export */}
-          <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Top row: Date Range Pills */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginRight: 4, letterSpacing: '0.04em' }}>Period:</span>
-                {[
-                  { id: 'all', label: 'All Time' },
-                  { id: 'today', label: 'Today' },
-                  { id: 'week', label: 'This Week (7d)' },
-                  { id: 'month', label: 'This Month' },
-                  { id: 'custom', label: 'Custom Range' },
-                ].map(r => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setSoldItemRange(r.id)}
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: 20,
-                      border: soldItemRange === r.id ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
-                      background: soldItemRange === r.id ? '#4f46e5' : '#fff',
-                      color: soldItemRange === r.id ? '#fff' : '#475569',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    {r.label}
-                  </button>
-                ))}
+          {/* Controls Bar: Period, Search, Category, Sort */}
+          <div className="sold-items-filter-card" data-testid="sold-items-filter-card">
+            {/* Top row: Period selector + optional Custom Range dates */}
+            <div className="sold-items-period-row">
+              <div className="sold-items-field sold-items-period-group">
+                <span className="sold-items-filter-label">Period</span>
+                <div className="sold-items-period-buttons" role="group" aria-label="Sold items period">
+                  {[
+                    { id: 'all', label: 'All Time' },
+                    { id: 'today', label: 'Today' },
+                    { id: 'week', label: 'This Week (7d)' },
+                    { id: 'month', label: 'This Month' },
+                    { id: 'custom', label: 'Custom Range' },
+                  ].map(r => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSoldItemRange(r.id)}
+                      className={`analytics-preset-btn${soldItemRange === r.id ? ' is-active' : ''}`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {soldItemRange === 'custom' && (
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <input
-                    type="date"
-                    value={soldItemCustomStart}
-                    onChange={e => setSoldItemCustomStart(e.target.value)}
-                    style={{ ...supS.input, width: 140, padding: '5px 8px', fontSize: 12 }}
-                  />
-                  <span style={{ color: '#94a3b8', fontSize: 12 }}>to</span>
-                  <input
-                    type="date"
-                    value={soldItemCustomEnd}
-                    onChange={e => setSoldItemCustomEnd(e.target.value)}
-                    style={{ ...supS.input, width: 140, padding: '5px 8px', fontSize: 12 }}
-                  />
+                <div className="sold-items-field sold-items-custom-dates-group">
+                  <span className="sold-items-filter-label">Date Range</span>
+                  <div className="analytics-date-inputs">
+                    <div className="analytics-date-field">
+                      <span className="analytics-date-mobile-tag" aria-hidden="true">From</span>
+                      <input
+                        type="date"
+                        value={soldItemCustomStart}
+                        onChange={e => setSoldItemCustomStart(e.target.value)}
+                        aria-label="Sold Items Start Date"
+                        className="analytics-date-input"
+                      />
+                    </div>
+                    <span className="analytics-date-sep" aria-hidden="true">to</span>
+                    <div className="analytics-date-field">
+                      <span className="analytics-date-mobile-tag" aria-hidden="true">To</span>
+                      <input
+                        type="date"
+                        value={soldItemCustomEnd}
+                        onChange={e => setSoldItemCustomEnd(e.target.value)}
+                        aria-label="Sold Items End Date"
+                        className="analytics-date-input"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Bottom row: Search, Category, Sort, Export */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderTop: '1px solid #f1f5f9', paddingTop: 14 }}>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', flex: 1 }}>
-                <div style={{ position: 'relative', minWidth: 260 }}>
+            {/* Bottom row: Search, Category, Sort */}
+            <div className="sold-items-controls-grid">
+              <div className="sold-items-field">
+                <label className="sold-items-filter-label" htmlFor="sold-items-search-input">Search</label>
+                <div className="sold-items-search-wrap">
+                  <i className="fa-solid fa-magnifying-glass sold-items-search-icon" aria-hidden="true" />
                   <input
+                    id="sold-items-search-input"
                     type="text"
                     placeholder="Search by product, SKU, category..."
                     value={soldItemSearch}
                     onChange={e => setSoldItemSearch(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '9px 12px 9px 34px',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: 8,
-                      fontSize: 13,
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
+                    className="sold-items-input"
                   />
-                  <span style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: 14 }}>🔍</span>
                 </div>
+              </div>
 
+              <div className="sold-items-field">
+                <label className="sold-items-filter-label" htmlFor="sold-items-category-select">Category</label>
                 <select
+                  id="sold-items-category-select"
                   value={soldItemCategory}
                   onChange={e => setSoldItemCategory(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 8,
-                    fontSize: 13,
-                    color: '#334155',
-                    outline: 'none',
-                    background: '#fff'
-                  }}
+                  className="sold-items-select"
                 >
                   <option value="all">All Categories</option>
                   {(data.categories || []).map(c => (
                     <option key={c.id} value={c.name}>{c.name}</option>
                   ))}
                 </select>
+              </div>
 
+              <div className="sold-items-field">
+                <label className="sold-items-filter-label" htmlFor="sold-items-sort-select">Sort By</label>
                 <select
+                  id="sold-items-sort-select"
                   value={soldItemSort}
                   onChange={e => setSoldItemSort(e.target.value)}
-                  style={{
-                    padding: '8px 12px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 8,
-                    fontSize: 13,
-                    color: '#334155',
-                    outline: 'none',
-                    background: '#fff'
-                  }}
+                  className="sold-items-select"
                 >
                   <option value="revenue-desc">Sort by Revenue (Highest)</option>
                   <option value="qty-desc">Sort by Units Sold (Most)</option>
@@ -3182,75 +3011,38 @@ function ReportsTab({ data, loading, token }) {
                   <option value="name-asc">Sort by Product Name (A-Z)</option>
                 </select>
               </div>
-
-              <button
-                type="button"
-                onClick={() => exportSoldItemsToCSV(aggregatedSoldItemsList, `sold_items_${soldItemRange}`)}
-                style={{
-                  padding: '9px 16px',
-                  background: '#0891b2',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: 8,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                📥 Export Sold Items CSV
-              </button>
             </div>
           </div>
 
           {/* KPI Stat Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="reports-kpi-grid-3" data-testid="sold-items-kpi-grid">
+            <div data-testid="sold-items-card-units" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Total Units Sold</p>
                 <p style={{ margin: '6px 0 0', fontSize: 22, fontWeight: 800, color: '#2563eb' }}>
                   {soldItemsTotals.totalQty.toLocaleString()} <span style={{ fontSize: 13, fontWeight: 500, color: '#64748b' }}>units</span>
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94a3b8' }}>Across {aggregatedSoldItemsList.length} distinct products</p>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>📦</div>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div data-testid="sold-items-card-revenue" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Sold Items Revenue</p>
                 <p style={{ margin: '6px 0 0', fontSize: 22, fontWeight: 800, color: '#16a34a' }}>
                   UGX {Math.round(soldItemsTotals.totalRevenue).toLocaleString()}
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94a3b8' }}>Gross customer payments</p>
               </div>
               <div style={{ width: 44, height: 44, borderRadius: 10, background: '#f0fdf4', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>💰</div>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Cost of Goods Sold (COGS)</p>
-                <p style={{ margin: '6px 0 0', fontSize: 22, fontWeight: 800, color: soldItemsTotals.totalCost === null ? '#b91c1c' : '#d97706' }}>
-                  {soldItemsTotals.totalCost === null
-                    ? 'Unavailable'
-                    : `UGX ${Math.round(soldItemsTotals.totalCost).toLocaleString()}${soldItemsTotals.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                </p>
-                <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94a3b8' }}>
-                  {soldItemsTotals.totalCost === null ? 'Some items missing cost price' : 'Wholesale acquisition cost'}
-                </p>
-              </div>
-              <div style={{ width: 44, height: 44, borderRadius: 10, background: '#fffbeb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🛒</div>
-            </div>
-
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div data-testid="sold-items-card-profit" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Gross Profit & Margin</p>
                 <p style={{ margin: '6px 0 0', fontSize: 22, fontWeight: 800, color: soldItemsTotals.totalProfit === null ? '#b91c1c' : soldItemsTotals.totalProfit >= 0 ? '#16a34a' : '#dc2626' }}>
                   {soldItemsTotals.totalProfit === null
                     ? 'Unavailable'
-                    : `UGX ${Math.round(soldItemsTotals.totalProfit).toLocaleString()}${soldItemsTotals.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    : `UGX ${Math.round(soldItemsTotals.totalProfit).toLocaleString()}`}
                 </p>
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: '#64748b' }}>
                   Margin: <strong style={{ color: soldItemsTotals.totalProfit === null ? '#b91c1c' : soldItemsTotals.totalProfit >= 0 ? '#16a34a' : '#dc2626' }}>
@@ -3271,15 +3063,7 @@ function ReportsTab({ data, loading, token }) {
           {/* Sold Items Table Card */}
           <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Sold Items Detailed Breakdown</h3>
-                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-                  Showing {aggregatedSoldItemsList.length} items sold across selected time frame
-                </p>
-              </div>
-              <span style={{ fontSize: 12, color: '#4f46e5', background: '#eef2ff', padding: '4px 10px', borderRadius: 12, fontWeight: 600 }}>
-                {soldItemsTotals.totalQty.toLocaleString()} Total Units Sold
-              </span>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Sold Items Detailed Breakdown</h3>
             </div>
 
             {aggregatedSoldItemsList.length === 0 ? (
@@ -3304,7 +3088,6 @@ function ReportsTab({ data, loading, token }) {
                     {aggregatedSoldItemsList.map((item, index) => {
                       const isExp = !!expandedSoldProducts[item.id];
                       const itemUnavailable = item.cost_status === 'unavailable' || item.totalProfit === null;
-                      const itemEstimated = item.cost_status === 'estimated';
                       return (
                         <React.Fragment key={item.id}>
                           <tr style={{ borderBottom: '1px solid #f1f5f9', background: isExp ? '#fafbff' : '#fff' }}>
@@ -3312,13 +3095,13 @@ function ReportsTab({ data, loading, token }) {
                             <td style={{ padding: '12px 14px' }}>
                               <div style={{ fontWeight: 700, color: '#0f172a' }}>{item.name}</div>
                               {item.sku && item.sku !== '—' && (
-                                <span style={{ fontSize: 11, color: '#64748b', background: '#f1f5f9', padding: '1px 6px', borderRadius: 4, marginTop: 2, display: 'inline-block' }}>
+                                <span style={{ fontSize: 11, color: '#64748b', background: '#f1f5f9', padding: '1px 6px', borderRadius: 0, marginTop: 2, display: 'inline-block' }}>
                                   SKU: {item.sku}
                                 </span>
                               )}
                             </td>
                             <td style={{ padding: '12px 14px', color: '#475569' }}>
-                              <span style={{ background: '#f1f5f9', padding: '3px 8px', borderRadius: 6, fontSize: 11, fontWeight: 500 }}>
+                              <span data-testid="sold-item-category-badge" style={{ background: '#f1f5f9', padding: '3px 8px', borderRadius: 0, fontSize: 11, fontWeight: 500, display: 'inline-block' }}>
                                 {item.category}
                               </span>
                             </td>
@@ -3328,7 +3111,7 @@ function ReportsTab({ data, loading, token }) {
                             <td style={{ padding: '12px 14px', textAlign: 'right', color: itemUnavailable ? '#b91c1c' : '#64748b' }}>
                               {itemUnavailable || item.cost_price === null
                                 ? 'Unavailable'
-                                : `UGX ${Math.round(item.cost_price).toLocaleString()}${itemEstimated ? ' (Est.)' : ''}`}
+                                : `UGX ${Math.round(item.cost_price).toLocaleString()}`}
                             </td>
                             <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 600, color: '#334155' }}>
                               UGX {Math.round(item.avgSellingPrice).toLocaleString()}
@@ -3339,31 +3122,38 @@ function ReportsTab({ data, loading, token }) {
                             <td style={{ padding: '12px 14px', textAlign: 'right', color: itemUnavailable ? '#b91c1c' : '#64748b' }}>
                               {itemUnavailable || item.totalCost === null
                                 ? 'Unavailable'
-                                : `UGX ${Math.round(item.totalCost).toLocaleString()}${itemEstimated ? ' (Est.)' : ''}`}
+                                : `UGX ${Math.round(item.totalCost).toLocaleString()}`}
                             </td>
                             <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: 800, color: itemUnavailable ? '#b91c1c' : item.totalProfit >= 0 ? '#16a34a' : '#dc2626' }}>
                               {itemUnavailable
                                 ? 'Unavailable'
-                                : `UGX ${Math.round(item.totalProfit).toLocaleString()}${itemEstimated ? ' (Est.)' : ''}`}
+                                : `UGX ${Math.round(item.totalProfit).toLocaleString()}`}
                             </td>
                             <td style={{ padding: '12px 14px', textAlign: 'right' }}>
                               {itemUnavailable || item.marginPct === null ? (
                                 <span style={{ color: '#94a3b8', fontSize: 11 }}>—</span>
                               ) : (
-                                <span style={{
-                                  padding: '3px 8px',
-                                  borderRadius: 12,
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  background: item.totalProfit >= 0 ? '#dcfce7' : '#fee2e2',
-                                  color: item.totalProfit >= 0 ? '#15803d' : '#b91c1c'
-                                }}>
+                                <span
+                                  data-testid="sold-item-margin-badge"
+                                  style={{
+                                    padding: '3px 8px',
+                                    borderRadius: 0,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    display: 'inline-block',
+                                    background: item.totalProfit >= 0 ? '#dcfce7' : '#fee2e2',
+                                    color: item.totalProfit >= 0 ? '#15803d' : '#b91c1c'
+                                  }}
+                                >
                                   {item.totalProfit >= 0 ? '+' : ''}{item.marginPct.toFixed(1)}%
                                 </span>
                               )}
                             </td>
                             <td style={{ padding: '12px 14px', textAlign: 'center', color: '#64748b' }}>
-                              <span style={{ background: '#f8fafc', padding: '2px 8px', borderRadius: 10, fontSize: 11, border: '1px solid #e2e8f0', fontWeight: 600 }}>
+                              <span
+                                data-testid="sold-item-orders-badge"
+                                style={{ background: '#f8fafc', padding: '2px 8px', borderRadius: 0, fontSize: 11, border: '1px solid #e2e8f0', fontWeight: 600, display: 'inline-block' }}
+                              >
                                 {item.salesCount} txn{item.salesCount !== 1 ? 's' : ''}
                               </span>
                             </td>
@@ -3375,7 +3165,7 @@ function ReportsTab({ data, loading, token }) {
                                   background: isExp ? '#4f46e5' : '#f1f5f9',
                                   color: isExp ? '#fff' : '#475569',
                                   border: 'none',
-                                  borderRadius: 6,
+                                  borderRadius: 0,
                                   padding: '5px 10px',
                                   fontSize: 11,
                                   fontWeight: 600,
@@ -3394,7 +3184,7 @@ function ReportsTab({ data, loading, token }) {
                           {isExp && (
                             <tr>
                               <td colSpan={12} style={{ padding: '12px 18px', background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-                                <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+                                <div style={{ background: '#fff', borderRadius: 0, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
                                   <div style={{ padding: '10px 16px', background: '#f1f5f9', fontSize: 12, fontWeight: 700, color: '#334155', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <span>🧾 All Sales Containing "{item.name}"</span>
                                     <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>{item.salesHistory.length} orders recorded</span>
@@ -3415,7 +3205,7 @@ function ReportsTab({ data, loading, token }) {
                                     <tbody>
                                       {item.salesHistory.map((h, hi) => (
                                         <tr key={hi} style={{ borderTop: '1px solid #f1f5f9' }}>
-                                          <td style={{ padding: '7px 14px', color: '#475569' }}>{new Date(h.date).toLocaleDateString()}</td>
+                                          <td style={{ padding: '7px 14px', color: '#475569' }}>{formatDate(h.date)}</td>
                                           <td style={{ padding: '7px 14px', fontWeight: 600, color: '#4f46e5' }}>#{h.saleId}</td>
                                           <td style={{ padding: '7px 14px', color: '#334155' }}>{h.customer}</td>
                                           <td style={{ padding: '7px 14px', color: '#64748b' }}>{h.cashier}</td>
@@ -3425,7 +3215,7 @@ function ReportsTab({ data, loading, token }) {
                                           <td style={{ padding: '7px 14px', textAlign: 'right', color: h.profit === null ? '#b91c1c' : h.profit >= 0 ? '#16a34a' : '#dc2626', fontWeight: 700 }}>
                                             {h.profit === null
                                               ? 'Unavailable'
-                                              : `UGX ${Math.round(h.profit).toLocaleString()}${h.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                                              : `UGX ${Math.round(h.profit).toLocaleString()}`}
                                           </td>
                                         </tr>
                                       ))}
@@ -3449,70 +3239,58 @@ function ReportsTab({ data, loading, token }) {
       {/* ── DAILY SALES REPORT ── */}
       {activeReport === 'daily' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={supS.label}>Select Date</label>
-              <input style={{ ...supS.input, width: 200 }} type="date" value={dailyDate} onChange={e => setDailyDate(e.target.value)} />
+          <div className="report-generator-bar" data-testid="daily-sales-controls">
+            <div className="report-generator-field">
+              <label className="report-generator-label" htmlFor="daily-sales-date-input">Select Date</label>
+              <input
+                id="daily-sales-date-input"
+                data-testid="daily-sales-date-input"
+                className="report-generator-input"
+                style={{ borderRadius: 0 }}
+                type="date"
+                value={dailyDate}
+                onChange={e => setDailyDate(e.target.value)}
+              />
             </div>
-            <Button variant="primary" onClick={fetchReport} loading={reportLoading}>Generate Report</Button>
 
-            <button
-              type="button"
-              onClick={() => openAutomationDetails('daily_sales')}
-              style={{
-                padding: '9px 18px',
-                background: '#ffffff',
-                color: '#2563eb',
-                border: '1.5px solid #2563eb',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                boxShadow: '0 1px 3px rgba(37,99,235,0.08)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = '#eff6ff'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = '#ffffff'; }}
-            >
-              ⚙️ Automate daily sales report generation
-            </button>
+            <div className="report-generator-actions">
+              <Button variant="primary" className="report-generate-btn" onClick={fetchReport} loading={reportLoading}>
+                Generate Report
+              </Button>
+
+              <button
+                type="button"
+                className="report-automate-btn"
+                onClick={() => openAutomationDetails('daily_sales')}
+                style={{ borderRadius: 0 }}
+              >
+                <i className="fa-solid fa-gear" aria-hidden="true" />
+                <span>Automate daily sales report generation</span>
+              </button>
+            </div>
 
             {automationPref?.is_enabled && countdownSeconds !== null && countdownSeconds > 0 && (
-              <div style={{
-                padding: '9px 15px',
-                borderRadius: 8,
-                background: '#ecfdf5',
-                border: '1px solid #a7f3d0',
-                color: '#065f46',
-                fontSize: 12,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7
-              }}>
+              <div className="report-countdown-pill">
                 <span>⏱️</span>
                 <span>Next automated report in: <strong style={{ fontFamily: 'monospace', fontSize: 13, color: '#047857' }}>{formatCountdown(countdownSeconds)}</strong></span>
               </div>
             )}
           </div>
 
-          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
+          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
 
           {reportData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <ReportExportBar
-                title={`Daily Sales Report (${reportData.date})`}
+                title={`Daily Sales Report (${formatDate(reportData.date)})`}
                 onExportPdf={() => handleExport('reports/sales/export', { report_type: 'daily', date: dailyDate }, `sales_daily_${dailyDate}`, 'pdf')}
                 onExportWord={() => handleExport('reports/sales/export', { report_type: 'daily', date: dailyDate }, `sales_daily_${dailyDate}`, 'docx')}
                 isPdfLoading={exportingKey === 'reports/sales/export_pdf'}
                 isWordLoading={exportingKey === 'reports/sales/export_docx'}
               />
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+              <div className="reports-kpi-grid" data-testid="daily-sales-kpi-grid">
                 {[
-                  { label: 'Date', value: reportData.date },
+                  { label: 'Date', value: formatDate(reportData.date) },
                   { label: 'Transactions', value: reportData.total_transactions },
                   { label: 'Total Sales', value: `UGX ${parseFloat(reportData.total_sales || 0).toLocaleString()}` },
                   {
@@ -3522,30 +3300,42 @@ function ReportsTab({ data, loading, token }) {
                       : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`,
                   },
                 ].map(k => (
-                  <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px' }}>
-                    <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>{k.label}</p>
-                    <p style={{ margin: '8px 0 0', fontSize: 20, fontWeight: 700, color: '#0f172a' }}>{k.value}</p>
+                  <div key={k.label} className="report-kpi-card">
+                    <p className="report-kpi-label">{k.label}</p>
+                    <p className="report-kpi-value">{k.value}</p>
                   </div>
                 ))}
               </div>
               {/* Profit highlight */}
-              <div style={{ background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2', border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`, borderRadius: 0, padding: '18px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ fontSize: 32 }}>{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Gross Profit</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
-                    {reportData.total_profit === null || reportData.cost_status === 'unavailable'
-                      ? 'Cost Unavailable'
-                      : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
+              <div
+                className="report-profit-banner"
+                data-testid="daily-sales-profit-banner"
+                style={{
+                  background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2',
+                  border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`,
+                  borderRadius: 0,
+                }}
+              >
+                <div className="report-profit-primary">
+                  <div className="report-profit-icon">{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
+                  <div>
+                    <p className="report-profit-label">Gross Profit</p>
+                    <p className="report-profit-amount" style={{ color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
+                      {reportData.total_profit === null || reportData.cost_status === 'unavailable'
+                        ? 'Cost Unavailable'
+                        : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    </p>
+                  </div>
                 </div>
-                <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Margin</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
-                      ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
-                      : '—'}
-                  </p>
+                <div className="report-profit-metrics">
+                  <div className="report-profit-metric report-profit-metric--right">
+                    <p className="report-profit-metric-label">Margin</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
+                        ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
+                        : '—'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -3559,6 +3349,7 @@ function ReportsTab({ data, loading, token }) {
                 {reportData.sales?.length === 0 ? (
                   <p style={{ padding: 20, color: '#94a3b8', fontSize: 14 }}>No sales on this date.</p>
                 ) : (
+                  <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc' }}>
@@ -3570,10 +3361,10 @@ function ReportsTab({ data, loading, token }) {
                     <tbody>
                       {reportData.sales?.map((s, idx) => (
                         <tr key={s.id ?? idx} style={{ borderTop: '1px solid #f1f5f9', verticalAlign: 'top' }}>
-                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{new Date(s.created_at).toLocaleTimeString()}</td>
+                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{formatTime(s.created_at)}</td>
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{s.user?.name || '—'}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
+                            <span data-testid="daily-sale-payment-badge" style={{ padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
                               {s.payment_method?.replace('_', ' ')}
                             </span>
                           </td>
@@ -3587,6 +3378,7 @@ function ReportsTab({ data, loading, token }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             </div>
@@ -3597,90 +3389,100 @@ function ReportsTab({ data, loading, token }) {
       {/* ── WEEKLY SALES REPORT ── */}
       {activeReport === 'weekly' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={supS.label}>Any date within the week</label>
-              <input style={{ ...supS.input, width: 200 }} type="date" value={weeklyDate} onChange={e => setWeeklyDate(e.target.value)} />
+          <div className="report-generator-bar" data-testid="weekly-sales-controls">
+            <div className="report-generator-field">
+              <label className="report-generator-label" htmlFor="weekly-sales-date-input">Any date within the week</label>
+              <input
+                id="weekly-sales-date-input"
+                data-testid="weekly-sales-date-input"
+                className="report-generator-input"
+                style={{ borderRadius: 0 }}
+                type="date"
+                value={weeklyDate}
+                onChange={e => setWeeklyDate(e.target.value)}
+              />
             </div>
-            <Button variant="primary" onClick={fetchReport} loading={reportLoading}>Generate Report</Button>
 
-            <button
-              type="button"
-              onClick={() => openAutomationDetails('weekly_sales')}
-              style={{
-                padding: '9px 18px',
-                background: '#ffffff',
-                color: '#2563eb',
-                border: '1.5px solid #2563eb',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                boxShadow: '0 1px 3px rgba(37,99,235,0.08)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = '#eff6ff'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = '#ffffff'; }}
-            >
-              ⚙️ Automate weekly sales report generation
-            </button>
+            <div className="report-generator-actions">
+              <Button variant="primary" className="report-generate-btn" onClick={fetchReport} loading={reportLoading}>
+                Generate Report
+              </Button>
+
+              <button
+                type="button"
+                className="report-automate-btn"
+                onClick={() => openAutomationDetails('weekly_sales')}
+                style={{ borderRadius: 0 }}
+              >
+                <i className="fa-solid fa-gear" aria-hidden="true" />
+                <span>Automate weekly sales report generation</span>
+              </button>
+            </div>
           </div>
 
-          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
+          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
 
           {reportData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <ReportExportBar
-                title={`Weekly Sales Report (${reportData.week_start} to ${reportData.week_end})`}
+                title={`Weekly Sales Report (${formatDateRange(reportData.week_start, reportData.week_end)})`}
                 onExportPdf={() => handleExport('reports/sales/export', { report_type: 'weekly', date: weeklyDate }, `sales_weekly_${weeklyDate}`, 'pdf')}
                 onExportWord={() => handleExport('reports/sales/export', { report_type: 'weekly', date: weeklyDate }, `sales_weekly_${weeklyDate}`, 'docx')}
                 isPdfLoading={exportingKey === 'reports/sales/export_pdf'}
                 isWordLoading={exportingKey === 'reports/sales/export_docx'}
               />
               {/* KPI cards */}
-              <div className="reports-kpi-grid">
+              <div className="reports-kpi-grid" data-testid="weekly-sales-kpi-grid">
                 {[
-                  { label: 'Week Start', value: reportData.week_start },
-                  { label: 'Week End', value: reportData.week_end },
+                  { label: 'Week Start', value: formatDate(reportData.week_start) },
+                  { label: 'Week End', value: formatDate(reportData.week_end) },
                   { label: 'Transactions', value: reportData.total_transactions },
                   { label: 'Total Sales', value: `UGX ${parseFloat(reportData.total_sales || 0).toLocaleString()}` },
                 ].map(k => (
-                  <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px' }}>
-                    <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>{k.label}</p>
-                    <p style={{ margin: '8px 0 0', fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{k.value}</p>
+                  <div key={k.label} className="report-kpi-card">
+                    <p className="report-kpi-label">{k.label}</p>
+                    <p className="report-kpi-value">{k.value}</p>
                   </div>
                 ))}
               </div>
 
               {/* Profit highlight */}
-              <div style={{ background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2', border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`, borderRadius: 0, padding: '18px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ fontSize: 32 }}>{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Gross Profit</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
-                    {reportData.total_profit === null || reportData.cost_status === 'unavailable'
-                      ? 'Cost Unavailable'
-                      : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
+              <div
+                className="report-profit-banner"
+                style={{
+                  background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2',
+                  border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`,
+                  borderRadius: 0,
+                }}
+              >
+                <div className="report-profit-primary">
+                  <div className="report-profit-icon">{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
+                  <div>
+                    <p className="report-profit-label">Gross Profit</p>
+                    <p className="report-profit-amount" style={{ color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
+                      {reportData.total_profit === null || reportData.cost_status === 'unavailable'
+                        ? 'Cost Unavailable'
+                        : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    </p>
+                  </div>
                 </div>
-                <div style={{ marginLeft: 16 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Total Cost</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_cost === null || reportData.cost_status === 'unavailable'
-                      ? 'Unavailable'
-                      : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
-                </div>
-                <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Margin</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
-                      ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
-                      : '—'}
-                  </p>
+                <div className="report-profit-metrics">
+                  <div className="report-profit-metric">
+                    <p className="report-profit-metric-label">Total Cost</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_cost === null || reportData.cost_status === 'unavailable'
+                        ? 'Unavailable'
+                        : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    </p>
+                  </div>
+                  <div className="report-profit-metric report-profit-metric--right">
+                    <p className="report-profit-metric-label">Margin</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
+                        ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
+                        : '—'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -3689,7 +3491,7 @@ function ReportsTab({ data, loading, token }) {
 
               {/* Daily breakdown bar chart */}
               {reportData.by_day && reportData.by_day.length > 0 && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22 }}>
+                <div data-testid="weekly-daily-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22 }}>
                   <h3 style={{ margin: '0 0 20px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Daily Breakdown</h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     {(() => {
@@ -3697,7 +3499,7 @@ function ReportsTab({ data, loading, token }) {
                       return reportData.by_day.map(d => (
                         <div key={d.date}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                            <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>{d.day} <span style={{ color: '#94a3b8', fontWeight: 400 }}>({d.date})</span></span>
+                            <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>{d.day} <span style={{ color: '#94a3b8', fontWeight: 400 }}>({formatDate(d.date)})</span></span>
                             <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>
                               UGX {parseFloat(d.total || 0).toLocaleString()} &nbsp;
                               <span style={{ color: '#94a3b8', fontWeight: 400 }}>{d.transactions} txn{d.transactions !== 1 ? 's' : ''}</span>
@@ -3707,14 +3509,17 @@ function ReportsTab({ data, loading, token }) {
                               </span>
                             </span>
                           </div>
-                          <div style={{ height: 10, background: '#f1f5f9', borderRadius: 5, overflow: 'hidden' }}>
-                            <div style={{
-                              height: '100%',
-                              width: `${(parseFloat(d.total || 0) / maxTotal) * 100}%`,
-                              background: d.transactions > 0 ? '#4f46e5' : '#e2e8f0',
-                              borderRadius: 5,
-                              transition: 'width 0.4s ease',
-                            }} />
+                          <div data-testid="weekly-daily-bar-track" style={{ height: 10, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden' }}>
+                            <div
+                              data-testid="weekly-daily-bar-fill"
+                              style={{
+                                height: '100%',
+                                width: `${(parseFloat(d.total || 0) / maxTotal) * 100}%`,
+                                background: d.transactions > 0 ? '#4f46e5' : '#e2e8f0',
+                                borderRadius: 0,
+                                transition: 'width 0.4s ease',
+                              }}
+                            />
                           </div>
                         </div>
                       ));
@@ -3731,6 +3536,7 @@ function ReportsTab({ data, loading, token }) {
                 {reportData.sales?.length === 0 ? (
                   <p style={{ padding: 20, color: '#94a3b8', fontSize: 14 }}>No sales this week.</p>
                 ) : (
+                  <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc' }}>
@@ -3742,11 +3548,11 @@ function ReportsTab({ data, loading, token }) {
                     <tbody>
                       {reportData.sales?.map((s, idx) => (
                         <tr key={s.id ?? idx} style={{ borderTop: '1px solid #f1f5f9', verticalAlign: 'top' }}>
-                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{new Date(s.sale_date).toLocaleDateString()}</td>
+                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{formatDate(s.sale_date)}</td>
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{s.user?.name || '—'}</td>
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{s.customer?.name || 'Walk-in'}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
+                            <span style={{ padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
                               {s.payment_method?.replace(/_/g, ' ')}
                             </span>
                           </td>
@@ -3760,6 +3566,7 @@ function ReportsTab({ data, loading, token }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             </div>
@@ -3770,39 +3577,38 @@ function ReportsTab({ data, loading, token }) {
       {/* ── MONTHLY SALES REPORT ── */}
       {activeReport === 'monthly-sales' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={supS.label}>Select Month</label>
-              <input style={{ ...supS.input, width: 200 }} type="month" value={monthlyMonth} onChange={e => setMonthlyMonth(e.target.value)} />
+          <div className="report-generator-bar" data-testid="monthly-sales-controls">
+            <div className="report-generator-field">
+              <label className="report-generator-label" htmlFor="monthly-sales-month-input">Select Month</label>
+              <input
+                id="monthly-sales-month-input"
+                data-testid="monthly-sales-month-input"
+                className="report-generator-input"
+                style={{ borderRadius: 0 }}
+                type="month"
+                value={monthlyMonth}
+                onChange={e => setMonthlyMonth(e.target.value)}
+              />
             </div>
-            <Button variant="primary" onClick={fetchReport} loading={reportLoading}>Generate Report</Button>
 
-            <button
-              type="button"
-              onClick={() => openAutomationDetails('monthly_sales')}
-              style={{
-                padding: '9px 18px',
-                background: '#ffffff',
-                color: '#2563eb',
-                border: '1.5px solid #2563eb',
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                boxShadow: '0 1px 3px rgba(37,99,235,0.08)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = '#eff6ff'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = '#ffffff'; }}
-            >
-              ⚙️ Automate monthly sales report generation
-            </button>
+            <div className="report-generator-actions">
+              <Button variant="primary" className="report-generate-btn" onClick={fetchReport} loading={reportLoading}>
+                Generate Report
+              </Button>
+
+              <button
+                type="button"
+                className="report-automate-btn"
+                onClick={() => openAutomationDetails('monthly_sales')}
+                style={{ borderRadius: 0 }}
+              >
+                <i className="fa-solid fa-gear" aria-hidden="true" />
+                <span>Automate monthly sales report generation</span>
+              </button>
+            </div>
           </div>
 
-          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
+          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
 
           {reportData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -3814,55 +3620,66 @@ function ReportsTab({ data, loading, token }) {
                 isWordLoading={exportingKey === 'reports/sales/export_docx'}
               />
               {/* KPI cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              <div className="reports-kpi-grid-3" data-testid="monthly-sales-kpi-grid">
                 {[
                   { label: 'Month', value: reportData.month },
                   { label: 'Transactions', value: reportData.total_transactions },
                   { label: 'Total Sales', value: `UGX ${parseFloat(reportData.total_sales || 0).toLocaleString()}` },
                 ].map(k => (
-                  <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px' }}>
-                    <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>{k.label}</p>
-                    <p style={{ margin: '8px 0 0', fontSize: 20, fontWeight: 700, color: '#0f172a' }}>{k.value}</p>
+                  <div key={k.label} className="report-kpi-card">
+                    <p className="report-kpi-label">{k.label}</p>
+                    <p className="report-kpi-value">{k.value}</p>
                   </div>
                 ))}
               </div>
 
               {/* Profit highlight */}
-              <div style={{ background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2', border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`, borderRadius: 0, padding: '18px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ fontSize: 32 }}>{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Gross Profit</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 26, fontWeight: 800, color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
-                    {reportData.total_profit === null || reportData.cost_status === 'unavailable'
-                      ? 'Cost Unavailable'
-                      : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
+              <div
+                className="report-profit-banner"
+                style={{
+                  background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2',
+                  border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`,
+                  borderRadius: 0,
+                }}
+              >
+                <div className="report-profit-primary">
+                  <div className="report-profit-icon">{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
+                  <div>
+                    <p className="report-profit-label">Gross Profit</p>
+                    <p className="report-profit-amount" style={{ color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626' }}>
+                      {reportData.total_profit === null || reportData.cost_status === 'unavailable'
+                        ? 'Cost Unavailable'
+                        : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    </p>
+                  </div>
                 </div>
-                <div style={{ marginLeft: 16 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Total Cost</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_cost === null || reportData.cost_status === 'unavailable'
-                      ? 'Unavailable'
-                      : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
-                </div>
-                <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Margin</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
-                      ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
-                      : '—'}
-                  </p>
+                <div className="report-profit-metrics">
+                  <div className="report-profit-metric">
+                    <p className="report-profit-metric-label">Total Cost</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_cost === null || reportData.cost_status === 'unavailable'
+                        ? 'Unavailable'
+                        : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
+                    </p>
+                  </div>
+                  <div className="report-profit-metric report-profit-metric--right">
+                    <p className="report-profit-metric-label">Margin</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0
+                        ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%`
+                        : '—'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
               {/* Products Sold Summary */}
               {renderProductsSoldSection(reportData.sales, 'monthly')}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+              <div className="reports-2col">
                 {/* Payment method breakdown */}
                 {reportData.by_payment && reportData.by_payment.length > 0 && (
-                  <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22 }}>
+                  <div data-testid="monthly-payment-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22 }}>
                     <h3 style={{ margin: '0 0 18px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Sales by Payment Method</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                       {(() => {
@@ -3880,8 +3697,8 @@ function ReportsTab({ data, loading, token }) {
                                 </span>
                               </span>
                             </div>
-                            <div style={{ height: 8, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
-                              <div style={{ height: '100%', width: `${(parseFloat(p.total || 0) / methodTotal) * 100}%`, background: getPayColor(p.method), borderRadius: 4, transition: 'width 0.4s ease' }} />
+                            <div data-testid="monthly-payment-bar-track" style={{ height: 8, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden' }}>
+                              <div data-testid="monthly-payment-bar-fill" style={{ height: '100%', width: `${(parseFloat(p.total || 0) / methodTotal) * 100}%`, background: getPayColor(p.method), borderRadius: 0, transition: 'width 0.4s ease' }} />
                             </div>
                           </div>
                         ));
@@ -3892,7 +3709,7 @@ function ReportsTab({ data, loading, token }) {
 
                 {/* Daily breakdown within the month */}
                 {reportData.by_day && reportData.by_day.length > 0 && (
-                  <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22, maxHeight: 340, overflowY: 'auto' }}>
+                  <div data-testid="monthly-daily-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 22, maxHeight: 340, overflowY: 'auto' }}>
                     <h3 style={{ margin: '0 0 18px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Daily Breakdown</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {(() => {
@@ -3900,7 +3717,7 @@ function ReportsTab({ data, loading, token }) {
                         return reportData.by_day.map(d => (
                           <div key={d.date}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                              <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>{new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+                              <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>{formatDate(d.date)}</span>
                               <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a' }}>
                                 UGX {parseFloat(d.total || 0).toLocaleString()} <span style={{ color: '#94a3b8', fontWeight: 400 }}>({d.transactions})</span>
                                 &nbsp;·&nbsp;
@@ -3909,8 +3726,8 @@ function ReportsTab({ data, loading, token }) {
                                 </span>
                               </span>
                             </div>
-                            <div style={{ height: 7, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
-                              <div style={{ height: '100%', width: `${(parseFloat(d.total || 0) / maxDayTotal) * 100}%`, background: '#16a34a', borderRadius: 4 }} />
+                            <div data-testid="monthly-daily-bar-track" style={{ height: 7, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden' }}>
+                              <div data-testid="monthly-daily-bar-fill" style={{ height: '100%', width: `${(parseFloat(d.total || 0) / maxDayTotal) * 100}%`, background: '#16a34a', borderRadius: 0 }} />
                             </div>
                           </div>
                         ));
@@ -3928,6 +3745,7 @@ function ReportsTab({ data, loading, token }) {
                 {reportData.sales?.length === 0 ? (
                   <p style={{ padding: 20, color: '#94a3b8', fontSize: 14 }}>No sales this month.</p>
                 ) : (
+                  <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc' }}>
@@ -3939,11 +3757,11 @@ function ReportsTab({ data, loading, token }) {
                     <tbody>
                       {reportData.sales?.map((s, idx) => (
                         <tr key={s.id ?? idx} style={{ borderTop: '1px solid #f1f5f9', verticalAlign: 'top' }}>
-                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{new Date(s.sale_date).toLocaleDateString()}</td>
+                          <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{formatDate(s.sale_date)}</td>
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{s.user?.name || '—'}</td>
                           <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{s.customer?.name || 'Walk-in'}</td>
                           <td style={{ padding: '12px 16px' }}>
-                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
+                            <span style={{ padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
                               {s.payment_method?.replace(/_/g, ' ')}
                             </span>
                           </td>
@@ -3957,6 +3775,7 @@ function ReportsTab({ data, loading, token }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             </div>
@@ -3967,23 +3786,30 @@ function ReportsTab({ data, loading, token }) {
       {/* ── YEARLY REPORT ── */}
       {activeReport === 'yearly' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={supS.label}>Select Year</label>
+          <div className="report-generator-bar" data-testid="yearly-sales-controls">
+            <div className="report-generator-field report-generator-field--compact">
+              <label className="report-generator-label" htmlFor="yearly-sales-year-select">Select Year</label>
               <select
+                id="yearly-sales-year-select"
+                data-testid="yearly-sales-year-select"
+                className="report-generator-input"
                 value={yearlyYear}
                 onChange={e => { setYearlyYear(e.target.value); setReportData(null); }}
-                style={{ ...supS.input, width: 140 }}
+                style={{ borderRadius: 0 }}
               >
                 {Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(y => (
                   <option key={y} value={y}>{y}</option>
                 ))}
               </select>
             </div>
-            <Button variant="primary" onClick={fetchReport} loading={reportLoading}>Generate Report</Button>
+            <div className="report-generator-actions">
+              <Button variant="primary" className="report-generate-btn" onClick={fetchReport} loading={reportLoading}>
+                Generate Report
+              </Button>
+            </div>
           </div>
 
-          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
+          {reportError && <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>⚠️ {reportError}</div>}
 
           {reportData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -3996,7 +3822,7 @@ function ReportsTab({ data, loading, token }) {
               />
 
               {/* ── KPI row ── */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+              <div className="reports-kpi-grid" data-testid="yearly-sales-kpi-grid">
                 {[
                   { label: 'Year', value: reportData.year, icon: '📅', color: '#4f46e5', bg: '#eef2ff' },
                   { label: 'Transactions', value: reportData.total_transactions, icon: '🧾', color: '#0891b2', bg: '#ecfeff' },
@@ -4005,60 +3831,71 @@ function ReportsTab({ data, loading, token }) {
                     label: 'Total Cost',
                     value: reportData.total_cost === null || reportData.cost_status === 'unavailable'
                       ? 'Unavailable'
-                      : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`,
+                      : `UGX ${parseFloat(reportData.total_cost || 0).toLocaleString()}`,
                     icon: '🛒', color: '#d97706', bg: '#fffbeb',
                   },
                 ].map(k => (
-                  <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div style={{ width: 42, height: 42, borderRadius: 10, background: k.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>{k.icon}</div>
-                    <div>
+                  <div key={k.label} className="report-kpi-icon-card">
+                    <div style={{ width: 42, height: 42, borderRadius: 0, background: k.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>{k.icon}</div>
+                    <div style={{ minWidth: 0 }}>
                       <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k.label}</p>
-                      <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{k.value}</p>
+                      <p style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700, color: '#0f172a', wordBreak: 'break-word' }}>{k.value}</p>
                     </div>
                   </div>
                 ))}
               </div>
 
               {/* ── Profit highlight ── */}
-              <div style={{ background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2', border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`, borderRadius: 0, padding: '20px 26px', display: 'flex', alignItems: 'center', gap: 18 }}>
-                <div style={{ fontSize: 36 }}>{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Annual Gross Profit</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 28, fontWeight: 800, color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626', letterSpacing: '-0.5px' }}>
-                    {reportData.total_profit === null || reportData.cost_status === 'unavailable'
-                      ? 'Cost Unavailable'
-                      : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}${reportData.cost_status === 'estimated' ? ' (Est.)' : ''}`}
-                  </p>
-                </div>
-                <div style={{ marginLeft: 20 }}>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Profit Margin</p>
-                  <p style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 700, color: '#374151' }}>
-                    {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0 ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%` : '—'}
-                  </p>
-                </div>
-                {reportData.best_month && (
-                  <div style={{ marginLeft: 20 }}>
-                    <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Best Month</p>
-                    <p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 700, color: '#16a34a' }}>
-                      {reportData.best_month.month_name} — UGX {parseFloat(reportData.best_month.total || 0).toLocaleString()}
+              <div
+                className="report-profit-banner"
+                style={{
+                  background: reportData.total_profit === null ? '#fef2f2' : parseFloat(reportData.total_profit || 0) >= 0 ? '#f0fdf4' : '#fef2f2',
+                  border: `1px solid ${reportData.total_profit !== null && parseFloat(reportData.total_profit || 0) >= 0 ? '#bbf7d0' : '#fecaca'}`,
+                  borderRadius: 0,
+                }}
+              >
+                <div className="report-profit-primary">
+                  <div className="report-profit-icon">{reportData.total_profit === null ? '⚠️' : parseFloat(reportData.total_profit || 0) >= 0 ? '📈' : '📉'}</div>
+                  <div>
+                    <p className="report-profit-label">Annual Gross Profit</p>
+                    <p className="report-profit-amount" style={{ color: reportData.total_profit === null ? '#b91c1c' : parseFloat(reportData.total_profit || 0) >= 0 ? '#16a34a' : '#dc2626', letterSpacing: '-0.5px' }}>
+                      {reportData.total_profit === null || reportData.cost_status === 'unavailable'
+                        ? 'Cost Unavailable'
+                        : `UGX ${parseFloat(reportData.total_profit || 0).toLocaleString()}`}
                     </p>
                   </div>
-                )}
-                {reportData.worst_month && (
-                  <div style={{ marginLeft: 20 }}>
-                    <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Lowest Month</p>
-                    <p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 700, color: '#64748b' }}>
-                      {reportData.worst_month.month_name} — UGX {parseFloat(reportData.worst_month.total || 0).toLocaleString()}
+                </div>
+                <div className="report-profit-metrics">
+                  <div className="report-profit-metric">
+                    <p className="report-profit-metric-label">Profit Margin</p>
+                    <p className="report-profit-metric-value">
+                      {reportData.total_profit !== null && parseFloat(reportData.total_sales) > 0 ? `${((parseFloat(reportData.total_profit) / parseFloat(reportData.total_sales)) * 100).toFixed(1)}%` : '—'}
                     </p>
                   </div>
-                )}
+                  {reportData.best_month && (
+                    <div className="report-profit-metric">
+                      <p className="report-profit-metric-label">Best Month</p>
+                      <p className="report-profit-metric-value" style={{ fontSize: 15, color: '#16a34a' }}>
+                        {reportData.best_month.month_name} — UGX {parseFloat(reportData.best_month.total || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  )}
+                  {reportData.worst_month && (
+                    <div className="report-profit-metric">
+                      <p className="report-profit-metric-label">Lowest Month</p>
+                      <p className="report-profit-metric-value" style={{ fontSize: 15, color: '#64748b' }}>
+                        {reportData.worst_month.month_name} — UGX {parseFloat(reportData.worst_month.total || 0).toLocaleString()}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Products Sold Summary */}
               {Array.isArray(reportData.sales) && renderProductsSoldSection(reportData.sales, 'yearly')}
 
               {/* ── Monthly bar chart ── */}
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
+              <div data-testid="yearly-monthly-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
                 <h3 style={{ margin: '0 0 20px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Monthly Revenue & Profit</h3>
                 {(() => {
                   const maxTotal = Math.max(...(reportData.by_month || []).map(m => parseFloat(m.total || 0)), 1);
@@ -4084,19 +3921,19 @@ function ReportsTab({ data, loading, token }) {
                               </span>
                             </div>
                             {/* Revenue bar */}
-                            <div style={{ height: 8, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden', marginBottom: 3 }}>
-                              <div style={{ height: '100%', width: `${revPct}%`, background: m.transactions > 0 ? '#4f46e5' : '#e2e8f0', borderRadius: 4, transition: 'width 0.4s ease' }} />
+                            <div data-testid="yearly-rev-bar-track" style={{ height: 8, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden', marginBottom: 3 }}>
+                              <div data-testid="yearly-rev-bar-fill" style={{ height: '100%', width: `${revPct}%`, background: m.transactions > 0 ? '#4f46e5' : '#e2e8f0', borderRadius: 0, transition: 'width 0.4s ease' }} />
                             </div>
                             {/* Profit bar */}
-                            <div style={{ height: 5, background: '#f1f5f9', borderRadius: 3, overflow: 'hidden' }}>
-                              <div style={{ height: '100%', width: `${Math.abs(profitPct)}%`, background: isProfit ? '#16a34a' : '#dc2626', borderRadius: 3, transition: 'width 0.4s ease' }} />
+                            <div data-testid="yearly-profit-bar-track" style={{ height: 5, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden' }}>
+                              <div data-testid="yearly-profit-bar-fill" style={{ height: '100%', width: `${Math.abs(profitPct)}%`, background: isProfit ? '#16a34a' : '#dc2626', borderRadius: 0, transition: 'width 0.4s ease' }} />
                             </div>
                           </div>
                         );
                       })}
                       <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b' }}><span style={{ width: 12, height: 8, background: '#4f46e5', borderRadius: 2, display: 'inline-block' }}></span>Revenue</span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b' }}><span style={{ width: 12, height: 5, background: '#16a34a', borderRadius: 2, display: 'inline-block' }}></span>Profit</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b' }}><span style={{ width: 12, height: 8, background: '#4f46e5', borderRadius: 0, display: 'inline-block' }}></span>Revenue</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#64748b' }}><span style={{ width: 12, height: 5, background: '#16a34a', borderRadius: 0, display: 'inline-block' }}></span>Profit</span>
                       </div>
                     </div>
                   );
@@ -4105,17 +3942,17 @@ function ReportsTab({ data, loading, token }) {
 
               {/* ── Quarter breakdown ── */}
               {reportData.by_quarter && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
+                <div data-testid="yearly-quarterly-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
                   <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Quarterly Breakdown</h3>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div className="reports-kpi-grid">
                     {reportData.by_quarter.map(q => {
                       const maxQ = Math.max(...reportData.by_quarter.map(x => parseFloat(x.total || 0)), 1);
                       const pct = Math.round((parseFloat(q.total || 0) / maxQ) * 100);
                       return (
-                        <div key={q.quarter} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '16px 14px' }}>
+                        <div key={q.quarter} data-testid="yearly-quarter-card" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '16px 14px' }}>
                           <div style={{ fontSize: 12, fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>{q.quarter}</div>
-                          <div style={{ height: 5, background: '#e2e8f0', borderRadius: 3, overflow: 'hidden', marginBottom: 12 }}>
-                            <div style={{ height: '100%', width: `${pct}%`, background: '#4f46e5', borderRadius: 3, transition: 'width 0.4s ease' }} />
+                          <div data-testid="yearly-quarter-bar-track" style={{ height: 5, background: '#e2e8f0', borderRadius: 0, overflow: 'hidden', marginBottom: 12 }}>
+                            <div data-testid="yearly-quarter-bar-fill" style={{ height: '100%', width: `${pct}%`, background: '#4f46e5', borderRadius: 0, transition: 'width 0.4s ease' }} />
                           </div>
                           <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', marginBottom: 2 }}>UGX {parseFloat(q.total || 0).toLocaleString()}</div>
                           <div style={{ fontSize: 12, color: '#64748b', marginBottom: 4 }}>{q.transactions} transactions</div>
@@ -4131,7 +3968,7 @@ function ReportsTab({ data, loading, token }) {
 
               {/* ── Payment method breakdown ── */}
               {reportData.by_payment && reportData.by_payment.length > 0 && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
+                <div data-testid="yearly-payment-breakdown-card" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 24 }}>
                   <h3 style={{ margin: '0 0 16px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>Sales by Payment Method</h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {(() => {
@@ -4149,8 +3986,8 @@ function ReportsTab({ data, loading, token }) {
                               </span>
                             </span>
                           </div>
-                          <div style={{ height: 8, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
-                            <div style={{ height: '100%', width: `${(parseFloat(p.total || 0) / total) * 100}%`, background: getPayColor(p.method), borderRadius: 4, transition: 'width 0.4s ease' }} />
+                          <div data-testid="yearly-payment-bar-track" style={{ height: 8, background: '#f1f5f9', borderRadius: 0, overflow: 'hidden' }}>
+                            <div data-testid="yearly-payment-bar-fill" style={{ height: '100%', width: `${(parseFloat(p.total || 0) / total) * 100}%`, background: getPayColor(p.method), borderRadius: 0, transition: 'width 0.4s ease' }} />
                           </div>
                         </div>
                       ));
@@ -4168,6 +4005,7 @@ function ReportsTab({ data, loading, token }) {
                   {reportData.sales.length === 0 ? (
                     <p style={{ padding: 20, color: '#94a3b8', fontSize: 14 }}>No sales this year.</p>
                   ) : (
+                    <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ background: '#f8fafc' }}>
@@ -4179,11 +4017,11 @@ function ReportsTab({ data, loading, token }) {
                       <tbody>
                         {reportData.sales.map((s, idx) => (
                           <tr key={s.id ?? idx} style={{ borderTop: '1px solid #f1f5f9', verticalAlign: 'top' }}>
-                            <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{new Date(s.sale_date).toLocaleDateString()}</td>
+                            <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{formatDate(s.sale_date)}</td>
                             <td style={{ padding: '12px 16px', fontSize: 14, color: '#0f172a' }}>{s.user?.name || '—'}</td>
                             <td style={{ padding: '12px 16px', fontSize: 14, color: '#475569' }}>{s.customer?.name || 'Walk-in'}</td>
                             <td style={{ padding: '12px 16px' }}>
-                              <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
+                              <span style={{ padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600, background: getPayColor(s.payment_method) + '18', color: getPayColor(s.payment_method), border: `1px solid ${getPayColor(s.payment_method)}40`, textTransform: 'capitalize' }}>
                                 {s.payment_method?.replace(/_/g, ' ')}
                               </span>
                             </td>
@@ -4197,6 +4035,7 @@ function ReportsTab({ data, loading, token }) {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   )}
                 </div>
               )}
@@ -4211,18 +4050,24 @@ function ReportsTab({ data, loading, token }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
           {/* Date picker + button */}
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={supS.label}>Select Date</label>
+          <div className="report-generator-bar" data-testid="daily-purchases-controls">
+            <div className="report-generator-field">
+              <label className="report-generator-label" htmlFor="daily-purchases-date-input">Select Date</label>
               <input
+                id="daily-purchases-date-input"
                 type="date"
+                className="report-generator-input"
                 value={dailyPurchasesDate}
                 max={new Date().toISOString().split('T')[0]}
                 onChange={e => { setDailyPurchasesDate(e.target.value); setReportData(null); }}
-                style={{ ...supS.input, width: 180 }}
+                style={{ borderRadius: 0 }}
               />
             </div>
-            <Button variant="primary" onClick={fetchReport} loading={reportLoading}>Generate Report</Button>
+            <div className="report-generator-actions">
+              <Button variant="primary" className="report-generate-btn" onClick={fetchReport} loading={reportLoading}>
+                Generate Report
+              </Button>
+            </div>
           </div>
 
           {reportError && (
@@ -4234,7 +4079,7 @@ function ReportsTab({ data, loading, token }) {
           {reportData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               <ReportExportBar
-                title={`Daily Purchases Report (${reportData.date})`}
+                title={`Daily Purchases Report (${formatDate(reportData.date)})`}
                 onExportPdf={() => handleExport('reports/purchases/export', { report_type: 'daily', date: dailyPurchasesDate }, `purchases_daily_${dailyPurchasesDate}`, 'pdf')}
                 onExportWord={() => handleExport('reports/purchases/export', { report_type: 'daily', date: dailyPurchasesDate }, `purchases_daily_${dailyPurchasesDate}`, 'docx')}
                 isPdfLoading={exportingKey === 'reports/purchases/export_pdf'}
@@ -4242,17 +4087,17 @@ function ReportsTab({ data, loading, token }) {
               />
 
               {/* KPI row */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+              <div className="reports-kpi-grid-3">
                 {[
-                  { label: 'Date', value: new Date(reportData.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), icon: '📅', color: '#4f46e5', bg: '#eef2ff' },
+                  { label: 'Date', value: formatDate(reportData.date), icon: '📅', color: '#4f46e5', bg: '#eef2ff' },
                   { label: 'Transactions', value: reportData.total_transactions, icon: '🧾', color: '#0891b2', bg: '#ecfeff' },
                   { label: 'Total Spent', value: `UGX ${parseFloat(reportData.total_amount || 0).toLocaleString()}`, icon: '💸', color: '#dc2626', bg: '#fef2f2' },
                 ].map(k => (
-                  <div key={k.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '18px 20px', display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 10, background: k.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0 }}>{k.icon}</div>
-                    <div>
+                  <div key={k.label} className="report-kpi-icon-card">
+                    <div style={{ width: 44, height: 44, borderRadius: 0, background: k.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, flexShrink: 0 }}>{k.icon}</div>
+                    <div style={{ minWidth: 0 }}>
                       <p style={{ margin: 0, fontSize: 11, fontWeight: 600, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k.label}</p>
-                      <p style={{ margin: '4px 0 0', fontSize: k.label === 'Date' ? 13 : 20, fontWeight: 700, color: k.color }}>{k.value}</p>
+                      <p style={{ margin: '4px 0 0', fontSize: k.label === 'Date' ? 14 : 20, fontWeight: 700, color: k.color, wordBreak: 'break-word' }}>{k.value}</p>
                     </div>
                   </div>
                 ))}
@@ -4357,7 +4202,7 @@ function ReportsTab({ data, loading, token }) {
 
                     {/* Grand total footer */}
                     <div style={{ padding: '16px 24px', background: '#0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>TOTAL SPENT ON {new Date(reportData.date + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: '#94a3b8' }}>TOTAL SPENT ON {formatDate(reportData.date)}</span>
                       <span style={{ fontSize: 18, fontWeight: 800, color: '#f8fafc' }}>UGX {parseFloat(reportData.total_amount || 0).toLocaleString()}</span>
                     </div>
                   </div>
@@ -4372,9 +4217,10 @@ function ReportsTab({ data, loading, token }) {
       {activeReport === 'automation-details' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {/* Top navigation & status header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div className="automation-top-bar">
             <button
               type="button"
+              className="automation-back-btn"
               onClick={() => {
                 if (automationType === 'weekly_sales') setActiveReport('weekly');
                 else if (automationType === 'monthly_sales') setActiveReport('monthly-sales');
@@ -4385,7 +4231,7 @@ function ReportsTab({ data, loading, token }) {
                 background: '#ffffff',
                 border: '1px solid #cbd5e1',
                 color: '#334155',
-                borderRadius: 8,
+                borderRadius: 0,
                 padding: '8px 16px',
                 fontSize: 13,
                 fontWeight: 600,
@@ -4403,16 +4249,18 @@ function ReportsTab({ data, loading, token }) {
             </button>
 
             {/* Status indicator */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="automation-status-row">
               {automationPref?.last_sent_at && (
-                <span style={{ fontSize: 12, color: '#64748b' }}>
-                  Last generated: <strong>{new Date(automationPref.last_sent_at).toLocaleString()}</strong>
+                <span className="automation-last-generated">
+                  Last generated: <strong>{formatDateTime(automationPref.last_sent_at)}</strong>
                 </span>
               )}
               <span
+                data-testid="automation-schedule-status-badge"
+                className="automation-schedule-badge"
                 style={{
                   padding: '5px 14px',
-                  borderRadius: 20,
+                  borderRadius: 0,
                   fontSize: 12,
                   fontWeight: 700,
                   background: autoIsEnabled ? '#ecfdf5' : '#f1f5f9',
@@ -4421,53 +4269,40 @@ function ReportsTab({ data, loading, token }) {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: autoIsEnabled ? '#10b981' : '#94a3b8' }} />
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: autoIsEnabled ? '#10b981' : '#94a3b8', flexShrink: 0 }} />
                 {autoIsEnabled ? 'Schedule Active' : 'Schedule Paused'}
               </span>
             </div>
           </div>
 
           {/* Report Type Switcher for Automation */}
-          <div style={{
-            display: 'flex',
-            gap: 8,
-            flexWrap: 'wrap',
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: 0,
-            padding: '10px 14px',
-          }}>
-            {[
-              { id: 'daily_sales', label: 'Daily Sales' },
-              { id: 'weekly_sales', label: 'Weekly Sales' },
-              { id: 'monthly_sales', label: 'Monthly Sales' },
-              { id: 'yearly_sales', label: 'Yearly Sales' },
-              { id: 'daily_purchases', label: 'Daily Purchases' },
-              { id: 'monthly_purchases', label: 'Monthly Purchases' },
-            ].map((rt) => {
-              const active = automationType === rt.id;
-              return (
-                <button
-                  key={rt.id}
-                  type="button"
-                  onClick={() => openAutomationDetails(rt.id)}
-                  style={{
-                    padding: '7px 14px',
-                    borderRadius: 8,
-                    border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                    background: active ? '#eff6ff' : '#f8fafc',
-                    color: active ? '#1d4ed8' : '#475569',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {rt.label}
-                </button>
-              );
-            })}
+          <div className="automation-type-switcher-card" data-testid="automation-type-switcher">
+            <span className="automation-switcher-label">Report Type</span>
+            <div className="automation-type-switcher" role="group" aria-label="Automation report type">
+              {[
+                { id: 'daily_sales', label: 'Daily Sales' },
+                { id: 'weekly_sales', label: 'Weekly Sales' },
+                { id: 'monthly_sales', label: 'Monthly Sales' },
+                { id: 'yearly_sales', label: 'Yearly Sales' },
+                { id: 'daily_purchases', label: 'Daily Purchases' },
+                { id: 'monthly_purchases', label: 'Monthly Purchases' },
+              ].map((rt) => {
+                const active = automationType === rt.id;
+                return (
+                  <button
+                    key={rt.id}
+                    type="button"
+                    onClick={() => openAutomationDetails(rt.id)}
+                    className={`automation-type-btn${active ? ' is-active' : ''}`}
+                  >
+                    {rt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Hero Banner */}
@@ -4485,7 +4320,7 @@ function ReportsTab({ data, loading, token }) {
           }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                <span style={{ fontSize: 24 }}>⚙️</span>
+                <i className="fa-solid fa-gear" aria-hidden="true" style={{ fontSize: 22 }} />
                 <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#ffffff' }}>
                   Automate {({
                     daily_sales: 'Daily Sales',
@@ -4532,7 +4367,7 @@ function ReportsTab({ data, loading, token }) {
           {automationAlert && (
             <div style={{
               padding: '12px 18px',
-              borderRadius: 8,
+              borderRadius: 0,
               fontSize: 13,
               fontWeight: 500,
               display: 'flex',
@@ -4598,11 +4433,11 @@ function ReportsTab({ data, loading, token }) {
                   <div style={{ fontSize: 14, color: '#f0fdf4', marginTop: 4, fontWeight: 500 }}>
                     {(automationPref?.frequency || autoFrequency) === 'scheduled_once' ? (
                       <>
-                        Scheduled to run once at <strong>{automationPref?.next_run_at ? new Date(automationPref.next_run_at).toLocaleString() : `${autoScheduledDate} ${autoScheduledTime}`}</strong>. Upon completion, it is automatically saved to Saved Reports.
+                        Scheduled to run once at <strong>{automationPref?.next_run_at ? formatDateTime(automationPref.next_run_at) : `${formatDate(autoScheduledDate)} ${autoScheduledTime}`}</strong>. Upon completion, it is automatically saved to Saved Reports.
                       </>
                     ) : ['daily', 'weekly', 'monthly'].includes(automationPref?.frequency || autoFrequency) ? (
                       <>
-                        Scheduled <strong>{automationPref?.frequency || autoFrequency}</strong>. Next run at <strong>{automationPref?.next_run_at ? new Date(automationPref.next_run_at).toLocaleString() : autoTimeOfDay}</strong> and saved automatically to Saved Reports.
+                        Scheduled <strong>{automationPref?.frequency || autoFrequency}</strong>. Next run at <strong>{automationPref?.next_run_at ? formatDateTime(automationPref.next_run_at) : autoTimeOfDay}</strong> and saved automatically to Saved Reports.
                       </>
                     ) : (
                       <>
@@ -4681,46 +4516,35 @@ function ReportsTab({ data, loading, token }) {
                   <label style={supS.label}>Quick Minute Options</label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginTop: 6 }}>
                     {[
-                      { id: 'every_5_minutes', mins: 5, title: 'Every 5 Minutes', desc: 'Real-time tracking', tag: 'Fast' },
-                      { id: 'every_10_minutes', mins: 10, title: 'Every 10 Minutes', desc: 'Frequent snapshots', tag: 'Fast' },
-                      { id: 'every_15_minutes', mins: 15, title: 'Every 15 Minutes', desc: 'Quarter-hour sync', tag: 'Fast' },
-                      { id: 'every_30_minutes', mins: 30, title: 'Every 30 Minutes', desc: 'Half-hour snapshot', tag: 'Fast' },
-                      { id: 'hourly', mins: 60, title: 'Every 1 Hour', desc: 'Hourly sales summary', tag: 'Hourly' },
-                      { id: 'every_2_hours', mins: 120, title: 'Every 2 Hours', desc: '2-hour batch update', tag: 'Sub-day' },
+                      { id: 'every_5_minutes', mins: 5, title: 'Every 5 Minutes' },
+                      { id: 'every_10_minutes', mins: 10, title: 'Every 10 Minutes' },
+                      { id: 'every_15_minutes', mins: 15, title: 'Every 15 Minutes' },
+                      { id: 'every_30_minutes', mins: 30, title: 'Every 30 Minutes' },
+                      { id: 'hourly', mins: 60, title: 'Every 1 Hour' },
+                      { id: 'every_2_hours', mins: 120, title: 'Every 2 Hours' },
                     ].map(opt => {
                       const isSelected = autoFrequency === opt.id || (autoFrequency === 'custom_minutes' && autoIntervalMinutes === opt.mins);
                       return (
                         <div
                           key={opt.id}
+                          data-testid={`quick-minute-option-${opt.id}`}
                           onClick={() => handleSelectPresetMinutes(opt.mins, opt.id)}
                           style={{
                             border: isSelected ? '2px solid #2563eb' : '1px solid #e2e8f0',
                             background: isSelected ? '#eff6ff' : '#ffffff',
-                            borderRadius: 10,
+                            borderRadius: 0,
                             padding: '12px 14px',
                             cursor: 'pointer',
                             transition: 'all 0.15s ease',
-                            position: 'relative',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textAlign: 'center',
                           }}
                         >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: isSelected ? '#1d4ed8' : '#0f172a' }}>
-                              {opt.title}
-                            </span>
-                            <span style={{
-                              fontSize: 10,
-                              fontWeight: 600,
-                              padding: '2px 6px',
-                              borderRadius: 12,
-                              background: isSelected ? '#dbeafe' : '#f1f5f9',
-                              color: isSelected ? '#1e40af' : '#64748b',
-                            }}>
-                              {opt.tag}
-                            </span>
-                          </div>
-                          <p style={{ margin: 0, fontSize: 11, color: '#64748b', lineHeight: 1.3 }}>
-                            {opt.desc}
-                          </p>
+                          <span style={{ fontSize: 13, fontWeight: 700, color: isSelected ? '#1d4ed8' : '#0f172a' }}>
+                            {opt.title}
+                          </span>
                         </div>
                       );
                     })}
@@ -4728,22 +4552,19 @@ function ReportsTab({ data, loading, token }) {
                 </div>
 
                 {/* Custom Loop Period Input */}
-                <div style={{
+                <div
+                  data-testid="automation-custom-loop-container"
+                  style={{
                   padding: '16px 18px',
                   background: autoFrequency === 'custom_minutes' ? '#eff6ff' : '#f8fafc',
                   border: autoFrequency === 'custom_minutes' ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                  borderRadius: 10,
+                  borderRadius: 0,
                   transition: 'all 0.15s ease'
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <label style={{ ...supS.label, marginBottom: 0, color: autoFrequency === 'custom_minutes' ? '#1d4ed8' : '#374151' }}>
                       🔁 Or Enter Custom Loop Period
                     </label>
-                    {autoFrequency === 'custom_minutes' && (
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#2563eb', background: '#dbeafe', padding: '2px 8px', borderRadius: 10 }}>
-                        Custom Loop Active
-                      </span>
-                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                     <input
@@ -4763,9 +4584,9 @@ function ReportsTab({ data, loading, token }) {
                           setAutoIntervalMinutes(Math.max(1, Math.min(10080, mins)));
                         }
                       }}
-                      style={{ ...supS.input, width: 120, background: '#ffffff', fontWeight: 800, fontSize: 16, color: '#0f172a' }}
+                      style={{ ...supS.input, borderRadius: 0, width: 120, background: '#ffffff', fontWeight: 800, fontSize: 16, color: '#0f172a' }}
                     />
-                    <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden', background: '#ffffff' }}>
+                    <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: 0, overflow: 'hidden', background: '#ffffff' }}>
                       {[
                         { id: 'minutes', label: 'Minutes' },
                         { id: 'hours', label: 'Hours' },
@@ -4776,6 +4597,7 @@ function ReportsTab({ data, loading, token }) {
                           onClick={() => handleLoopUnitChange(u.id)}
                           style={{
                             border: 'none',
+                            borderRadius: 0,
                             padding: '8px 12px',
                             fontSize: 12,
                             fontWeight: 700,
@@ -4802,30 +4624,32 @@ function ReportsTab({ data, loading, token }) {
                   <label style={supS.label}>Or Schedule Specific Future Time / Calendar Cycle</label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginTop: 6 }}>
                     {[
-                      { id: 'scheduled_once', title: '📅 Specific Time', desc: 'One-time near future' },
-                      { id: 'daily', title: 'Daily', desc: 'At specific time of day' },
-                      { id: 'weekly', title: 'Weekly', desc: 'Day of week & time' },
-                      { id: 'monthly', title: 'Monthly', desc: 'Day of month & time' },
+                      { id: 'scheduled_once', title: '📅 Specific Time' },
+                      { id: 'daily', title: 'Daily' },
+                      { id: 'weekly', title: 'Weekly' },
+                      { id: 'monthly', title: 'Monthly' },
                     ].map(opt => {
                       const isSelected = autoFrequency === opt.id;
                       return (
                         <div
                           key={opt.id}
+                          data-testid={`calendar-cycle-option-${opt.id}`}
                           onClick={() => setAutoFrequency(opt.id)}
                           style={{
                             border: isSelected ? '2px solid #2563eb' : '1px solid #e2e8f0',
                             background: isSelected ? '#eff6ff' : '#ffffff',
-                            borderRadius: 10,
+                            borderRadius: 0,
                             padding: '12px 14px',
                             cursor: 'pointer',
                             transition: 'all 0.15s ease',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            textAlign: 'center',
                           }}
                         >
                           <div style={{ fontSize: 13, fontWeight: 700, color: isSelected ? '#1d4ed8' : '#0f172a' }}>
                             {opt.title}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                            {opt.desc}
                           </div>
                         </div>
                       );
@@ -4835,7 +4659,7 @@ function ReportsTab({ data, loading, token }) {
 
                 {/* Near-Future Specific Date & Time Picker */}
                 {autoFrequency === 'scheduled_once' && (
-                  <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 10, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ background: '#eff6ff', border: '1.5px solid #93c5fd', borderRadius: 0, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <div>
                       <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e3a8a' }}>
                         📅 Specific Future Date &amp; Time
@@ -4854,7 +4678,7 @@ function ReportsTab({ data, loading, token }) {
                           min={formatLocalDateInput(new Date())}
                           value={autoScheduledDate}
                           onChange={e => setAutoScheduledDate(e.target.value)}
-                          style={{ ...supS.input, background: '#ffffff' }}
+                          style={{ ...supS.input, borderRadius: 0, background: '#ffffff' }}
                         />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 140 }}>
@@ -4864,42 +4688,8 @@ function ReportsTab({ data, loading, token }) {
                           aria-label="Scheduled future time"
                           value={autoScheduledTime}
                           onChange={e => setAutoScheduledTime(e.target.value)}
-                          style={{ ...supS.input, background: '#ffffff' }}
+                          style={{ ...supS.input, borderRadius: 0, background: '#ffffff' }}
                         />
-                      </div>
-                    </div>
-
-                    <div>
-                      <span style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#1e40af', marginBottom: 6 }}>
-                        Quick Near-Future Shortcuts:
-                      </span>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {[
-                          { label: '+1 min', mins: 1 },
-                          { label: '+2 mins', mins: 2 },
-                          { label: '+5 mins', mins: 5 },
-                          { label: '+15 mins', mins: 15 },
-                          { label: '+30 mins', mins: 30 },
-                          { label: '+1 hour', mins: 60 },
-                        ].map((q) => (
-                          <button
-                            key={q.mins}
-                            type="button"
-                            onClick={() => handleSelectQuickFutureOffset(q.mins)}
-                            style={{
-                              border: '1px solid #93c5fd',
-                              borderRadius: 6,
-                              background: '#ffffff',
-                              color: '#1d4ed8',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              padding: '5px 10px',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {q.label}
-                          </button>
-                        ))}
                       </div>
                     </div>
                   </div>
@@ -4907,7 +4697,7 @@ function ReportsTab({ data, loading, token }) {
 
                 {/* Conditional Timing Details */}
                 {['daily', 'weekly', 'monthly'].includes(autoFrequency) && (
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
                       ⏰ Day and Time Settings
                     </h4>
@@ -4918,7 +4708,7 @@ function ReportsTab({ data, loading, token }) {
                         <select
                           value={autoDayOfWeek}
                           onChange={e => setAutoDayOfWeek(e.target.value)}
-                          style={{ ...supS.input, background: '#ffffff', cursor: 'pointer' }}
+                          style={{ ...supS.input, borderRadius: 0, background: '#ffffff', cursor: 'pointer' }}
                         >
                           <option value="monday">Every Monday</option>
                           <option value="tuesday">Every Tuesday</option>
@@ -4938,7 +4728,7 @@ function ReportsTab({ data, loading, token }) {
                           <select
                             value={autoDayOfMonth}
                             onChange={e => setAutoDayOfMonth(Number(e.target.value))}
-                            style={{ ...supS.input, background: '#ffffff', cursor: 'pointer', maxWidth: 200 }}
+                            style={{ ...supS.input, borderRadius: 0, background: '#ffffff', cursor: 'pointer', maxWidth: 200 }}
                           >
                             {Array.from({ length: 31 }, (_, i) => i + 1).map(day => (
                               <option key={day} value={day}>Day {day} of the month</option>
@@ -4958,7 +4748,7 @@ function ReportsTab({ data, loading, token }) {
                         type="time"
                         value={autoTimeOfDay}
                         onChange={e => setAutoTimeOfDay(e.target.value)}
-                        style={{ ...supS.input, background: '#ffffff', maxWidth: 200 }}
+                        style={{ ...supS.input, borderRadius: 0, background: '#ffffff', maxWidth: 200 }}
                       />
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                         {[
@@ -4974,7 +4764,7 @@ function ReportsTab({ data, loading, token }) {
                             onClick={() => setAutoTimeOfDay(p.val)}
                             style={{
                               border: '1px solid #cbd5e1',
-                              borderRadius: 6,
+                              borderRadius: 0,
                               background: autoTimeOfDay === p.val ? '#e0e7ff' : '#ffffff',
                               color: autoTimeOfDay === p.val ? '#3730a3' : '#475569',
                               fontSize: 11,
@@ -4993,14 +4783,14 @@ function ReportsTab({ data, loading, token }) {
 
                 {/* Schedule Mode Summary */}
                 {autoFrequency === 'scheduled_once' ? (
-                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: 14 }}>
+                  <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 0, padding: 14 }}>
                     <p style={{ margin: 0, fontSize: 13, color: '#1e40af', lineHeight: 1.4 }}>
                       📅 <strong>Scheduled One-Time Generation:</strong> Your report is set for{' '}
-                      <strong>{autoScheduledDate} at {autoScheduledTime}</strong>. When that time is reached, it will be saved directly to Saved Reports.
+                      <strong>{formatDate(autoScheduledDate)} at {autoScheduledTime}</strong>. When that time is reached, it will be saved directly to Saved Reports.
                     </p>
                   </div>
                 ) : !['daily', 'weekly', 'monthly'].includes(autoFrequency) && (
-                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 14 }}>
+                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 0, padding: 14 }}>
                     <p style={{ margin: 0, fontSize: 13, color: '#166534', lineHeight: 1.4 }}>
                       ⚡ <strong>Continuous Loop Automation:</strong> A report will automatically compile and save to Saved Reports{' '}
                       <strong>every {autoIntervalMinutes} minute{autoIntervalMinutes !== 1 ? 's' : ''}</strong> in a repeating loop.
@@ -5022,18 +4812,20 @@ function ReportsTab({ data, loading, token }) {
               }}>
                 <div style={{ borderBottom: '1px solid #f1f5f9', paddingBottom: 14 }}>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                    2. Database Storage & Notifications
+                    2. Storage & Notifications
                   </h3>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                    Reports are saved in the database and optionally sent to email.
+                    Reports are saved in the saved reports and optionally sent to email.
                   </p>
                 </div>
 
-                {/* Database Storage: Guaranteed */}
-                <div style={{
+                {/* Storage: Guaranteed */}
+                <div
+                  data-testid="automation-storage-guaranteed-box"
+                  style={{
                   border: '1.5px solid #22c55e',
                   background: '#f0fdf4',
-                  borderRadius: 10,
+                  borderRadius: 0,
                   padding: 16,
                   display: 'flex',
                   gap: 12,
@@ -5042,22 +4834,25 @@ function ReportsTab({ data, loading, token }) {
                   <span style={{ fontSize: 24 }}>💾</span>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      <strong style={{ fontSize: 14, color: '#14532d' }}>Save in Database for In-App Preview</strong>
+                      <strong style={{ fontSize: 14, color: '#14532d' }}>Save for In-App Preview</strong>
                       <span style={{
                         background: '#22c55e', color: '#ffffff', fontSize: 10, fontWeight: 700,
-                        padding: '1px 7px', borderRadius: 10, textTransform: 'uppercase'
+                        padding: '1px 7px', borderRadius: 0, textTransform: 'uppercase'
                       }}>
                         Always Enabled
                       </span>
                     </div>
                     <p style={{ margin: 0, fontSize: 12, color: '#166534', lineHeight: 1.4 }}>
-                      Whenever a report is generated, it is automatically archived in the database. You and your staff can preview, review financial metrics, print as PDF, or export as CSV anytime.
+                      Whenever a report is generated, it is automatically saved in the saved reports. You and your staff can preview, review financial metrics, print as PDF, or export as CSV anytime.
                     </p>
                   </div>
                 </div>
 
                 {/* Email delivery options */}
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
+                <div
+                  data-testid="automation-email-options-box"
+                  style={{ border: '1px solid #e2e8f0', borderRadius: 0, padding: 16 }}
+                >
                   <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginBottom: 12 }}>
                     <input
                       type="checkbox"
@@ -5078,17 +4873,19 @@ function ReportsTab({ data, loading, token }) {
                         placeholder="e.g. manager@example.com"
                         value={autoRecipientEmail}
                         onChange={e => setAutoRecipientEmail(e.target.value)}
-                        style={{ ...supS.input, background: '#ffffff' }}
+                        style={{ ...supS.input, borderRadius: 0, background: '#ffffff' }}
                       />
                     </div>
                   )}
                 </div>
 
                 {/* Active Toggle */}
-                <div style={{
+                <div
+                  data-testid="automation-active-toggle-box"
+                  style={{
                   background: '#f8fafc',
                   border: '1px solid #e2e8f0',
-                  borderRadius: 10,
+                  borderRadius: 0,
                   padding: 16,
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -5145,21 +4942,16 @@ function ReportsTab({ data, loading, token }) {
               flexWrap: 'wrap',
               gap: 12
             }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-                  Saved Reports in Database ({savedReports.length})
-                </h3>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Generated reports saved in the database for this automation.
-                </p>
-              </div>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                Saved Reports ({savedReports.length})
+              </h3>
 
               <button
                 onClick={() => fetchSavedReports(automationType)}
                 style={{
                   background: '#f8fafc',
                   border: '1px solid #cbd5e1',
-                  borderRadius: 8,
+                  borderRadius: 0,
                   padding: '6px 12px',
                   fontSize: 12,
                   fontWeight: 600,
@@ -5221,13 +5013,16 @@ function ReportsTab({ data, loading, token }) {
                             {rpt.title || `Report #${rpt.id}`}
                           </div>
                           <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                            Period: {rpt.period_start || rpt.data?.date || 'N/A'} {rpt.period_end && rpt.period_end !== rpt.period_start ? `to ${rpt.period_end}` : ''}
+                            Period: {formatDateRange(rpt.period_start || rpt.data?.date, rpt.period_end, 'N/A')}
                           </div>
                         </td>
                         <td style={{ padding: '14px 18px' }}>
-                          <span style={{
+                          <span
+                            data-testid="automation-saved-source-badge"
+                            style={{
                             padding: '3px 9px',
-                            borderRadius: 16,
+                            borderRadius: 0,
+                            display: 'inline-block',
                             fontSize: 11,
                             fontWeight: 700,
                             background: rpt.source === 'automated' ? '#e0f2fe' : '#f3e8ff',
@@ -5239,7 +5034,7 @@ function ReportsTab({ data, loading, token }) {
                           </span>
                         </td>
                         <td style={{ padding: '14px 18px', fontSize: 13, color: '#334155' }}>
-                          {new Date(rpt.generated_at).toLocaleString()}
+                          {formatDateTime(rpt.generated_at)}
                         </td>
                         <td style={{ padding: '14px 18px', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
                           {rpt.total_transactions}
@@ -5271,12 +5066,14 @@ function ReportsTab({ data, loading, token }) {
                               👁️ Preview Report
                             </button>
                             <button
-                              onClick={() => handleDeleteReport(rpt.id)}
+                              type="button"
+                              aria-label={`Delete saved report ${rpt.title || rpt.id}`}
+                              onClick={() => requestDeleteReport(rpt)}
                               style={{
                                 background: '#fef2f2',
                                 color: '#dc2626',
                                 border: '1px solid #fecaca',
-                                borderRadius: 6,
+                                borderRadius: 0,
                                 padding: '6px 10px',
                                 fontSize: 12,
                                 fontWeight: 600,
@@ -5301,24 +5098,17 @@ function ReportsTab({ data, loading, token }) {
       {activeReport === 'saved-reports' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {/* Header & Filter Controls */}
-          <div style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: 0,
-            padding: '20px 24px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            flexWrap: 'wrap',
-            gap: 16
-          }}>
-            <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={supS.label}>Report Type</label>
+          <div className="saved-reports-filter-card" data-testid="saved-reports-filter-card">
+            <div className="saved-reports-filter-fields">
+              <div className="saved-reports-field">
+                <label className="saved-reports-field-label" htmlFor="saved-reports-type-select">Report Type</label>
                 <select
+                  id="saved-reports-type-select"
+                  data-testid="saved-reports-type-select"
                   value={savedFilterType}
                   onChange={e => setSavedFilterType(e.target.value)}
-                  style={{ ...supS.input, width: 200, background: '#ffffff', cursor: 'pointer' }}
+                  className="saved-reports-control"
+                  style={{ borderRadius: 0 }}
                 >
                   <option value="all">All Saved Reports</option>
                   <option value="daily_sales">Daily Sales</option>
@@ -5330,71 +5120,38 @@ function ReportsTab({ data, loading, token }) {
                 </select>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <label style={supS.label}>Filter by Date</label>
-                <input
-                  type="date"
-                  value={savedFilterDate}
-                  onChange={e => setSavedFilterDate(e.target.value)}
-                  style={{ ...supS.input, width: 180, background: '#ffffff' }}
-                />
+              <div className="saved-reports-field">
+                <label className="saved-reports-field-label" htmlFor="saved-reports-date-input">Filter by Date</label>
+                <div className="saved-reports-date-row">
+                  <input
+                    id="saved-reports-date-input"
+                    data-testid="saved-reports-date-input"
+                    type="date"
+                    value={savedFilterDate}
+                    onChange={e => setSavedFilterDate(e.target.value)}
+                    className="saved-reports-control"
+                    style={{ borderRadius: 0 }}
+                  />
+                  {savedFilterDate && (
+                    <button
+                      type="button"
+                      onClick={() => setSavedFilterDate('')}
+                      className="saved-reports-clear-btn"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
-
-              {savedFilterDate && (
-                <button
-                  onClick={() => setSavedFilterDate('')}
-                  style={{
-                    padding: '9px 14px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 8,
-                    background: '#f8fafc',
-                    color: '#64748b',
-                    fontSize: 13,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Clear Date
-                </button>
-              )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <div className="saved-reports-filter-actions">
               <button
                 type="button"
                 onClick={() => openAutomationDetails(savedFilterType !== 'all' ? savedFilterType : 'daily_sales')}
-                style={{
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 8,
-                  padding: '9px 16px',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: '#1d4ed8',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
+                className="saved-reports-automate-btn"
               >
-                ⚙️ Automate Reports
-              </button>
-              <button
-                onClick={() => fetchSavedReports(savedFilterType, savedFilterDate)}
-                style={{
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 8,
-                  padding: '9px 16px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: '#334155',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                🔄 Refresh Archive
+                <i className="fa-solid fa-gear" aria-hidden="true" /> Automate Reports
               </button>
             </div>
           </div>
@@ -5414,7 +5171,7 @@ function ReportsTab({ data, loading, token }) {
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '16px 20px' }}>
               <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Latest Generated Report</p>
               <p style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 700, color: '#2563eb' }}>
-                {savedReports[0]?.generated_at ? new Date(savedReports[0].generated_at).toLocaleString() : 'No reports yet'}
+                {savedReports[0]?.generated_at ? formatDateTime(savedReports[0].generated_at) : 'No reports yet'}
               </p>
             </div>
           </div>
@@ -5459,13 +5216,14 @@ function ReportsTab({ data, loading, token }) {
                             {rpt.title || `Report #${rpt.id}`}
                           </div>
                           <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                            Period: {rpt.period_start || rpt.data?.date || 'N/A'} {rpt.period_end && rpt.period_end !== rpt.period_start ? `to ${rpt.period_end}` : ''}
+                            Period: {formatDateRange(rpt.period_start || rpt.data?.date, rpt.period_end, 'N/A')}
                           </div>
                         </td>
                         <td style={{ padding: '14px 18px' }}>
                           <span style={{
                             padding: '3px 8px',
-                            borderRadius: 6,
+                            borderRadius: 0,
+                            display: 'inline-block',
                             fontSize: 11,
                             fontWeight: 600,
                             background: '#f1f5f9',
@@ -5478,7 +5236,8 @@ function ReportsTab({ data, loading, token }) {
                         <td style={{ padding: '14px 18px' }}>
                           <span style={{
                             padding: '3px 9px',
-                            borderRadius: 16,
+                            borderRadius: 0,
+                            display: 'inline-block',
                             fontSize: 11,
                             fontWeight: 700,
                             background: rpt.source === 'automated' ? '#e0f2fe' : '#f3e8ff',
@@ -5490,7 +5249,7 @@ function ReportsTab({ data, loading, token }) {
                           </span>
                         </td>
                         <td style={{ padding: '14px 18px', fontSize: 13, color: '#334155' }}>
-                          {new Date(rpt.generated_at).toLocaleString()}
+                          {formatDateTime(rpt.generated_at)}
                         </td>
                         <td style={{ padding: '14px 18px', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>
                           {rpt.total_transactions}
@@ -5509,7 +5268,7 @@ function ReportsTab({ data, loading, token }) {
                                 background: '#2563eb',
                                 color: '#ffffff',
                                 border: 'none',
-                                borderRadius: 6,
+                                borderRadius: 0,
                                 padding: '6px 12px',
                                 fontSize: 12,
                                 fontWeight: 600,
@@ -5522,12 +5281,14 @@ function ReportsTab({ data, loading, token }) {
                               👁️ Preview
                             </button>
                             <button
-                              onClick={() => handleDeleteReport(rpt.id)}
+                              type="button"
+                              aria-label={`Delete saved report ${rpt.title || rpt.id}`}
+                              onClick={() => requestDeleteReport(rpt)}
                               style={{
                                 background: '#fef2f2',
                                 color: '#dc2626',
                                 border: '1px solid #fecaca',
-                                borderRadius: 6,
+                                borderRadius: 0,
                                 padding: '6px 10px',
                                 fontSize: 12,
                                 fontWeight: 600,
@@ -5550,31 +5311,40 @@ function ReportsTab({ data, loading, token }) {
 
       {/* ── REPORT PREVIEW MODAL ── */}
       {viewingReport && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(15, 23, 42, 0.65)',
-          backdropFilter: 'blur(3px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 16,
-        }}>
-          <div style={{
-            background: '#ffffff',
-            borderRadius: 16,
-            width: '100%',
-            maxWidth: 960,
-            maxHeight: '92vh',
+        <div
+          className="modal-overlay-responsive"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(3px)',
             display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.25)',
-            overflow: 'hidden',
-          }}>
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: 16,
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={viewingReport.title || 'Saved Report Preview'}
+            className="modal-responsive"
+            style={{
+              background: '#ffffff',
+              borderRadius: 0,
+              width: '100%',
+              maxWidth: 960,
+              maxHeight: '92vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.25)',
+              overflow: 'hidden',
+            }}
+          >
             {/* Modal Header */}
             <div style={{
               padding: '18px 24px',
@@ -5593,25 +5363,15 @@ function ReportsTab({ data, loading, token }) {
                     fontSize: 11,
                     fontWeight: 700,
                     padding: '2px 8px',
-                    borderRadius: 12,
+                    borderRadius: 0,
                     background: viewingReport.source === 'automated' ? '#e0f2fe' : '#f3e8ff',
                     color: viewingReport.source === 'automated' ? '#0369a1' : '#7e22ce',
                   }}>
                     {viewingReport.source === 'automated' ? '🤖 Automated Schedule' : '⚡ On-Demand Run'}
                   </span>
-                  <span style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: 12,
-                    background: '#dcfce7',
-                    color: '#15803d',
-                  }}>
-                    💾 Database Archived
-                  </span>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                  Generated on: {new Date(viewingReport.generated_at).toLocaleString()}
+                  Generated on: {formatDateTime(viewingReport.generated_at)}
                 </div>
               </div>
 
@@ -5620,7 +5380,7 @@ function ReportsTab({ data, loading, token }) {
                 style={{
                   background: '#ffffff',
                   border: '1px solid #cbd5e1',
-                  borderRadius: 8,
+                  borderRadius: 0,
                   width: 32,
                   height: 32,
                   display: 'flex',
@@ -5646,14 +5406,14 @@ function ReportsTab({ data, loading, token }) {
                       {viewingReport.title || 'Sales Report'}
                     </h2>
                     <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                      Period: {viewingReport.period_start || viewingReport.data?.date || 'N/A'} {viewingReport.period_end && viewingReport.period_end !== viewingReport.period_start ? `to ${viewingReport.period_end}` : ''}
+                      Period: {formatDateRange(viewingReport.period_start || viewingReport.data?.date, viewingReport.period_end, 'N/A')}
                     </p>
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Database Record ID</div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>#RPT-{viewingReport.id}</div>
                     <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                      Generated: {new Date(viewingReport.generated_at).toLocaleDateString()}
+                      Generated: {formatDate(viewingReport.generated_at)}
                     </div>
                   </div>
                 </div>
@@ -5667,7 +5427,7 @@ function ReportsTab({ data, loading, token }) {
                     { label: 'Profit Margin', value: Number(viewingReport.total_sales || viewingReport.data?.total_sales || 0) > 0 ? `${((Number(viewingReport.total_profit || viewingReport.data?.total_profit || 0) / Number(viewingReport.total_sales || viewingReport.data?.total_sales || 1)) * 100).toFixed(1)}%` : '0%', color: '#2563eb' },
                     { label: 'Transactions', value: viewingReport.total_transactions || viewingReport.data?.total_transactions || 0, color: '#0f172a' },
                   ].map(m => (
-                    <div key={m.label} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 16px' }}>
+                    <div key={m.label} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 0, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>{m.label}</div>
                       <div style={{ fontSize: 18, fontWeight: 800, color: m.color, marginTop: 4 }}>{m.value}</div>
                     </div>
@@ -5679,11 +5439,11 @@ function ReportsTab({ data, loading, token }) {
 
                 {/* Payment Methods breakdown */}
                 {viewingReport.data?.payment_breakdown && (
-                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
+                  <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 0, padding: 16 }}>
                     <h4 style={{ margin: '0 0 12px', fontSize: 13, fontWeight: 700, color: '#1e293b' }}>Payment Methods</h4>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
                       {Object.entries(viewingReport.data.payment_breakdown).map(([method, amount]) => (
-                        <div key={method} style={{ padding: '8px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                        <div key={method} style={{ padding: '8px 12px', background: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                           <div style={{ fontSize: 11, color: '#64748b', textTransform: 'capitalize' }}>{method.replace(/_/g, ' ')}</div>
                           <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginTop: 2 }}>UGX {Number(amount).toLocaleString()}</div>
                         </div>
@@ -5693,7 +5453,7 @@ function ReportsTab({ data, loading, token }) {
                 )}
 
                 {/* Transaction breakdown table */}
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 0, overflow: 'hidden' }}>
                   <div style={{ padding: '12px 16px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontWeight: 700, fontSize: 13, color: '#1e293b' }}>
                     Sales Transactions ({viewingReport.data?.sales?.length || 0})
                   </div>
@@ -5714,7 +5474,7 @@ function ReportsTab({ data, loading, token }) {
                         {viewingReport.data.sales.map((s, idx) => (
                           <tr key={s.id || idx} style={{ borderBottom: '1px solid #f1f5f9', verticalAlign: 'top' }}>
                             <td style={{ padding: '8px 12px', color: '#64748b' }}>#{idx + 1}</td>
-                            <td style={{ padding: '8px 12px', color: '#334155' }}>{new Date(s.created_at).toLocaleTimeString()}</td>
+                            <td style={{ padding: '8px 12px', color: '#334155' }}>{formatTime(s.created_at)}</td>
                             <td style={{ padding: '8px 12px', color: '#0f172a', fontWeight: 600 }}>{s.user?.name || 'Walk-in'}</td>
                             <td style={{ padding: '8px 12px', textTransform: 'capitalize', color: '#475569' }}>{(s.payment_method || '').replace(/_/g, ' ')}</td>
                             <td style={{ padding: '8px 12px', color: '#64748b' }}>
@@ -5751,7 +5511,7 @@ function ReportsTab({ data, loading, token }) {
                     background: '#2563eb',
                     color: '#ffffff',
                     border: 'none',
-                    borderRadius: 8,
+                    borderRadius: 0,
                     padding: '8px 16px',
                     fontSize: 13,
                     fontWeight: 600,
@@ -5772,7 +5532,7 @@ function ReportsTab({ data, loading, token }) {
                     }
                     const exportRows = viewingReport.data.sales.map(s => ({
                       id: s.id,
-                      time: s.created_at,
+                      time: formatDateTime(s.created_at, ''),
                       cashier: s.user?.name || 'Walk-in',
                       payment_method: s.payment_method,
                       items_count: (s.sale_items || s.saleItems || []).length,
@@ -5787,7 +5547,7 @@ function ReportsTab({ data, loading, token }) {
                     background: '#ffffff',
                     color: '#0f172a',
                     border: '1px solid #cbd5e1',
-                    borderRadius: 8,
+                    borderRadius: 0,
                     padding: '8px 16px',
                     fontSize: 13,
                     fontWeight: 600,
@@ -5807,7 +5567,7 @@ function ReportsTab({ data, loading, token }) {
                 style={{
                   background: '#ffffff',
                   border: '1px solid #cbd5e1',
-                  borderRadius: 8,
+                  borderRadius: 0,
                   padding: '8px 16px',
                   fontSize: 13,
                   fontWeight: 600,
@@ -5817,6 +5577,163 @@ function ReportsTab({ data, loading, token }) {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DELETE SAVED REPORT CONFIRMATION MODAL ── */}
+      {pendingDeleteReport && (
+        <div
+          className="modal-overlay-responsive"
+          onClick={() => { if (!deletingReport) setPendingDeleteReport(null); }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(2px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: 16,
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-saved-report-title"
+            data-testid="delete-saved-report-modal"
+            className="modal-responsive"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#ffffff',
+              borderRadius: 0,
+              border: '1px solid #cbd5e1',
+              width: '100%',
+              maxWidth: 420,
+              boxShadow: '0 20px 40px rgba(15, 23, 42, 0.25)',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid #e2e8f0',
+              background: '#fef2f2',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+            }}>
+              <span style={{
+                width: 34,
+                height: 34,
+                background: '#fee2e2',
+                color: '#dc2626',
+                borderRadius: 0,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 15,
+                flexShrink: 0,
+              }}>
+                <i className="fa-solid fa-trash-can" aria-hidden="true" />
+              </span>
+              <h3 id="delete-saved-report-title" style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#991b1b' }}>
+                Delete Saved Report
+              </h3>
+            </div>
+
+            <div style={{ padding: '20px' }}>
+              <p style={{ margin: 0, fontSize: 14, color: '#1e293b', lineHeight: 1.5, fontWeight: 500 }}>
+                Are you sure you want to delete this saved report?
+              </p>
+              {pendingDeleteReport.title && (
+                <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
+                  {pendingDeleteReport.title}
+                </p>
+              )}
+              {deleteReportError && (
+                <div style={{
+                  marginTop: 12,
+                  padding: '8px 12px',
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#b91c1c',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  borderRadius: 0,
+                }}>
+                  {deleteReportError}
+                </div>
+              )}
+            </div>
+
+            <div style={{
+              padding: '14px 20px',
+              borderTop: '1px solid #e2e8f0',
+              background: '#f8fafc',
+              display: 'flex',
+              justifyContent: 'flex-end',
+              gap: 10,
+            }}>
+              <button
+                type="button"
+                disabled={deletingReport}
+                onClick={() => setPendingDeleteReport(null)}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 0,
+                  padding: '9px 18px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: '#334155',
+                  cursor: deletingReport ? 'not-allowed' : 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingReport}
+                onClick={confirmDeleteReport}
+                style={{
+                  background: deletingReport ? '#94a3b8' : '#dc2626',
+                  border: '1px solid transparent',
+                  borderRadius: 0,
+                  padding: '9px 22px',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: '#ffffff',
+                  cursor: deletingReport ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {deletingReport ? 'Deleting...' : 'OK'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── SWEETALERT-STYLE DELETE SUCCESS POPUP (AUTO-DISMISSES AFTER 2s) ── */}
+      {deleteSuccessAlert && (
+        <div
+          className="swal-overlay"
+          role="alert"
+          aria-live="polite"
+          data-testid="delete-success-swal"
+        >
+          <div className="swal-card">
+            <div className="swal-icon-box" aria-hidden="true">
+              <i className="fa-solid fa-check" />
+            </div>
+            <h3 className="swal-title">{deleteSuccessAlert.title}</h3>
+            <p className="swal-message">{deleteSuccessAlert.message}</p>
+            <div className="swal-progress-track" aria-hidden="true">
+              <div className="swal-progress-bar" />
             </div>
           </div>
         </div>

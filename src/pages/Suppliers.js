@@ -136,7 +136,8 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {suppliers.length > 0 && (
             <input
-              style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
+              data-testid="suppliers-search-input"
+              style={{ padding: '9px 14px', borderRadius: 0, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
               placeholder="Search suppliers…"
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -144,7 +145,7 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
           )}
           {canCreate && (
             <button onClick={openAdd} style={{
-              padding: '9px 20px', borderRadius: 8, border: 'none',
+              padding: '9px 20px', borderRadius: 0, border: 'none',
               background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600,
             }}
               onMouseEnter={e => e.currentTarget.style.background = '#4338ca'}
@@ -196,12 +197,12 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
               {/* Actions */}
               <div style={{ display: 'flex', gap: 8, paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
                 {canEdit && (
-                  <button onClick={() => openEdit(supplier)} style={{ flex: 1, padding: '7px 0', borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  <button onClick={() => openEdit(supplier)} style={{ flex: 1, padding: '7px 0', borderRadius: 0, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
                     Edit
                   </button>
                 )}
                 {canDelete && (
-                  <button onClick={() => handleDelete(supplier)} disabled={deletingId === supplier.id} style={{ flex: 1, padding: '7px 0', borderRadius: 6, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  <button onClick={() => handleDelete(supplier)} disabled={deletingId === supplier.id} style={{ flex: 1, padding: '7px 0', borderRadius: 0, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
                     {deletingId === supplier.id ? 'Deleting…' : 'Delete'}
                   </button>
                 )}
@@ -250,7 +251,7 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
           </div>
 
           {formError && (
-            <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>
+            <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>
               ⚠️ {formError}
             </div>
           )}

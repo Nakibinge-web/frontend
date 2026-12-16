@@ -9,6 +9,7 @@ export default function Modal({
   size = 'md',
   maxWidth,
   contentStyle,
+  zIndex = 1000,
   className = '' 
 }) {
   if (!isOpen) return null;
@@ -29,7 +30,7 @@ export default function Modal({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 1000,
+    zIndex,
     padding: '16px',
     animation: 'fadeIn 0.2s ease-out',
     overflowY: 'auto',
@@ -37,7 +38,7 @@ export default function Modal({
 
   const modalStyles = {
     backgroundColor: '#ffffff',
-    borderRadius: 14,
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
     boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
     width: '100%',
@@ -75,7 +76,7 @@ export default function Modal({
     cursor: 'pointer',
     color: '#64748b',
     padding: '6px',
-    borderRadius: '8px',
+    borderRadius: 0,
     transition: 'all 0.15s ease',
     display: 'flex',
     alignItems: 'center',
@@ -127,6 +128,7 @@ export default function Modal({
           <div style={headerStyles} className="modal-header-responsive">
             <h2 style={titleStyles}>{title}</h2>
             <button
+              type="button"
               style={closeButtonStyles}
               onClick={onClose}
               onMouseEnter={(e) => handleCloseHover(e, true)}

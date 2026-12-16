@@ -4,12 +4,16 @@ import ProductCodeField from './ProductCodeField';
 import { formatCurrencyInput, cleanCurrency, parseCurrency } from '../utils/currency';
 import { getProductLimitViolation, dispatchPlanLimitModal } from '../utils/subscription';
 import { API_URL as API } from '../config/api';
+import {
+  generateLocalSku,
+  isBrowserOffline,
+  isNetworkError,
+  isOfflineTempId,
+} from '../utils/offlineStore';
+import { queueOfflineProducts } from '../utils/offlineSync';
+import { PRODUCT_UNITS } from '../utils/productUnits';
 
-const UNITS = [
-  'Pieces (pcs)', 'Kilograms (kg)', 'Grams (g)', 'Litres (L)',
-  'Millilitres (mL)', 'Metres (m)', 'Centimetres (cm)', 'Inches (in)',
-  'Boxes', 'Cartons', 'Dozens', 'Pairs', 'Rolls', 'Bags', 'Bottles', 'Cans',
-];
+const UNITS = PRODUCT_UNITS;
 
 function createEmptyProduct() {
   return {
@@ -88,11 +92,14 @@ function validateItemFields(item) {
 
 export default function AddProductForm({
   token,
+  tenantId = null,
   categories,
   suppliers,
+  existingProducts = [],
   tenant = null,
   user = null,
   currentProductCount = 0,
+  isOnline = true,
   onSuccess,
   onCancel,
 }) {
@@ -151,6 +158,12 @@ export default function AddProductForm({
     const item = items[idx];
     if (!item || (item.sku && !item.skuAuto)) return;
 
+    if (!isOnline || isBrowserOffline()) {
+      const localSku = generateLocalSku(name, existingProducts);
+      updateItem(idx, { sku: localSku, skuAuto: true, skuLoading: false });
+      return;
+    }
+
     updateItem(idx, { skuLoading: true });
     try {
       const res = await fetch(`${API}/products/generate-sku?name=${encodeURIComponent(name)}`, {
@@ -161,11 +174,16 @@ export default function AddProductForm({
         updateItem(idx, { sku: data.sku, skuAuto: true, skuLoading: false });
         return;
       }
-    } catch {
+    } catch (err) {
+      if (isNetworkError(err)) {
+        const localSku = generateLocalSku(name, existingProducts);
+        updateItem(idx, { sku: localSku, skuAuto: true, skuLoading: false });
+        return;
+      }
       /* silent — user can still type SKU manually */
     }
     updateItem(idx, { skuLoading: false });
-  }, [items, token, updateItem]);
+  }, [items, token, isOnline, existingProducts, updateItem]);
 
   const addAnotherProduct = () => {
     if (items.length >= 50) {
@@ -238,6 +256,41 @@ export default function AddProductForm({
     setLoading(true);
     setError(null);
     setItemErrors({});
+
+    const resolvedTenantId = tenantId ?? tenant?.id ?? user?.tenant_id ?? 'default';
+    const buildOfflineQueueItems = () =>
+      items.map((form) => ({
+        ...form,
+        sku: form.sku.trim() || generateLocalSku(form.name, existingProducts),
+        cost_price: cleanCurrency(form.cost_price),
+        price: cleanCurrency(form.price),
+        reorder_level: form.reorder_level || 0,
+      }));
+
+    const referencesOfflineCategory = items.some(
+      (form) => form.category_mode === 'existing' && isOfflineTempId(String(form.category_id || ''))
+    );
+
+    const queueProductsForSync = async () => {
+      const queued = await queueOfflineProducts({
+        tenantId: resolvedTenantId,
+        items: buildOfflineQueueItems(),
+        existingCategories: categories,
+        existingSuppliers: suppliers,
+      });
+      onSuccess(queued.result);
+    };
+
+    if (!isOnline || isBrowserOffline() || referencesOfflineCategory) {
+      try {
+        await queueProductsForSync();
+      } catch {
+        setError('Could not save product offline.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     try {
       if (items.length === 1) {
@@ -335,7 +388,16 @@ export default function AddProductForm({
           onSuccess(data.data);
         }
       }
-    } catch {
+    } catch (err) {
+      if (isNetworkError(err)) {
+        try {
+          await queueProductsForSync();
+          return;
+        } catch {
+          setError('Failed to save product offline.');
+          return;
+        }
+      }
       setError('Failed to add product. Check your connection.');
     } finally {
       setLoading(false);

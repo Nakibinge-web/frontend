@@ -3,6 +3,8 @@ import NexumPayCheckoutModal from './marketing/NexumPayCheckoutModal';
 import Button from './ui/Button';
 import { navigateTo } from '../utils/navigation';
 import { getDefaultExpiredMessage } from '../utils/subscription';
+import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
+import { formatDate } from '../utils/dateFormat';
 
 function formatPlanName(plan) {
   const key = String(plan || '').toLowerCase();
@@ -17,13 +19,7 @@ function formatPlanName(plan) {
 
 function formatExpiryDate(value) {
   if (!value) return null;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  return formatDate(value, null);
 }
 
 export default function SubscriptionExpiredScreen({
@@ -78,51 +74,27 @@ export default function SubscriptionExpiredScreen({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {tenant?.logo_url ? (
-            <img
-              src={tenant.logo_url}
-              alt={`${tenant?.name || 'Business'} logo`}
-              style={{
-                width: 32,
-                height: 32,
-                objectFit: 'contain',
-                borderRadius: 0,
-                border: '1px solid #e2e8f0',
-                background: '#ffffff',
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                backgroundColor: '#4f46e5',
-                color: '#ffffff',
-                borderRadius: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                <line x1="12" y1="22.08" x2="12" y2="12" />
-              </svg>
-            </div>
-          )}
+          <img
+            src={getAppLogoUrl(tenant)}
+            alt={`${tenant?.name || 'Business'} logo`}
+            style={{
+              width: 32,
+              height: 32,
+              objectFit: 'contain',
+              borderRadius: 0,
+              border: '1px solid #e2e8f0',
+              background: '#ffffff',
+              padding: 2,
+            }}
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith(DEFAULT_APP_LOGO)) {
+                e.currentTarget.src = DEFAULT_APP_LOGO;
+              }
+            }}
+          />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
-              {tenant?.name || 'StockPro'}
+              {tenant?.name || 'Catalog Plus'}
             </span>
             <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500 }}>
               Account Access Paused

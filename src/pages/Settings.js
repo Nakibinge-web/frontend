@@ -10,6 +10,8 @@ import {
   normalizePlanKey,
 } from '../utils/subscription';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes.js';
+import { DEFAULT_APP_LOGO, getAppLogoUrl, getDocumentLogoUrl, getDocumentSignatureUrl } from '../utils/branding';
+import { formatDateTime } from '../utils/dateFormat';
 
 const SYSTEM_MODULES = [
   {
@@ -103,8 +105,9 @@ export default function Settings({
   token,
   toast,
   onBusinessInfoUpdate,
-  initialTab = 'branding',
+  initialTab = 'hub',
   onTabChange,
+  resetKey = 0,
   isOwner = true
 }) {
   const [businessInfo, setBusinessInfo] = useState({
@@ -139,9 +142,11 @@ export default function Settings({
   const [isEditing, setIsEditing] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly');
-  const [activeTab, setActiveTab] = useState(initialTab || 'branding'); // 'branding' | 'contacts' | 'invoicing' | 'modules'
+  const [activeTab, setActiveTab] = useState(initialTab || 'hub'); // 'hub' | 'branding' | 'contacts' | 'invoicing' | 'subscription' | 'modules'
   const [sigMode, setSigMode] = useState('upload'); // 'upload' | 'draw'
   const [togglingModules, setTogglingModules] = useState({});
+  const [logoError, setLogoError] = useState('');
+  const [signatureError, setSignatureError] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
@@ -169,15 +174,21 @@ export default function Settings({
     receipt_color: 'rose'
   });
 
-  // Keep active tab in sync if initialTab prop changes
+  // Keep active tab in sync if initialTab or resetKey changes (e.g. re-clicking System Settings in sidebar)
   useEffect(() => {
     if (initialTab) {
       setActiveTab(initialTab);
+      if (initialTab === 'hub') {
+        setIsEditing(false);
+      }
     }
-  }, [initialTab]);
+  }, [initialTab, resetKey]);
 
   const handleTabClick = (tab) => {
     setActiveTab(tab);
+    if (tab === 'hub' || tab === 'modules' || tab === 'subscription') {
+      setIsEditing(false);
+    }
     if (onTabChange) onTabChange(tab);
   };
 
@@ -257,16 +268,23 @@ export default function Settings({
     }));
   };
 
-  // ── LOGO UPLOAD & REMOVE ──
+  // ── LOGO UPLOAD & REMOVE (2MB Max) ──
+  const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+  const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
+
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File too large', 'Please select a logo under 5MB.');
+    if (file.size > MAX_LOGO_BYTES) {
+      const msg = 'Logo image must not exceed 2MB. Please choose a smaller file.';
+      setLogoError(msg);
+      toast?.error('Logo too large', msg);
       return;
     }
 
+    setLogoError('');
     const reader = new FileReader();
     reader.onload = () => {
       setFormData(prev => ({
@@ -280,6 +298,7 @@ export default function Settings({
   };
 
   const handleRemoveLogo = () => {
+    setLogoError('');
     setFormData(prev => ({
       ...prev,
       logo: null,
@@ -291,13 +310,17 @@ export default function Settings({
   // ── SIGNATURE UPLOAD, DRAW & REMOVE ──
   const handleSignatureFileChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File too large', 'Please select a signature image under 5MB.');
+    if (file.size > MAX_SIGNATURE_BYTES) {
+      const msg = 'Signature image must not exceed 2MB. Please choose a smaller file.';
+      setSignatureError(msg);
+      toast?.error('File too large', msg);
       return;
     }
 
+    setSignatureError('');
     const reader = new FileReader();
     reader.onload = () => {
       setFormData(prev => ({
@@ -311,6 +334,7 @@ export default function Settings({
   };
 
   const handleRemoveSignature = () => {
+    setSignatureError('');
     setFormData(prev => ({
       ...prev,
       signature: null,
@@ -320,32 +344,65 @@ export default function Settings({
     clearCanvas();
   };
 
-  // Canvas drawing functions
+  // Canvas drawing functions (scaled accurately for mobile/tablet touch viewports)
   const getCanvasPos = (e) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    const clientX = e.clientX ?? e.touches?.[0]?.clientX ?? 0;
-    const clientY = e.clientY ?? e.touches?.[0]?.clientY ?? 0;
+    const touch = e.touches?.[0] || e.changedTouches?.[0];
+    const clientX = touch ? touch.clientX : (e.clientX ?? 0);
+    const clientY = touch ? touch.clientY : (e.clientY ?? 0);
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
     return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY
     };
   };
 
+  const captureCanvasSignature = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      setFormData(prev => ({
+        ...prev,
+        signature: dataUrl,
+        signature_url: dataUrl,
+        remove_signature: false
+      }));
+      return dataUrl;
+    } catch {
+      return null;
+    }
+  };
+
   const startDrawing = (e) => {
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     const pos = getCanvasPos(e);
     lastPos.current = pos;
     isDrawing.current = true;
+
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 1.25, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        setHasDrawn(true);
+      }
+    }
   };
 
   const draw = (e) => {
     if (!isDrawing.current) return;
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     const pos = getCanvasPos(e);
 
     ctx.beginPath();
@@ -364,6 +421,8 @@ export default function Settings({
   const stopDrawing = () => {
     if (isDrawing.current) {
       isDrawing.current = false;
+      // Auto-capture drawn strokes immediately so saving works even without clicking "Apply Signature"
+      captureCanvasSignature();
     }
   };
 
@@ -371,24 +430,20 @@ export default function Settings({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
     setHasDrawn(false);
   };
 
   const applyDrawnSignature = () => {
     const canvas = canvasRef.current;
     if (!canvas || !hasDrawn) {
-      toast.warning('Empty signature', 'Please draw your signature before applying.');
+      toast?.warning('Empty signature', 'Please draw your signature before applying.');
       return;
     }
-    const dataUrl = canvas.toDataURL('image/png');
-    setFormData(prev => ({
-      ...prev,
-      signature: dataUrl,
-      signature_url: dataUrl,
-      remove_signature: false
-    }));
-    toast.success('Signature applied', 'Your drawn signature has been captured.');
+    captureCanvasSignature();
+    toast?.success('Signature applied', 'Your drawn signature has been captured.');
   };
 
   // ── MULTI-CONTACT HELPERS ──
@@ -418,7 +473,10 @@ export default function Settings({
   const handleSubscriptionSuccess = (tx) => {
     const newPlan = tx?.plan_id || checkoutPlan || businessInfo.subscription_plan || 'starter';
     const cycle = tx?.billing_cycle || billingCycle || 'monthly';
-    const serverExpiresAt = tx?.tenant_subscription?.subscription_expires_at || null;
+    const serverExpiresAt =
+      tx?.tenant_subscription?.subscription_expires_at ||
+      tx?.resolved_expires_at ||
+      null;
     const baseTenant = {
       ...(user?.tenant || {}),
       ...businessInfo,
@@ -434,12 +492,10 @@ export default function Settings({
       ...prev,
       subscription_plan: newPlan,
       subscription_status: 'active',
-      subscription_expires_at: computeExtendedSubscriptionExpiry(
-        prev,
-        newPlan,
-        cycle,
-        serverExpiresAt
-      ),
+      subscription_expires_at: nextExpiresAt,
+      ...(tx?.tenant_subscription?.enabled_modules
+        ? { enabled_modules: tx.tenant_subscription.enabled_modules }
+        : {}),
     }));
     if (onBusinessInfoUpdate) {
       onBusinessInfoUpdate((prevUser) => {
@@ -449,13 +505,14 @@ export default function Settings({
             ...(prevUser?.tenant || {}),
             subscription_plan: newPlan,
             subscription_status: 'active',
-            subscription_expires_at: computeExtendedSubscriptionExpiry(
-              prevUser?.tenant || baseTenant,
-              newPlan,
-              cycle,
-              serverExpiresAt
-            ),
+            subscription_expires_at: nextExpiresAt,
             is_subscription_expired: false,
+            ...(tx?.tenant_subscription?.enabled_modules
+              ? { enabled_modules: tx.tenant_subscription.enabled_modules }
+              : {}),
+            ...(tx?.tenant_subscription?.plan_limits
+              ? { plan_limits: tx.tenant_subscription.plan_limits }
+              : {}),
           },
         };
         try {
@@ -561,9 +618,9 @@ export default function Settings({
 
         const modName = SYSTEM_MODULES.find(m => m.id === modId)?.name || modId;
         if (nextStatus) {
-          toast.success('Module enabled', `${modName} is now active in your workspace.`);
+          toast.success('Section enabled', `${modName} is now visible in your workspace.`);
         } else {
-          toast.info('Module disabled', `${modName} was hidden from navigation.`);
+          toast.info('Section hidden', `${modName} was hidden from your navigation menu.`);
         }
       } else {
         // Revert on error
@@ -574,10 +631,10 @@ export default function Settings({
             [modId]: currentlyActive
           }
         }));
-        toast.error('Update failed', result.message || 'Failed to update module state');
+        toast.error('Update failed', result.message || 'Failed to update section setting');
       }
     } catch (err) {
-      console.error('Error toggling module:', err);
+      console.error('Error toggling section:', err);
       setBusinessInfo(prev => ({
         ...prev,
         enabled_modules: {
@@ -585,7 +642,7 @@ export default function Settings({
           [modId]: currentlyActive
         }
       }));
-      toast.error('Connection error', 'Could not save module setting.');
+      toast.error('Connection error', 'Could not save section setting.');
     } finally {
       setTogglingModules(prev => ({ ...prev, [modId]: false }));
     }
@@ -628,10 +685,10 @@ export default function Settings({
           }
           return updatedUser;
         });
-        toast.success('All modules enabled', 'All system operational modules are now active.');
+        toast.success('All sections enabled', 'All available workspace sections are now active.');
       }
     } catch {
-      toast.error('Error', 'Failed to enable all modules');
+      toast.error('Error', 'Failed to enable all sections');
     }
   };
 
@@ -667,8 +724,12 @@ export default function Settings({
         payload.remove_logo = true;
       }
 
-      if (formData.signature) {
-        payload.signature = formData.signature;
+      const effectiveSignature =
+        formData.signature ||
+        (sigMode === 'draw' && hasDrawn && canvasRef.current ? canvasRef.current.toDataURL('image/png') : null);
+
+      if (effectiveSignature) {
+        payload.signature = effectiveSignature;
       }
       if (formData.remove_signature) {
         payload.remove_signature = true;
@@ -801,110 +862,193 @@ export default function Settings({
   const activeStatus = (businessInfo.subscription_status || 'trial').toUpperCase();
   const activeModulesCount = SYSTEM_MODULES.filter(m => isModuleActive(m.id)).length;
 
-  return (
-    <div style={styles.container}>
-      {/* ── TOP HEADER ── */}
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.title}>Business Settings</h1>
-          <p style={styles.subtitle}>Manage your business information, preferences, and subscription plan</p>
-        </div>
-        {activeTab !== 'modules' && activeTab !== 'subscription' && (
-          !isEditing ? (
-            <Button variant="primary" onClick={() => setIsEditing(true)} icon="✏️">
-              Edit Information
-            </Button>
-          ) : (
-            <div style={{ display: 'flex', gap: 10 }}>
-              <Button variant="secondary" onClick={handleCancel} disabled={saving}>
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={handleSubmit} loading={saving} icon="💾">
-                Save Changes
-              </Button>
-            </div>
-          )
-        )}
-      </div>
+  const settingsCards = [
+    {
+      id: 'branding',
+      testId: 'settings-card-branding',
+      title: 'Business Profile & Branding',
+      description: 'Manage your business name, tagline, company logo, digital signature, and receipt & invoice color theme.',
+      iconClass: 'fa-solid fa-building',
+      accent: '#4f46e5',
+      iconBg: '#eef2ff',
+      meta: businessInfo.name || 'Configure Branding',
+    },
+    {
+      id: 'contacts',
+      testId: 'settings-card-contacts',
+      title: 'Contact & Location',
+      description: 'Update your official email, helpline phone, additional contact lines, physical shop address, and website.',
+      iconClass: 'fa-solid fa-location-dot',
+      accent: '#0891b2',
+      iconBg: '#ecfeff',
+      meta: businessInfo.phone || businessInfo.email || 'Set Contact Details',
+    },
+    {
+      id: 'invoicing',
+      testId: 'settings-card-invoicing',
+      title: 'Invoicing, Tax & Remittances',
+      description: 'Configure your TIN/VAT registration, payment terms, bank account details, mobile money merchant info, and invoice notes.',
+      iconClass: 'fa-solid fa-file-invoice-dollar',
+      accent: '#16a34a',
+      iconBg: '#f0fdf4',
+      meta: businessInfo.tin ? `TIN: ${businessInfo.tin}` : 'Tax & Payment Setup',
+    },
+    {
+      id: 'subscription',
+      testId: 'settings-card-subscription',
+      title: 'Subscription & Billing',
+      description: 'Review your active plan, check remaining days, switch billing cycles, and upgrade or renew via NexumPay.',
+      iconClass: 'fa-solid fa-crown',
+      accent: '#d97706',
+      iconBg: '#fffbeb',
+      meta: remainingSubscriptionDays > 0
+        ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays}d left`
+        : `${activePlanKey.toUpperCase()} (${activeStatus})`,
+    },
+    ...(isOwner ? [{
+      id: 'modules',
+      testId: 'settings-card-sections',
+      title: 'Section Management',
+      description: 'Turn sections of your workspace on or off (such as POS, Inventory, Purchases, Invoices, Reports, and AI Assistant).',
+      iconClass: 'fa-solid fa-sliders',
+      accent: '#7c3aed',
+      iconBg: '#f5f3ff',
+      meta: `${activeModulesCount} of ${SYSTEM_MODULES.length} Active`,
+    }] : []),
+  ];
 
-      {/* ── UNIVERSAL SECTION NAVIGATION TAB BAR ── */}
-      <div style={styles.tabBar}>
-        <button
-          type="button"
-          onClick={() => handleTabClick('branding')}
-          style={activeTab === 'branding' ? styles.tabButtonActive : styles.tabButton}
-        >
-          🏢 Business Profile &amp; Branding
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('contacts')}
-          style={activeTab === 'contacts' ? styles.tabButtonActive : styles.tabButton}
-        >
-          📞 Contacts &amp; Location
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('invoicing')}
-          style={activeTab === 'invoicing' ? styles.tabButtonActive : styles.tabButton}
-        >
-          💳 Invoicing, Tax &amp; Remittance
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('subscription')}
-          style={activeTab === 'subscription' ? styles.tabButtonActive : styles.tabButton}
-        >
-          💎 Subscription &amp; Billing
-        </button>
-        {isOwner && (
-          <button
-            type="button"
-            onClick={() => handleTabClick('modules')}
-            style={activeTab === 'modules' ? styles.tabButtonActiveModules : styles.tabButtonModules}
-          >
-            🧩 Module Management ({activeModulesCount}/{SYSTEM_MODULES.length})
-          </button>
-        )}
-      </div>
+  const activeSectionMeta = settingsCards.find((card) => card.id === activeTab);
+
+  return (
+    <div className="settings-page-container" style={styles.container}>
+      {/* ── TOP HEADER / HERO ── */}
+      {activeTab === 'hub' ? (
+        <>
+          <div className="section-hero settings-hub-hero" style={styles.settingsHero}>
+            <div>
+              <p style={styles.settingsHeroEyebrow}>Workspace Configuration</p>
+              <h1 style={styles.settingsHeroTitle}>System Settings</h1>
+              <p style={styles.settingsHeroSubtitle}>
+                Select any card below to manage your business profile, contacts, invoicing, subscription, or active sections.
+              </p>
+            </div>
+          </div>
+
+          <div className="settings-hub-grid" data-testid="settings-hub-grid">
+            {settingsCards.map((card) => (
+              <button
+                key={card.id}
+                type="button"
+                className="settings-hub-card"
+                data-testid={card.testId}
+                onClick={() => handleTabClick(card.id)}
+                style={{ borderTop: `3px solid ${card.accent}`, borderRadius: 0 }}
+              >
+                <div className="settings-hub-card-top">
+                  <div
+                    className="settings-hub-card-icon"
+                    style={{ background: card.iconBg, color: card.accent, borderColor: `${card.accent}33`, borderRadius: 0 }}
+                  >
+                    <i className={card.iconClass} aria-hidden="true" />
+                  </div>
+                  <span className="settings-hub-card-arrow" aria-hidden="true">
+                    <i className="fa-solid fa-arrow-right" />
+                  </span>
+                </div>
+
+                <div className="settings-hub-card-body">
+                  <h2 className="settings-hub-card-title">{card.title}</h2>
+                  <p className="settings-hub-card-desc">{card.description}</p>
+                </div>
+
+                <div className="settings-hub-card-footer">
+                  <span className="settings-hub-card-meta" style={{ borderRadius: 0 }}>
+                    {card.meta}
+                  </span>
+                  <span className="settings-hub-card-cta" style={{ color: card.accent }}>
+                    Manage
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="settings-detail-topbar">
+          <div className="settings-detail-heading" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, flex: '1 1 280px' }}>
+            <button
+              type="button"
+              className="settings-back-btn"
+              data-testid="settings-back-to-hub"
+              onClick={() => handleTabClick('hub')}
+              style={{ borderRadius: 0 }}
+            >
+              <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+              <span>Back to System Settings</span>
+            </button>
+            <div style={{ minWidth: 0 }}>
+              <h1 className="settings-detail-title" style={styles.title}>{activeSectionMeta?.title || 'System Settings'}</h1>
+              <p className="settings-detail-subtitle" style={styles.subtitle}>{activeSectionMeta?.description || 'Manage your business settings and preferences'}</p>
+            </div>
+          </div>
+          {activeTab !== 'modules' && activeTab !== 'subscription' && (
+            !isEditing ? (
+              <div className="settings-detail-actions settings-detail-actions-single">
+                <Button variant="primary" onClick={() => setIsEditing(true)} icon="✏️">
+                  Edit Information
+                </Button>
+              </div>
+            ) : (
+              <div className="settings-detail-actions settings-detail-actions-pair">
+                <Button variant="secondary" onClick={handleCancel} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button variant="primary" onClick={handleSubmit} loading={saving} icon="💾">
+                  Save Changes
+                </Button>
+              </div>
+            )
+          )}
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════
-          TAB: MODULE MANAGEMENT (OWNER ONLY)
+          SECTION 5: SECTION MANAGEMENT (OWNER ONLY)
          ══════════════════════════════════════════ */}
       {activeTab === 'modules' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className="settings-modules-shell" data-testid="settings-section-management" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Header Action Banner */}
-          <div style={styles.modulesHeaderCard}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="settings-modules-header" style={styles.modulesHeaderCard}>
+            <div className="settings-modules-header-row">
+              <div className="settings-modules-header-copy">
+                <div className="settings-modules-title-row">
                   <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
-                    Feature Module Management
+                    Section Management
                   </h2>
                   <span style={styles.badgeSuccess}>
                     {activeModulesCount} of {SYSTEM_MODULES.length} Active
                   </span>
                 </div>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Toggle modules on or off based on your store's workflow. Changes reflect immediately across navigation.
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>
+                  Turn sections on or off based on your business workflow. Changes update your navigation menu immediately.
                 </p>
               </div>
 
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div className="settings-modules-header-actions">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={handleEnableAllModules}
                   icon="✅"
                 >
-                  Enable All Modules
+                  Enable All Sections
                 </Button>
               </div>
             </div>
           </div>
 
-          {/* Module Grid */}
-          <div style={styles.moduleGrid}>
+          {/* Section Grid */}
+          <div className="settings-modules-grid" data-testid="settings-modules-grid">
             {SYSTEM_MODULES.map(mod => {
               const included = isModuleIncluded(mod.id);
               const active = isModuleActive(mod.id);
@@ -913,39 +1057,42 @@ export default function Settings({
               return (
                 <div
                   key={mod.id}
+                  className="settings-module-card"
                   style={{
                     ...styles.moduleCard,
                     borderColor: active ? '#cbd5e1' : '#e2e8f0',
+                    borderTop: active ? '3px solid #4f46e5' : '3px solid #cbd5e1',
                     backgroundColor: active ? '#ffffff' : '#f8fafc',
                     boxShadow: active ? '0 2px 4px rgba(0,0,0,0.03)' : 'none',
                     opacity: !included ? 0.65 : isToggling ? 0.7 : 1,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div className="settings-module-card-top">
+                    <div className="settings-module-card-identity">
                       <div
+                        className="settings-module-icon-box"
                         style={{
                           ...styles.moduleIconBox,
                           backgroundColor: active ? '#eff6ff' : '#f1f5f9',
                           borderColor: active ? '#bfdbfe' : '#e2e8f0'
                         }}
                       >
-                        <span style={{ fontSize: 24 }}>{mod.icon}</span>
+                        <span style={{ fontSize: 22 }}>{mod.icon}</span>
                       </div>
-                      <div>
-                        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: active ? '#0f172a' : '#64748b' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: active ? '#0f172a' : '#64748b', lineHeight: 1.3, wordBreak: 'break-word' }}>
                           {mod.name}
                         </h3>
                         <span style={styles.moduleCategoryTag}>{mod.category}</span>
                       </div>
                     </div>
 
-                    {/* iOS / Figma Smooth Toggle Switch */}
+                    {/* Toggle Switch */}
                     <button
                       type="button"
                       onClick={() => handleToggleModule(mod.id)}
                       disabled={isToggling || !included}
-                      title={!included ? 'Included in a higher package — upgrade to unlock' : active ? 'Click to disable module' : 'Click to enable module'}
+                      title={!included ? 'Included in a higher package — upgrade to unlock' : active ? 'Click to hide section' : 'Click to show section'}
                       style={{
                         width: '46px',
                         height: '26px',
@@ -978,16 +1125,16 @@ export default function Settings({
                     </button>
                   </div>
 
-                  <p style={{ margin: 0, fontSize: 12, color: active ? '#475569' : '#94a3b8', lineHeight: 1.5 }}>
+                  <p style={{ margin: 0, fontSize: 12.5, color: active ? '#475569' : '#94a3b8', lineHeight: 1.55, wordBreak: 'break-word' }}>
                     {mod.description}
                   </p>
 
-                  <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 11, fontWeight: 600, color: !included ? '#b45309' : active ? '#059669' : '#64748b' }}>
+                  <div className="settings-module-card-footer">
+                    <span style={{ fontSize: 11, fontWeight: 700, color: !included ? '#b45309' : active ? '#059669' : '#64748b' }}>
                       {!included ? '🔒 Upgrade Plan to Unlock' : active ? '● Active in Workspace' : '○ Hidden from Menu'}
                     </span>
                     <span style={{ fontSize: 11, color: '#94a3b8' }}>
-                      {active ? 'Visible to authorized users' : 'Disabled for all users'}
+                      {active ? 'Visible to authorized users' : 'Hidden for all users'}
                     </span>
                   </div>
                 </div>
@@ -996,15 +1143,15 @@ export default function Settings({
           </div>
 
           {/* Core System Guardrail Box */}
-          <div style={styles.coreSystemBox}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-              <span style={{ fontSize: 24 }}>🔒</span>
-              <div>
+          <div className="settings-core-box" style={styles.coreSystemBox}>
+            <div className="settings-core-box-inner">
+              <span style={{ fontSize: 22, flexShrink: 0 }}>🔒</span>
+              <div style={{ minWidth: 0 }}>
                 <h4 style={{ margin: '0 0 4px 0', fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
-                  Essential Core System Modules (Always Active)
+                  Essential Core Sections (Always Active)
                 </h4>
-                <p style={{ margin: 0, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
-                  <strong>Overview / Home (📊)</strong>, <strong>User &amp; Role Management (🔑)</strong>, and <strong>Business Settings (⚙️)</strong> remain permanently enabled to guarantee continuous administrative control and business continuity.
+                <p style={{ margin: 0, fontSize: 12, color: '#64748b', lineHeight: 1.55 }}>
+                  <strong>Overview / Home (📊)</strong>, <strong>User Control (🔑)</strong>, and <strong>System Settings (⚙️)</strong> remain permanently enabled so you always retain full administrative access.
                 </p>
               </div>
             </div>
@@ -1013,24 +1160,24 @@ export default function Settings({
       )}
 
       {/* ══════════════════════════════════════════
-          TABS 1-3: EDIT MODE OR VIEW MODE
+          SECTIONS 1-3: EDIT MODE OR VIEW MODE
          ══════════════════════════════════════════ */}
-      {activeTab !== 'modules' && activeTab !== 'subscription' && (
+      {activeTab !== 'hub' && activeTab !== 'modules' && activeTab !== 'subscription' && (
         isEditing ? (
           /* EDIT MODE FORM */
           <form onSubmit={handleSubmit}>
             {/* TAB 1: BRANDING & DIGITAL SIGNATURE */}
             {activeTab === 'branding' && (
-              <div style={styles.sectionCard}>
-                <div style={styles.cardHeader}>
+              <div className="settings-section-card" data-testid="settings-branding-edit" style={styles.sectionCard}>
+                <div className="settings-card-header" style={styles.cardHeader}>
                   <h2 style={styles.cardTitle}>🏢 Business Identity &amp; Digital Assets</h2>
                   <p style={styles.cardSubtitle}>
-                    Set your official business name, corporate logo, and digital signature for invoices and receipts.
+                    Set your official business name, corporate logo, and digital signature for invoices, quotations, and receipts.
                   </p>
                 </div>
-                <div style={styles.cardBody}>
+                <div className="settings-card-body" style={styles.cardBody}>
                   {/* Business Name & Tagline */}
-                  <div style={styles.grid2}>
+                  <div className="settings-grid-2">
                     <div style={styles.formGroup}>
                       <label style={styles.label} htmlFor="name">
                         Business Name <span style={styles.required}>*</span>
@@ -1069,15 +1216,15 @@ export default function Settings({
                     <div>
                       <label style={styles.label}>Company Logo</label>
                       <p style={styles.fieldHelp}>
-                        Appears on dashboard navigation, invoices, and sales receipts. Transparent PNG recommended.
+                        Appears on dashboard navigation, invoices, quotations, and sales receipts. If left blank, the default app logo is shown inside the app only (never on printed documents).
                       </p>
                     </div>
 
-                    <div style={styles.assetPreviewRow}>
-                      <div style={styles.logoPreviewBox}>
-                        {formData.logo_url ? (
+                    <div className="settings-asset-row" style={styles.assetPreviewRow}>
+                      <div className="settings-logo-preview-box" style={styles.logoPreviewBox}>
+                        {getDocumentLogoUrl(formData.logo_url) ? (
                           <img
-                            src={formData.logo_url}
+                            src={getDocumentLogoUrl(formData.logo_url)}
                             alt="Logo Preview"
                             style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
                           />
@@ -1089,10 +1236,11 @@ export default function Settings({
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <label style={styles.fileButton}>
+                      <div className="settings-asset-controls">
+                        <label className="settings-file-btn" style={styles.fileButton} data-testid="choose-logo-btn">
                           📁 Choose Logo Image
                           <input
+                            data-testid="choose-logo-input"
                             type="file"
                             accept="image/png, image/jpeg, image/webp, image/svg+xml"
                             onChange={handleLogoChange}
@@ -1103,14 +1251,20 @@ export default function Settings({
                           <button
                             type="button"
                             onClick={handleRemoveLogo}
+                            className="settings-remove-asset-btn"
                             style={styles.removeAssetBtn}
                           >
                             🗑️ Remove Logo
                           </button>
                         )}
                         <span style={{ fontSize: 11, color: '#64748b' }}>
-                          Supports PNG, JPG, WEBP, SVG &bull; Max 5MB
+                          Supports PNG, JPG, WEBP, SVG &bull; Max 2MB
                         </span>
+                        {logoError && (
+                          <span data-testid="logo-size-error" style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>
+                            {logoError}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1120,17 +1274,17 @@ export default function Settings({
                   {/* ── DIGITAL SIGNATURE ── */}
                   <div style={styles.assetBlock}>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div className="settings-sig-heading-row">
                         <label style={styles.label}>Digital Signature (Authorized Signatory)</label>
-                        <span style={styles.badgePrimary}>Invoice Embed</span>
+                        <span style={styles.badgePrimary}>Document Embed</span>
                       </div>
                       <p style={styles.fieldHelp}>
-                        This official signature will be automatically embedded onto tax invoices, proformas, and sales receipts.
+                        This official signature will be automatically embedded onto tax invoices, proformas, quotations, and sales receipts.
                       </p>
                     </div>
 
                     {/* Mode Selector */}
-                    <div style={{ display: 'flex', gap: 10, margin: '12px 0' }}>
+                    <div className="settings-sig-mode-tabs">
                       <button
                         type="button"
                         onClick={() => setSigMode('upload')}
@@ -1148,14 +1302,14 @@ export default function Settings({
                     </div>
 
                     {sigMode === 'upload' ? (
-                      <div style={styles.sigUploadContainer}>
-                        <div style={styles.sigPreviewBox}>
-                          {formData.signature_url ? (
-                            <div style={{ textAlign: 'center' }}>
+                      <div className="settings-sig-upload-box" style={styles.sigUploadContainer}>
+                        <div className="settings-sig-preview-box" style={styles.sigPreviewBox}>
+                          {getDocumentSignatureUrl(formData.signature_url) ? (
+                            <div style={{ textAlign: 'center', width: '100%' }}>
                               <img
-                                src={formData.signature_url}
+                                src={getDocumentSignatureUrl(formData.signature_url)}
                                 alt="Signature Preview"
-                                style={{ maxHeight: 70, maxWidth: 220, objectFit: 'contain' }}
+                                style={{ maxHeight: 70, maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto' }}
                               />
                               <div style={styles.sigSpecimenLine}></div>
                               <span style={styles.sigSpecimenLabel}>Authorized Signatory</span>
@@ -1170,8 +1324,8 @@ export default function Settings({
                           )}
                         </div>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          <label style={styles.fileButton}>
+                        <div className="settings-asset-controls">
+                          <label className="settings-file-btn" style={styles.fileButton}>
                             📁 Browse Signature File
                             <input
                               type="file"
@@ -1184,24 +1338,30 @@ export default function Settings({
                             <button
                               type="button"
                               onClick={handleRemoveSignature}
+                              className="settings-remove-asset-btn"
                               style={styles.removeAssetBtn}
                             >
                               🗑️ Remove Signature
                             </button>
                           )}
                           <span style={{ fontSize: 11, color: '#64748b' }}>
-                            Transparent PNG is recommended for seamless printing on white invoice sheets.
+                            Transparent PNG recommended &bull; Max 2MB
                           </span>
+                          {signatureError && (
+                            <span style={{ fontSize: 12, color: '#dc2626', fontWeight: 600 }}>
+                              {signatureError}
+                            </span>
+                          )}
                         </div>
                       </div>
                     ) : (
                       /* Drawing Pad */
-                      <div style={styles.canvasContainer}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <div className="settings-canvas-container" style={styles.canvasContainer}>
+                        <div className="settings-canvas-header">
                           <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
                             Draw using mouse or touchscreen below:
                           </span>
-                          <div style={{ display: 'flex', gap: 8 }}>
+                          <div className="settings-canvas-actions">
                             <button
                               type="button"
                               onClick={clearCanvas}
@@ -1219,7 +1379,7 @@ export default function Settings({
                           </div>
                         </div>
 
-                        <div style={styles.canvasWrapper}>
+                        <div className="settings-sig-canvas-wrap" style={styles.canvasWrapper}>
                           <canvas
                             ref={canvasRef}
                             width={440}
@@ -1232,19 +1392,20 @@ export default function Settings({
                             onTouchStart={startDrawing}
                             onTouchMove={draw}
                             onTouchEnd={stopDrawing}
+                            onTouchCancel={stopDrawing}
                           />
                           <div style={styles.canvasBaseline}></div>
                         </div>
 
-                        {formData.signature_url && (
-                          <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+                        {getDocumentSignatureUrl(formData.signature_url) && (
+                          <div className="settings-sig-specimen-row">
                             <span style={{ fontSize: 12, color: '#059669', fontWeight: 600 }}>
                               ✓ Current Signature Specimen:
                             </span>
                             <img
-                              src={formData.signature_url}
+                              src={getDocumentSignatureUrl(formData.signature_url)}
                               alt="Current"
-                              style={{ maxHeight: 36, maxWidth: 140, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 4, padding: 2 }}
+                              style={{ maxHeight: 40, maxWidth: 160, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 0, padding: 2, background: '#fff' }}
                             />
                             <button
                               type="button"
@@ -1270,13 +1431,14 @@ export default function Settings({
                       Choose the color accents and styling for all customer receipts and printed invoices.
                     </p>
                     
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+                    <div className="settings-theme-grid">
                       {THEME_OPTIONS.map(opt => {
                         const isSelected = (formData.receipt_color || 'rose') === opt.id;
                         return (
                           <div
                             key={opt.id}
                             onClick={() => setFormData(prev => ({ ...prev, receipt_color: opt.id }))}
+                            className="settings-theme-option"
                             style={{
                               border: isSelected ? `2px solid ${opt.primary}` : '1.5px solid #e2e8f0',
                               borderRadius: 0,
@@ -1287,13 +1449,14 @@ export default function Settings({
                               display: 'flex',
                               alignItems: 'center',
                               gap: '12px',
-                              boxShadow: isSelected ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                              boxShadow: isSelected ? '0 2px 8px rgba(0,0,0,0.08)' : 'none',
+                              minWidth: 0,
                             }}
                           >
                             <div style={{
                               width: 34,
                               height: 34,
-                              borderRadius: '50%',
+                              borderRadius: 0,
                               background: opt.primary,
                               display: 'flex',
                               alignItems: 'center',
@@ -1304,11 +1467,11 @@ export default function Settings({
                               flexShrink: 0,
                               boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
                             }}>
-                              {isSelected ? '✓' : ''}
+                              {isSelected ? <i className="fa-solid fa-check" aria-hidden="true" /> : ''}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{opt.name}</div>
-                              <div style={{ fontSize: '11px', color: '#64748b' }}>{opt.description}</div>
+                              <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.35 }}>{opt.description}</div>
                             </div>
                           </div>
                         );
@@ -1319,7 +1482,7 @@ export default function Settings({
                     {(() => {
                       const previewTheme = getReceiptTheme(formData.receipt_color || 'rose');
                       return (
-                        <div style={{
+                        <div className="settings-theme-preview" style={{
                           border: '1.5px solid #e2e8f0',
                           borderRadius: 0,
                           padding: '16px',
@@ -1332,41 +1495,37 @@ export default function Settings({
                           <div style={{
                             background: '#ffffff',
                             border: '1px solid #cbd5e1',
-                            borderRadius: '8px',
-                            padding: '16px',
+                            borderRadius: 0,
+                            padding: '14px',
                             maxWidth: '460px',
                             margin: '0 auto',
                             position: 'relative',
                             overflow: 'hidden'
                           }}>
-                            <div style={{
-                              position: 'absolute', top: -30, right: -30, width: 100, height: 100,
-                              borderRadius: '50%', background: previewTheme.watermark, pointerEvents: 'none'
-                            }} />
                             <div style={{ textAlign: 'center', paddingBottom: '10px', borderBottom: `2px solid ${previewTheme.primary}` }}>
-                              <div style={{ fontWeight: 800, fontSize: '16px', color: previewTheme.primary }}>
+                              <div style={{ fontWeight: 800, fontSize: '16px', color: previewTheme.primary, wordBreak: 'break-word' }}>
                                 {formData.name || 'Your Business Name'}
                               </div>
                               <div style={{
                                 display: 'inline-block', marginTop: '6px', padding: '3px 12px',
                                 background: previewTheme.light, border: `1px solid ${previewTheme.border}`,
-                                borderRadius: '12px', color: previewTheme.dark, fontSize: '11px', fontWeight: 700
+                                borderRadius: 0, color: previewTheme.dark, fontSize: '11px', fontWeight: 700
                               }}>
                                 RECEIPT &bull; PREVIEW
                               </div>
                             </div>
                             <div style={{ marginTop: '10px' }}>
-                              <div style={{ background: previewTheme.dark, color: '#ffffff', padding: '6px 10px', borderRadius: '4px 4px 0 0', display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 700 }}>
+                              <div style={{ background: previewTheme.dark, color: '#ffffff', padding: '6px 10px', borderRadius: 0, display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '11px', fontWeight: 700 }}>
                                 <span>ITEM DESCRIPTION</span>
                                 <span>TOTAL</span>
                               </div>
-                              <div style={{ padding: '8px 10px', border: '1px solid #e2e8f0', borderTop: 'none', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#0f172a' }}>
+                              <div style={{ padding: '8px 10px', border: '1px solid #e2e8f0', borderTop: 'none', display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '12px', color: '#0f172a' }}>
                                 <span>Sample Product Item</span>
-                                <span style={{ fontWeight: 600 }}>UGX 50,000</span>
+                                <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>UGX 50,000</span>
                               </div>
-                              <div style={{ background: previewTheme.light, padding: '8px 10px', borderRadius: '0 0 4px 4px', display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 800 }}>
+                              <div style={{ background: previewTheme.light, padding: '8px 10px', borderRadius: 0, display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '12px', fontWeight: 800 }}>
                                 <span style={{ color: previewTheme.dark }}>TOTAL:</span>
-                                <span style={{ color: previewTheme.primary }}>UGX 50,000</span>
+                                <span style={{ color: previewTheme.primary, whiteSpace: 'nowrap' }}>UGX 50,000</span>
                               </div>
                             </div>
                           </div>
@@ -1380,15 +1539,15 @@ export default function Settings({
 
             {/* TAB 2: CONTACTS & LOCATION */}
             {activeTab === 'contacts' && (
-              <div style={styles.sectionCard}>
-                <div style={styles.cardHeader}>
+              <div className="settings-section-card" data-testid="settings-contacts-edit" style={styles.sectionCard}>
+                <div className="settings-card-header" style={styles.cardHeader}>
                   <h2 style={styles.cardTitle}>📞 Contact Numbers &amp; Address</h2>
                   <p style={styles.cardSubtitle}>
                     Provide customer support contact lines, official email, and physical shop location.
                   </p>
                 </div>
-                <div style={styles.cardBody}>
-                  <div style={styles.grid2}>
+                <div className="settings-card-body" style={styles.cardBody}>
+                  <div className="settings-grid-2">
                     <div style={styles.formGroup}>
                       <label style={styles.label} htmlFor="email">
                         Official Business Email <span style={styles.required}>*</span>
@@ -1424,30 +1583,34 @@ export default function Settings({
 
                   {/* Multiple Contacts */}
                   <div style={styles.formGroup}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                      <div>
+                    <div className="settings-subhead-row">
+                      <div style={{ minWidth: 0 }}>
                         <label style={styles.label}>Additional Contact Lines</label>
                         <p style={styles.fieldHelp}>Mobile, WhatsApp, Landline, or Office lines shown on invoices</p>
                       </div>
-                      <Button 
-                        type="button" 
-                        variant="secondary" 
-                        size="sm"
-                        onClick={addContact}
-                        icon="➕"
-                      >
-                        Add Contact
-                      </Button>
+                      <div className="settings-subhead-action">
+                        <Button 
+                          type="button" 
+                          variant="secondary" 
+                          size="sm"
+                          onClick={addContact}
+                          icon="➕"
+                        >
+                          Add Contact
+                        </Button>
+                      </div>
                     </div>
 
                     {formData.contacts && formData.contacts.length > 0 ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {formData.contacts.map((contact, index) => (
-                          <div key={index} style={styles.contactRow}>
+                          <div key={index} className="settings-contact-row" data-testid={`settings-contact-row-${index}`}>
                             <select
+                              aria-label={`Contact type ${index + 1}`}
                               value={contact.type || 'mobile'}
                               onChange={(e) => updateContact(index, 'type', e.target.value)}
-                              style={{ ...styles.input, flex: '0 0 140px' }}
+                              className="settings-contact-type-select"
+                              style={styles.input}
                             >
                               <option value="mobile">📱 Mobile</option>
                               <option value="whatsapp">💬 WhatsApp</option>
@@ -1458,16 +1621,20 @@ export default function Settings({
                             </select>
                             <input
                               type="tel"
+                              aria-label={`Contact number ${index + 1}`}
                               value={contact.number || ''}
                               onChange={(e) => updateContact(index, 'number', e.target.value)}
-                              style={{ ...styles.input, flex: 1 }}
+                              className="settings-contact-number-input"
+                              style={styles.input}
                               placeholder="+256 XXX XXX XXX"
                             />
                             <button
                               type="button"
                               onClick={() => removeContact(index)}
+                              className="settings-contact-remove-btn"
                               style={styles.removeContactBtn}
                               title="Remove number"
+                              aria-label={`Remove contact ${index + 1}`}
                             >
                               ✕
                             </button>
@@ -1477,7 +1644,7 @@ export default function Settings({
                     ) : (
                       <div style={styles.emptyContacts}>
                         <span style={{ fontSize: 13, color: '#64748b' }}>
-                          No extra contacts listed. Click "Add Contact" to add WhatsApp or department lines.
+                          No extra contacts listed. Click &ldquo;Add Contact&rdquo; to add WhatsApp or department lines.
                         </span>
                       </div>
                     )}
@@ -1485,7 +1652,7 @@ export default function Settings({
 
                   <div style={styles.divider}></div>
 
-                  <div style={styles.grid2}>
+                  <div className="settings-grid-2">
                     <div style={styles.formGroup}>
                       <label style={styles.label} htmlFor="address">
                         Physical Shop / Office Address
@@ -1522,16 +1689,16 @@ export default function Settings({
 
             {/* TAB 3: INVOICING & REMITTANCE */}
             {activeTab === 'invoicing' && (
-              <div style={styles.sectionCard}>
-                <div style={styles.cardHeader}>
+              <div className="settings-section-card" data-testid="settings-invoicing-edit" style={styles.sectionCard}>
+                <div className="settings-card-header" style={styles.cardHeader}>
                   <h2 style={styles.cardTitle}>💳 Invoicing, Tax &amp; Remittance Details</h2>
                   <p style={styles.cardSubtitle}>
-                    Configure Tax registration (TIN/VAT), bank accounts, and mobile money remittance printed on invoices.
+                    Configure Tax registration (TIN/VAT), bank accounts, and mobile money remittance autofilled on new invoices.
                   </p>
                 </div>
-                <div style={styles.cardBody}>
-                  {/* Tax ID */}
-                  <div style={styles.grid2}>
+                <div className="settings-card-body" style={styles.cardBody}>
+                  {/* Tax ID & Terms */}
+                  <div className="settings-grid-2">
                     <div style={styles.formGroup}>
                       <label style={styles.label} htmlFor="tin">
                         Tax Identification Number (TIN / VAT Reg)
@@ -1566,11 +1733,12 @@ export default function Settings({
                   <div style={styles.divider}></div>
 
                   {/* Bank Account Details */}
-                  <div style={{ marginBottom: 16 }}>
-                    <h3 style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', margin: '0 0 12px 0' }}>
-                      🏦 Bank Wire / EFT Remittance
+                  <div className="settings-edit-subbox">
+                    <h3 className="settings-edit-subbox-title">
+                      <i className="fa-solid fa-building-columns" aria-hidden="true" style={{ color: '#4f46e5' }} />
+                      <span>Bank Wire / EFT Remittance</span>
                     </h3>
-                    <div style={styles.grid3}>
+                    <div className="settings-grid-3">
                       <div style={styles.formGroup}>
                         <label style={styles.label} htmlFor="bank_name">
                           Bank Name
@@ -1616,14 +1784,13 @@ export default function Settings({
                     </div>
                   </div>
 
-                  <div style={styles.divider}></div>
-
                   {/* Mobile Money Details */}
-                  <div style={{ marginBottom: 16 }}>
-                    <h3 style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', margin: '0 0 12px 0' }}>
-                      📱 Mobile Money Merchant / Pay Remittance
+                  <div className="settings-edit-subbox" style={{ marginTop: 16 }}>
+                    <h3 className="settings-edit-subbox-title">
+                      <i className="fa-solid fa-mobile-screen-button" aria-hidden="true" style={{ color: '#16a34a' }} />
+                      <span>Mobile Money Merchant / Pay Remittance</span>
                     </h3>
-                    <div style={styles.grid2}>
+                    <div className="settings-grid-2">
                       <div style={styles.formGroup}>
                         <label style={styles.label} htmlFor="mobile_money_number">
                           Mobile Money Number
@@ -1678,11 +1845,11 @@ export default function Settings({
             )}
 
             {/* Form Actions Footer */}
-            <div style={styles.formBottomBar}>
+            <div className="settings-form-bottom-bar" style={styles.formBottomBar}>
               <div style={{ fontSize: 13, color: '#64748b' }}>
                 Ensure changes are saved before navigating away.
               </div>
-              <div style={{ display: 'flex', gap: 12 }}>
+              <div className="settings-form-bottom-actions">
                 <Button type="button" variant="secondary" onClick={handleCancel} disabled={saving}>
                   Cancel
                 </Button>
@@ -1694,156 +1861,306 @@ export default function Settings({
           </form>
         ) : (
           /* ══════════════════════════════════════════
-             VIEW MODE
+             VIEW MODE (PER SELECTED SETTINGS CARD)
              ══════════════════════════════════════════ */
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Hero Branding Banner */}
-            <div style={styles.heroCard}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-                <div style={styles.heroLogoWrapper}>
-                  {businessInfo.logo_url ? (
-                    <img
-                      src={businessInfo.logo_url}
-                      alt={businessInfo.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-                  ) : (
-                    <div style={styles.heroLogoPlaceholder}>
-                      {(businessInfo.name || 'B').slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
-                </div>
-                <div style={{ flex: 1, minWidth: 240 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <h2 style={styles.heroBusinessName}>{businessInfo.name || 'Business Name Not Set'}</h2>
-                    {businessInfo.tin && (
-                      <span style={styles.tinBadge}>TIN: {businessInfo.tin}</span>
-                    )}
-                  </div>
-                  {businessInfo.tagline && (
-                    <p style={styles.heroTagline}>{businessInfo.tagline}</p>
-                  )}
-                  <div style={styles.heroContactRow}>
-                    {businessInfo.email && (
-                      <span style={styles.heroContactChip}>✉️ {businessInfo.email}</span>
-                    )}
-                    {businessInfo.phone && (
-                      <span style={styles.heroContactChip}>📞 {businessInfo.phone}</span>
-                    )}
-                    {businessInfo.address && (
-                      <span style={styles.heroContactChip}>📍 {businessInfo.address}</span>
-                    )}
-                    {businessInfo.website && (
-                      <a
-                        href={businessInfo.website.startsWith('http') ? businessInfo.website : `https://${businessInfo.website}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={styles.heroWebsiteLink}
-                      >
-                        🌐 {businessInfo.website}
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div style={styles.viewGrid}>
-              {/* Card 1: Official Digital Signature */}
-              <div style={styles.infoCard}>
-                <div style={styles.infoCardHeader}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 18 }}>✍️</span>
-                    <h3 style={styles.infoCardTitle}>Official Digital Signature</h3>
-                  </div>
-                  {businessInfo.signature_url ? (
-                    <span style={styles.badgeSuccess}>Active on Invoices</span>
-                  ) : (
-                    <span style={styles.badgeWarning}>Not Configured</span>
-                  )}
-                </div>
-                <div style={styles.infoCardBody}>
-                  {businessInfo.signature_url ? (
-                    <div style={styles.signatureSpecimenCard}>
+            {activeTab === 'branding' && (
+              <>
+                {/* Hero Branding Banner */}
+                <div className="settings-hero-card" style={styles.heroCard}>
+                  <div className="settings-hero-row">
+                    <div style={styles.heroLogoWrapper}>
                       <img
-                        src={businessInfo.signature_url}
-                        alt="Digital Signature"
-                        style={{ maxHeight: 65, maxWidth: 220, objectFit: 'contain' }}
+                        src={getAppLogoUrl(businessInfo)}
+                        alt={businessInfo.name || 'Business logo'}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#ffffff', padding: 4 }}
+                        onError={(e) => {
+                          if (!e.currentTarget.src.endsWith(DEFAULT_APP_LOGO)) {
+                            e.currentTarget.src = DEFAULT_APP_LOGO;
+                          }
+                        }}
                       />
-                      <div style={styles.sigSpecimenLine}></div>
-                      <div style={styles.sigSpecimenLabel}>Authorized Signatory</div>
-                      <p style={{ margin: '8px 0 0', fontSize: 11, color: '#64748b' }}>
-                        Automatically embedded above the signatory line on printed &amp; PDF invoices.
-                      </p>
                     </div>
-                  ) : (
-                    <div style={styles.emptySpecimenBox}>
-                      <span style={{ fontSize: 24, marginBottom: 4 }}>📝</span>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>
-                        No digital signature uploaded
-                      </span>
-                      <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94a3b8' }}>
-                        Click "Edit Information" to upload or draw your authorized signature.
-                      </p>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <h2 style={styles.heroBusinessName}>{businessInfo.name || 'Business Name Not Set'}</h2>
+                        {businessInfo.tin && (
+                          <span style={styles.tinBadge}>TIN: {businessInfo.tin}</span>
+                        )}
+                      </div>
+                      {businessInfo.tagline ? (
+                        <p style={styles.heroTagline}>{businessInfo.tagline}</p>
+                      ) : (
+                        <p style={{ fontSize: 13, color: '#94a3b8', margin: '4px 0 0 0' }}>
+                          No tagline configured. Click &ldquo;Edit Information&rdquo; to add a tagline or update your logo.
+                        </p>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Card 2: Contact Directory */}
-              <div style={styles.infoCard}>
-                <div style={styles.infoCardHeader}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 18 }}>📞</span>
-                    <h3 style={styles.infoCardTitle}>Contacts &amp; Phone Lines</h3>
                   </div>
                 </div>
-                <div style={styles.infoCardBody}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div style={styles.specRow}>
-                      <span style={styles.specLabel}>Primary Phone:</span>
-                      <span style={styles.specValue}>{businessInfo.phone || '—'}</span>
-                    </div>
-                    <div style={styles.specRow}>
-                      <span style={styles.specLabel}>Official Email:</span>
-                      <span style={styles.specValue}>{businessInfo.email || '—'}</span>
-                    </div>
-                    <div style={styles.specRow}>
-                      <span style={styles.specLabel}>Address:</span>
-                      <span style={styles.specValue}>{businessInfo.address || '—'}</span>
-                    </div>
 
-                    {businessInfo.contacts && businessInfo.contacts.length > 0 && (
-                      <div style={{ marginTop: 6, paddingTop: 8, borderTop: '1px solid #f1f5f9' }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-                          Additional Lines:
+                {/* Official Digital Signature */}
+                <div className="settings-info-card" style={styles.infoCard}>
+                  <div className="settings-info-card-header" style={styles.infoCardHeader}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span style={{ fontSize: 18 }}>✍️</span>
+                      <h3 style={styles.infoCardTitle}>Official Digital Signature</h3>
+                    </div>
+                    {getDocumentSignatureUrl(businessInfo) ? (
+                      <span style={styles.badgeSuccess}>Active on Documents</span>
+                    ) : (
+                      <span style={styles.badgeWarning}>Not Configured</span>
+                    )}
+                  </div>
+                  <div className="settings-info-card-body" style={styles.infoCardBody}>
+                    {getDocumentSignatureUrl(businessInfo) ? (
+                      <div style={styles.signatureSpecimenCard}>
+                        <img
+                          data-testid="settings-signature-preview-img"
+                          src={getDocumentSignatureUrl(businessInfo)}
+                          alt="Digital Signature"
+                          style={{ maxHeight: 65, maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto' }}
+                        />
+                        <div style={styles.sigSpecimenLine}></div>
+                        <div style={styles.sigSpecimenLabel}>Authorized Signatory</div>
+                        <p style={{ margin: '8px 0 0', fontSize: 11, color: '#64748b' }}>
+                          Automatically embedded on invoices, quotations, and sales receipts across all devices.
+                        </p>
+                      </div>
+                    ) : (
+                      <div style={styles.emptySpecimenBox}>
+                        <span style={{ fontSize: 24, marginBottom: 4 }}>📝</span>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>
+                          No digital signature uploaded
                         </span>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                          {businessInfo.contacts.map((c, idx) => (
-                            <span key={idx} style={styles.contactTag}>
-                              {c.type === 'whatsapp' ? '💬 WhatsApp' : c.type === 'office' ? '🏢 Office' : c.type === 'landline' ? '☎️ Landline' : '📱 Mobile'}: {c.number}
-                            </span>
-                          ))}
-                        </div>
+                        <p style={{ margin: '4px 0 0', fontSize: 11, color: '#94a3b8' }}>
+                          Click &ldquo;Edit Information&rdquo; to upload or draw your authorized signature.
+                        </p>
                       </div>
                     )}
                   </div>
                 </div>
-              </div>
 
-              {/* Card 3: Invoicing, Tax & Bank Remittance */}
-              <div style={{ ...styles.infoCard, gridColumn: 'span 2' }}>
-                <div style={styles.infoCardHeader}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 18 }}>💳</span>
-                    <h3 style={styles.infoCardTitle}>Invoicing &amp; Payment Remittance Instructions</h3>
+                {/* Receipt & Invoice Color Theme */}
+                <div className="settings-info-card" style={styles.infoCard}>
+                  <div className="settings-info-card-header" style={styles.infoCardHeader}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <span style={{ fontSize: 18 }}>🎨</span>
+                      <h3 style={styles.infoCardTitle}>Receipt &amp; Invoice Color Theme</h3>
+                    </div>
+                    <span style={styles.badgeSecondary}>Document Styling</span>
+                  </div>
+                  <div className="settings-info-card-body" style={styles.infoCardBody}>
+                    {(() => {
+                      const currentTheme = getReceiptTheme(businessInfo.receipt_color || 'rose');
+                      return (
+                        <div className="settings-theme-active-chip" style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 10px', padding: '10px 14px', borderRadius: 0, background: currentTheme.light, border: `1.5px solid ${currentTheme.border}`, maxWidth: '100%', boxSizing: 'border-box' }}>
+                          <span style={{ width: 14, height: 14, borderRadius: 0, background: currentTheme.primary, display: 'inline-block', flexShrink: 0 }}></span>
+                          <span style={{ fontWeight: 700, color: currentTheme.dark, fontSize: '13px' }}>{currentTheme.name}</span>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>— {currentTheme.description}</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === 'contacts' && (
+              <div className="settings-contacts-view" data-testid="settings-contacts-view" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                {/* Quick Contact Overview Strip */}
+                <div className="settings-contact-summary-strip" data-testid="settings-contact-summary">
+                  <div className="settings-contact-stat-tile" style={{ borderTop: '3px solid #0891b2' }}>
+                    <div className="settings-contact-stat-icon" style={{ background: '#ecfeff', color: '#0891b2', borderColor: '#a5f3fc' }}>
+                      <i className="fa-solid fa-phone" aria-hidden="true" />
+                    </div>
+                    <div className="settings-contact-stat-copy">
+                      <span className="settings-contact-stat-label">Primary Helpline</span>
+                      {businessInfo.phone ? (
+                        <a href={`tel:${businessInfo.phone}`} className="settings-contact-stat-value settings-contact-link">
+                          {businessInfo.phone}
+                        </a>
+                      ) : (
+                        <span className="settings-contact-stat-empty">Not configured</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="settings-contact-stat-tile" style={{ borderTop: '3px solid #4f46e5' }}>
+                    <div className="settings-contact-stat-icon" style={{ background: '#eef2ff', color: '#4f46e5', borderColor: '#c7d2fe' }}>
+                      <i className="fa-solid fa-envelope" aria-hidden="true" />
+                    </div>
+                    <div className="settings-contact-stat-copy">
+                      <span className="settings-contact-stat-label">Official Email</span>
+                      {businessInfo.email ? (
+                        <a href={`mailto:${businessInfo.email}`} className="settings-contact-stat-value settings-contact-link">
+                          {businessInfo.email}
+                        </a>
+                      ) : (
+                        <span className="settings-contact-stat-empty">Not configured</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="settings-contact-stat-tile" style={{ borderTop: '3px solid #16a34a' }}>
+                    <div className="settings-contact-stat-icon" style={{ background: '#f0fdf4', color: '#16a34a', borderColor: '#bbf7d0' }}>
+                      <i className="fa-solid fa-headset" aria-hidden="true" />
+                    </div>
+                    <div className="settings-contact-stat-copy">
+                      <span className="settings-contact-stat-label">Additional Lines</span>
+                      <span className="settings-contact-stat-value">
+                        {businessInfo.contacts && businessInfo.contacts.length > 0
+                          ? `${businessInfo.contacts.length} ${businessInfo.contacts.length === 1 ? 'Extra Line' : 'Extra Lines'}`
+                          : 'Primary Line Only'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="settings-view-grid">
+                  {/* Contact Directory */}
+                  <div className="settings-info-card" style={{ ...styles.infoCard, borderTop: '3px solid #0891b2' }}>
+                    <div className="settings-info-card-header" style={styles.infoCardHeader}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <span className="settings-card-fa-badge" style={{ background: '#ecfeff', color: '#0891b2', borderColor: '#a5f3fc' }}>
+                          <i className="fa-solid fa-address-book" aria-hidden="true" />
+                        </span>
+                        <h3 style={styles.infoCardTitle}>Contacts &amp; Phone Lines</h3>
+                      </div>
+                      <span style={styles.badgeSecondary}>Customer Reach</span>
+                    </div>
+                    <div className="settings-info-card-body" style={styles.infoCardBody}>
+                      <div className="settings-detail-list">
+                        <div className="settings-detail-item">
+                          <span className="settings-detail-item-label">
+                            <i className="fa-solid fa-phone" aria-hidden="true" style={{ color: '#0891b2' }} /> Primary Phone
+                          </span>
+                          <span className="settings-detail-item-value">
+                            {businessInfo.phone || <span className="settings-muted-placeholder">Not added yet</span>}
+                          </span>
+                        </div>
+
+                        <div className="settings-detail-item">
+                          <span className="settings-detail-item-label">
+                            <i className="fa-solid fa-envelope" aria-hidden="true" style={{ color: '#4f46e5' }} /> Official Email
+                          </span>
+                          <span className="settings-detail-item-value">
+                            {businessInfo.email || <span className="settings-muted-placeholder">Not added yet</span>}
+                          </span>
+                        </div>
+
+                        <div className="settings-detail-item settings-detail-item-block">
+                          <span className="settings-detail-item-label">
+                            <i className="fa-solid fa-list-ul" aria-hidden="true" style={{ color: '#16a34a' }} /> Additional Contact Lines
+                          </span>
+                          {businessInfo.contacts && businessInfo.contacts.length > 0 ? (
+                            <div className="settings-contact-lines-list">
+                              {businessInfo.contacts.map((c, idx) => {
+                                const channelMeta =
+                                  c.type === 'whatsapp'
+                                    ? { icon: 'fa-brands fa-whatsapp', label: 'WhatsApp', color: '#16a34a' }
+                                    : c.type === 'office'
+                                    ? { icon: 'fa-solid fa-building', label: 'Office', color: '#4f46e5' }
+                                    : c.type === 'landline'
+                                    ? { icon: 'fa-solid fa-phone-office', label: 'Landline', color: '#0891b2' }
+                                    : c.type === 'support'
+                                    ? { icon: 'fa-solid fa-headset', label: 'Support', color: '#d97706' }
+                                    : { icon: 'fa-solid fa-mobile-screen', label: 'Mobile', color: '#0f172a' };
+
+                                return (
+                                  <div key={idx} className="settings-contact-line-pill">
+                                    <span className="settings-contact-line-type" style={{ color: channelMeta.color }}>
+                                      <i className={channelMeta.icon} aria-hidden="true" />
+                                      <span>{channelMeta.label}</span>
+                                    </span>
+                                    <span className="settings-contact-line-num">{c.number || '—'}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="settings-empty-inline">
+                              No additional phone or WhatsApp lines configured.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Physical Location & Online Presence */}
+                  <div className="settings-info-card" style={{ ...styles.infoCard, borderTop: '3px solid #4f46e5' }}>
+                    <div className="settings-info-card-header" style={styles.infoCardHeader}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <span className="settings-card-fa-badge" style={{ background: '#eef2ff', color: '#4f46e5', borderColor: '#c7d2fe' }}>
+                          <i className="fa-solid fa-location-dot" aria-hidden="true" />
+                        </span>
+                        <h3 style={styles.infoCardTitle}>Location &amp; Website</h3>
+                      </div>
+                      <span style={styles.badgeSecondary}>Storefront Info</span>
+                    </div>
+                    <div className="settings-info-card-body" style={styles.infoCardBody}>
+                      <div className="settings-detail-list">
+                        <div className="settings-detail-item settings-detail-item-block">
+                          <span className="settings-detail-item-label">
+                            <i className="fa-solid fa-map-location-dot" aria-hidden="true" style={{ color: '#4f46e5' }} /> Shop / Office Address
+                          </span>
+                          {businessInfo.address ? (
+                            <div className="settings-address-box">
+                              {businessInfo.address}
+                            </div>
+                          ) : (
+                            <div className="settings-empty-inline">
+                              No physical shop or office address configured yet.
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="settings-detail-item settings-detail-item-block">
+                          <span className="settings-detail-item-label">
+                            <i className="fa-solid fa-globe" aria-hidden="true" style={{ color: '#0891b2' }} /> Business Website
+                          </span>
+                          {businessInfo.website ? (
+                            <a
+                              href={businessInfo.website.startsWith('http') ? businessInfo.website : `https://${businessInfo.website}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="settings-website-pill"
+                            >
+                              <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                              <span>{businessInfo.website}</span>
+                            </a>
+                          ) : (
+                            <div className="settings-empty-inline">
+                              No website URL added yet.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'invoicing' && (
+              <div className="settings-info-card" data-testid="settings-invoicing-view" style={{ ...styles.infoCard, borderTop: '3px solid #16a34a' }}>
+                <div className="settings-info-card-header" style={styles.infoCardHeader}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span className="settings-card-fa-badge" style={{ background: '#f0fdf4', color: '#16a34a', borderColor: '#bbf7d0' }}>
+                      <i className="fa-solid fa-file-invoice-dollar" aria-hidden="true" />
+                    </span>
+                    <h3 style={styles.infoCardTitle}>Invoicing, Tax &amp; Payment Remittances</h3>
                   </div>
                   <span style={styles.badgeSecondary}>Customer Payment Info</span>
                 </div>
-                <div style={styles.infoCardBody}>
-                  <div style={styles.grid3}>
-                    <div style={styles.remittanceBox}>
-                      <div style={styles.remittanceTitle}>🏦 Bank Account</div>
+                <div className="settings-info-card-body" style={styles.infoCardBody}>
+                  <div className="settings-grid-3">
+                    <div className="settings-remittance-card" style={{ ...styles.remittanceBox, borderTop: '3px solid #4f46e5' }}>
+                      <div className="settings-remittance-head">
+                        <i className="fa-solid fa-building-columns" aria-hidden="true" style={{ color: '#4f46e5' }} />
+                        <span>Bank Account</span>
+                      </div>
                       <div style={styles.remittanceItem}>
                         <strong>Bank:</strong> {businessInfo.bank_name || 'Not configured'}
                       </div>
@@ -1852,14 +2169,17 @@ export default function Settings({
                       </div>
                       <div style={styles.remittanceItem}>
                         <strong>Account Number:</strong>{' '}
-                        <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
+                        <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: '#0f172a' }}>
                           {businessInfo.account_number || '—'}
                         </span>
                       </div>
                     </div>
 
-                    <div style={styles.remittanceBox}>
-                      <div style={styles.remittanceTitle}>📱 Mobile Money</div>
+                    <div className="settings-remittance-card" style={{ ...styles.remittanceBox, borderTop: '3px solid #16a34a' }}>
+                      <div className="settings-remittance-head">
+                        <i className="fa-solid fa-mobile-screen-button" aria-hidden="true" style={{ color: '#16a34a' }} />
+                        <span>Mobile Money</span>
+                      </div>
                       <div style={styles.remittanceItem}>
                         <strong>Number:</strong> {businessInfo.mobile_money_number || 'Not configured'}
                       </div>
@@ -1868,8 +2188,11 @@ export default function Settings({
                       </div>
                     </div>
 
-                    <div style={styles.remittanceBox}>
-                      <div style={styles.remittanceTitle}>⚖️ Terms &amp; Tax</div>
+                    <div className="settings-remittance-card" style={{ ...styles.remittanceBox, borderTop: '3px solid #0891b2' }}>
+                      <div className="settings-remittance-head">
+                        <i className="fa-solid fa-scale-balanced" aria-hidden="true" style={{ color: '#0891b2' }} />
+                        <span>Terms &amp; Tax</span>
+                      </div>
                       <div style={styles.remittanceItem}>
                         <strong>TIN / VAT:</strong> {businessInfo.tin || '—'}
                       </div>
@@ -1881,103 +2204,21 @@ export default function Settings({
 
                   {businessInfo.invoice_notes && (
                     <div style={styles.notesBox}>
-                      <span style={{ fontWeight: 700, color: '#334155' }}>Default Notes: </span>
+                      <span style={{ fontWeight: 700, color: '#0f172a' }}>Default Notes: </span>
                       {businessInfo.invoice_notes}
                     </div>
                   )}
                 </div>
               </div>
-
-              {/* Card 4: Active Modules Quick Preview */}
-              {isOwner && (
-                <div style={{ ...styles.infoCard, gridColumn: 'span 2' }}>
-                  <div style={styles.infoCardHeader}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 18 }}>🧩</span>
-                      <h3 style={styles.infoCardTitle}>System Feature Modules</h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleTabClick('modules')}
-                      style={{
-                        background: '#ede9fe',
-                        border: '1px solid #ddd6fe',
-                        color: '#6d28d9',
-                        padding: '4px 12px',
-                        borderRadius: '6px',
-                        fontSize: '12px',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ⚙️ Manage Modules ({activeModulesCount}/{SYSTEM_MODULES.length} Active)
-                    </button>
-                  </div>
-                  <div style={styles.infoCardBody}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {SYSTEM_MODULES.map(m => {
-                        const active = isModuleActive(m.id);
-                        return (
-                          <span
-                            key={m.id}
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '5px 12px',
-                              borderRadius: '20px',
-                              fontSize: '12px',
-                              fontWeight: 600,
-                              background: active ? '#ecfdf5' : '#f1f5f9',
-                              color: active ? '#065f46' : '#94a3b8',
-                              border: active ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
-                            }}
-                          >
-                            <span>{m.icon}</span>
-                            <span>{m.name}</span>
-                            <span>{active ? '✓' : '—'}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-              {/* Card 5: Receipt & Invoice Color Theme */}
-              <div style={{ ...styles.infoCard, gridColumn: 'span 2' }}>
-                <div style={styles.infoCardHeader}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 18 }}>🎨</span>
-                    <h3 style={styles.infoCardTitle}>Receipt &amp; Invoice Color Theme</h3>
-                  </div>
-                  <span style={styles.badgeSecondary}>Document Styling</span>
-                </div>
-                <div style={styles.infoCardBody}>
-                  {(() => {
-                    const currentTheme = getReceiptTheme(businessInfo.receipt_color || 'rose');
-                    return (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', padding: '8px 16px', borderRadius: '8px', background: currentTheme.light, border: `1.5px solid ${currentTheme.border}` }}>
-                        <span style={{ width: 14, height: 14, borderRadius: '50%', background: currentTheme.primary, display: 'inline-block' }}></span>
-                        <span style={{ fontWeight: 700, color: currentTheme.dark, fontSize: '13px' }}>{currentTheme.name}</span>
-                        <span style={{ fontSize: '12px', color: '#64748b' }}>— {currentTheme.description}</span>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-            </div>
+            )}
 
             <div style={styles.footerNote}>
               <span>
-                Last updated: {businessInfo.updated_at ? new Date(businessInfo.updated_at).toLocaleDateString('en-GB', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                }) : 'Recently'}
+                Last updated: {businessInfo.updated_at ? formatDateTime(businessInfo.updated_at, 'Recently') : 'Recently'}
               </span>
-              <span>All business updates reflect across dashboard headers, receipts, and invoices.</span>
+              {activeTab !== 'contacts' && (
+                <span>All business updates reflect across dashboard headers, receipts, and invoices.</span>
+              )}
             </div>
           </div>
         )
@@ -1987,161 +2228,158 @@ export default function Settings({
           TAB: SUBSCRIPTION & BILLING (NEXUMPAY)
          ══════════════════════════════════════════ */}
       {activeTab === 'subscription' && (
-        <div style={styles.sectionCard}>
-          <div style={{ ...styles.cardHeader, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-            <div>
-              <h2 style={styles.cardTitle}>💳 Subscription &amp; Billing (NexumPay)</h2>
-              <p style={styles.cardSubtitle}>
-                Upgrade or renew your StockPro subscription instantly with MTN Mobile Money or Airtel Money
-              </p>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{
-                fontSize: '12px',
-                fontWeight: '700',
-                padding: '4px 10px',
-                borderRadius: '6px',
-                background: activeStatus === 'ACTIVE' ? '#ecfdf5' : '#fef3c7',
-                color: activeStatus === 'ACTIVE' ? '#047857' : '#92400e',
-                border: activeStatus === 'ACTIVE' ? '1px solid #a7f3d0' : '1px solid #fde68a',
-              }}>
-                Current Tier: {activePlanKey.toUpperCase()} ({activeStatus})
-              </span>
-              {remainingSubscriptionDays > 0 && (
-                <span
-                  data-testid="settings-remaining-days"
-                  style={{
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    background: '#eef2ff',
-                    color: '#3730a3',
-                    border: '1px solid #c7d2fe',
-                  }}
-                >
-                  {remainingSubscriptionDays} {remainingSubscriptionDays === 1 ? 'day' : 'days'} left
+        <div
+          className="settings-section-card settings-sub-shell"
+          data-testid="settings-subscription-view"
+          style={styles.sectionCard}
+        >
+          <div className="settings-card-header settings-sub-header" style={styles.cardHeader}>
+            <div className="settings-sub-header-top">
+              <div className="settings-sub-title-block">
+                <span className="settings-card-fa-badge" style={{ background: '#fffbeb', color: '#d97706', borderColor: '#fde68a', marginTop: 2 }}>
+                  <i className="fa-solid fa-crown" aria-hidden="true" />
                 </span>
-              )}
-            </div>
-          </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <h2 style={styles.cardTitle}>Subscription &amp; Billing (NexumPay)</h2>
+                  <p style={styles.cardSubtitle}>
+                    Upgrade or renew your Catalog Plus subscription instantly with MTN Mobile Money or Airtel Money.
+                  </p>
+                </div>
+              </div>
 
-        <div style={{ padding: '24px' }}>
-          {/* Billing Cycle Toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-            <div style={{ fontSize: '13.5px', color: '#475569' }}>
-              Select a plan below to open the <strong>NexumPay Checkout</strong> window and authorize payment on your phone.
-            </div>
-            <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: '6px', overflow: 'hidden' }}>
-              <button
-                type="button"
-                onClick={() => setBillingCycle('monthly')}
-                style={{
-                  padding: '6px 14px',
-                  fontSize: '12.5px',
-                  fontWeight: '600',
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: billingCycle === 'monthly' ? '#071629' : '#ffffff',
-                  color: billingCycle === 'monthly' ? '#ffffff' : '#475569',
-                }}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle('annual')}
-                style={{
-                  padding: '6px 14px',
-                  fontSize: '12.5px',
-                  fontWeight: '600',
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: billingCycle === 'annual' ? '#071629' : '#ffffff',
-                  color: billingCycle === 'annual' ? '#ffffff' : '#475569',
-                }}
-              >
-                Annual (Save 15%)
-              </button>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
-            {Object.values(NEXUMPAY_PLANS).map((plan) => {
-              const isCurrent = activePlanKey === plan.id && activeStatus === 'ACTIVE';
-              const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
-
-              return (
-                <div
-                  key={plan.id}
+              <div className="settings-sub-status-row">
+                <span
+                  data-testid="settings-current-tier-badge"
+                  className="settings-sub-status-badge"
                   style={{
-                    border: plan.id === 'business_plus' ? '2px solid #071629' : '1px solid #cbd5e1',
                     borderRadius: 0,
-                    padding: '22px',
-                    background: '#ffffff',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
+                    background: activeStatus === 'ACTIVE' ? '#ecfdf5' : '#fef3c7',
+                    color: activeStatus === 'ACTIVE' ? '#047857' : '#92400e',
+                    border: activeStatus === 'ACTIVE' ? '1px solid #a7f3d0' : '1px solid #fde68a',
                   }}
                 >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#800020', letterSpacing: '0.06em' }}>
-                        {plan.badge}
-                      </span>
-                      {isCurrent && (
-                        <span style={{ fontSize: '11px', fontWeight: '700', background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '4px' }}>
-                          Active Plan
-                        </span>
-                      )}
-                    </div>
-                    <h3 style={{ fontSize: '19px', fontWeight: '800', color: '#071629', margin: '0 0 6px' }}>
-                      {plan.name}
-                    </h3>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px', lineHeight: 1.45 }}>
-                      {plan.tagline}
-                    </p>
-                    <div style={{ padding: '12px 0', borderTop: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', marginBottom: '16px' }}>
-                      <span style={{ fontSize: '24px', fontWeight: '800', color: '#071629', fontFamily: 'monospace' }}>
-                        {formatUgx(price)}
-                      </span>
-                      <span style={{ fontSize: '12.5px', color: '#64748b', marginLeft: '6px' }}>
-                        {billingCycle === 'annual' ? '/ year' : '/ month'}
-                      </span>
-                    </div>
-                    <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {plan.features.slice(0, 5).map((feat, i) => (
-                        <li key={i} style={{ fontSize: '12.5px', color: '#334155', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ color: '#059669', fontWeight: '800' }}>✓</span>
-                          <span>{feat}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutPlan(plan.id)}
+                  <i className="fa-solid fa-circle-check" aria-hidden="true" style={{ fontSize: 11 }} />
+                  <span>Current Tier: {activePlanKey.toUpperCase()} ({activeStatus})</span>
+                </span>
+                {remainingSubscriptionDays > 0 && (
+                  <span
+                    data-testid="settings-remaining-days"
+                    className="settings-sub-status-badge"
                     style={{
-                      width: '100%',
-                      padding: '11px 16px',
-                      background: plan.id === 'business' ? '#800020' : '#071629',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '6px',
-                      fontSize: '13.5px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
+                      borderRadius: 0,
+                      background: '#eef2ff',
+                      color: '#3730a3',
+                      border: '1px solid #c7d2fe',
                     }}
                   >
-                    {isCurrent ? `Renew ${plan.name} via NexumPay` : `Subscribe to ${plan.name}`}
-                  </button>
-                </div>
-              );
-            })}
+                    <i className="fa-regular fa-clock" aria-hidden="true" style={{ fontSize: 11 }} />
+                    <span>
+                      {remainingSubscriptionDays} {remainingSubscriptionDays === 1 ? 'day' : 'days'} left
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-sub-body">
+            {/* Billing Cycle Toggle */}
+            <div className="settings-sub-cycle-bar">
+              <div className="settings-sub-cycle-copy">
+                Select a plan below to open <strong>NexumPay Checkout</strong> and authorize payment on your phone.
+              </div>
+              <div className="settings-sub-cycle-toggle" data-testid="settings-billing-cycle-toggle">
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`settings-sub-cycle-btn ${billingCycle === 'monthly' ? 'active' : ''}`}
+                  style={{ borderRadius: 0 }}
+                >
+                  Monthly
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('annual')}
+                  className={`settings-sub-cycle-btn ${billingCycle === 'annual' ? 'active' : ''}`}
+                  style={{ borderRadius: 0 }}
+                >
+                  Annual (Save 15%)
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-sub-plans-grid" data-testid="settings-sub-plans-grid">
+              {Object.values(NEXUMPAY_PLANS).map((plan) => {
+                const isCurrent = activePlanKey === plan.id && activeStatus === 'ACTIVE';
+                const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+                const topAccent = isCurrent
+                  ? '#059669'
+                  : plan.id === 'business'
+                    ? '#800020'
+                    : '#071629';
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`settings-sub-plan-card ${isCurrent ? 'is-current' : ''}`}
+                    data-testid={`settings-plan-card-${plan.id}`}
+                    style={{
+                      border: isCurrent
+                        ? '1.5px solid #059669'
+                        : plan.id === 'business_plus'
+                          ? '1.5px solid #071629'
+                          : '1px solid #cbd5e1',
+                      borderTop: `3px solid ${topAccent}`,
+                      borderRadius: 0,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className="settings-sub-plan-eyebrow">
+                        <span className="settings-sub-plan-badge">{plan.badge}</span>
+                        {isCurrent && (
+                          <span className="settings-sub-active-pill" style={{ borderRadius: 0 }}>
+                            Active Plan
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="settings-sub-plan-name">{plan.name}</h3>
+                      <p className="settings-sub-plan-tagline">{plan.tagline}</p>
+
+                      <div className="settings-sub-price-row">
+                        <span className="settings-sub-price-amount">{formatUgx(price)}</span>
+                        <span className="settings-sub-price-period">
+                          {billingCycle === 'annual' ? '/ year' : '/ month'}
+                        </span>
+                      </div>
+
+                      <ul className="settings-sub-features">
+                        {plan.features.slice(0, 5).map((feat, i) => (
+                          <li key={i} className="settings-sub-feature-item">
+                            <i className="fa-solid fa-check" aria-hidden="true" style={{ color: '#059669', fontSize: 11, marginTop: 3, flexShrink: 0 }} />
+                            <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutPlan(plan.id)}
+                      className="settings-sub-cta-btn"
+                      style={{
+                        background: plan.id === 'business' ? '#800020' : '#071629',
+                        color: '#ffffff',
+                        borderRadius: 0,
+                      }}
+                    >
+                      {isCurrent ? `Renew ${plan.name} via NexumPay` : `Subscribe to ${plan.name}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
       )}
 
       {/* NexumPay Checkout Modal */}
@@ -2169,6 +2407,8 @@ const styles = {
   container: {
     padding: '28px 24px',
     maxWidth: '1020px',
+    width: '100%',
+    boxSizing: 'border-box',
     margin: '0 auto',
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
     color: '#0f172a',
@@ -2191,6 +2431,37 @@ const styles = {
     borderTop: '3px solid #4f46e5',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
+  },
+  settingsHero: {
+    background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
+    borderRadius: 0,
+    padding: '28px 32px',
+    marginBottom: '26px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
+  },
+  settingsHeroEyebrow: {
+    margin: '0 0 4px',
+    fontSize: '11px',
+    fontWeight: '700',
+    color: '#94a3b8',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+  },
+  settingsHeroTitle: {
+    margin: '0 0 6px',
+    fontSize: '24px',
+    fontWeight: '700',
+    color: '#f8fafc',
+    letterSpacing: '-0.3px',
+  },
+  settingsHeroSubtitle: {
+    margin: 0,
+    fontSize: '13.5px',
+    color: '#cbd5e1',
+    lineHeight: 1.5,
   },
   header: {
     display: 'flex',
@@ -2330,6 +2601,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '6px',
+    minWidth: 0,
   },
   label: {
     fontSize: '13px',
@@ -2341,8 +2613,11 @@ const styles = {
     fontWeight: '700',
   },
   input: {
+    width: '100%',
+    minWidth: 0,
+    boxSizing: 'border-box',
     padding: '9px 13px',
-    borderRadius: '8px',
+    borderRadius: 0,
     border: '1px solid #cbd5e1',
     fontSize: '14px',
     color: '#0f172a',
@@ -2351,8 +2626,11 @@ const styles = {
     transition: 'border-color 0.15s ease',
   },
   textarea: {
+    width: '100%',
+    minWidth: 0,
+    boxSizing: 'border-box',
     padding: '10px 13px',
-    borderRadius: '8px',
+    borderRadius: 0,
     border: '1px solid #cbd5e1',
     fontSize: '14px',
     color: '#0f172a',
@@ -2405,7 +2683,7 @@ const styles = {
     alignItems: 'center',
     gap: '8px',
     padding: '8px 16px',
-    borderRadius: '8px',
+    borderRadius: 0,
     background: '#f1f5f9',
     color: '#1e293b',
     fontSize: '13px',
@@ -2432,7 +2710,7 @@ const styles = {
     background: '#ede9fe',
     color: '#6d28d9',
     padding: '2px 7px',
-    borderRadius: '10px',
+    borderRadius: 0,
     textTransform: 'uppercase',
   },
   subTab: {
@@ -2442,7 +2720,7 @@ const styles = {
     padding: '6px 14px',
     fontSize: '12px',
     fontWeight: '600',
-    borderRadius: '6px',
+    borderRadius: 0,
     cursor: 'pointer',
   },
   subTabActive: {
@@ -2452,7 +2730,7 @@ const styles = {
     padding: '6px 14px',
     fontSize: '12px',
     fontWeight: '600',
-    borderRadius: '6px',
+    borderRadius: 0,
     cursor: 'pointer',
   },
   sigUploadContainer: {
@@ -2462,19 +2740,21 @@ const styles = {
     flexWrap: 'wrap',
     background: '#f8fafc',
     padding: '16px',
-    borderRadius: '10px',
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
   },
   sigPreviewBox: {
     minWidth: '220px',
+    maxWidth: '100%',
     height: '110px',
-    borderRadius: '8px',
+    borderRadius: 0,
     border: '1px solid #cbd5e1',
     background: '#ffffff',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     padding: '12px',
+    boxSizing: 'border-box',
   },
   sigSpecimenLine: {
     borderBottom: '1.5px solid #94a3b8',
@@ -2491,8 +2771,10 @@ const styles = {
   canvasContainer: {
     background: '#f8fafc',
     border: '1px solid #e2e8f0',
-    borderRadius: '10px',
+    borderRadius: 0,
     padding: '16px',
+    boxSizing: 'border-box',
+    maxWidth: '100%',
   },
   canvasSmallBtn: {
     background: '#ffffff',
@@ -2501,7 +2783,7 @@ const styles = {
     fontSize: '12px',
     fontWeight: '600',
     padding: '4px 10px',
-    borderRadius: '6px',
+    borderRadius: 0,
     cursor: 'pointer',
   },
   canvasApplyBtn: {
@@ -2511,20 +2793,25 @@ const styles = {
     fontSize: '12px',
     fontWeight: '600',
     padding: '4px 12px',
-    borderRadius: '6px',
+    borderRadius: 0,
     cursor: 'pointer',
   },
   canvasWrapper: {
     position: 'relative',
     background: '#ffffff',
-    borderRadius: '8px',
+    borderRadius: 0,
     border: '1.5px solid #cbd5e1',
-    display: 'inline-block',
+    display: 'block',
+    width: '100%',
+    maxWidth: '440px',
     cursor: 'crosshair',
     overflow: 'hidden',
+    boxSizing: 'border-box',
   },
   canvas: {
     display: 'block',
+    width: '100%',
+    height: '140px',
     touchAction: 'none',
   },
   canvasBaseline: {
@@ -2547,7 +2834,7 @@ const styles = {
     border: 'none',
     width: '36px',
     height: '36px',
-    borderRadius: '8px',
+    borderRadius: 0,
     cursor: 'pointer',
     fontSize: '14px',
     display: 'flex',
@@ -2560,16 +2847,18 @@ const styles = {
     padding: '16px',
     background: '#f8fafc',
     border: '1px dashed #cbd5e1',
-    borderRadius: '8px',
+    borderRadius: 0,
     textAlign: 'center',
   },
   formBottomBar: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '12px',
     padding: '16px 20px',
     background: '#ffffff',
-    borderRadius: '12px',
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
     boxShadow: '0 2px 4px rgba(0,0,0,0.03)',
   },
@@ -2612,7 +2901,7 @@ const styles = {
     fontSize: '11px',
     fontWeight: '700',
     padding: '2px 8px',
-    borderRadius: '6px',
+    borderRadius: 0,
     fontVariantNumeric: 'tabular-nums',
   },
   heroTagline: {
@@ -2680,7 +2969,7 @@ const styles = {
     fontSize: '11px',
     fontWeight: '700',
     padding: '2px 8px',
-    borderRadius: '12px',
+    borderRadius: 0,
   },
   badgeWarning: {
     background: '#fffbeb',
@@ -2689,7 +2978,7 @@ const styles = {
     fontSize: '11px',
     fontWeight: '700',
     padding: '2px 8px',
-    borderRadius: '12px',
+    borderRadius: 0,
   },
   badgeSecondary: {
     background: '#f1f5f9',
@@ -2697,7 +2986,7 @@ const styles = {
     fontSize: '11px',
     fontWeight: '600',
     padding: '2px 8px',
-    borderRadius: '12px',
+    borderRadius: 0,
   },
   signatureSpecimenCard: {
     background: '#f8fafc',
@@ -2761,11 +3050,13 @@ const styles = {
   notesBox: {
     marginTop: '16px',
     padding: '12px 14px',
-    borderRadius: '8px',
+    borderRadius: 0,
     background: '#eff6ff',
     border: '1px solid #bfdbfe',
-    fontSize: '12px',
+    fontSize: '12.5px',
     color: '#1e40af',
+    lineHeight: 1.55,
+    wordBreak: 'break-word',
   },
   footerNote: {
     display: 'flex',
@@ -2803,7 +3094,7 @@ const styles = {
   moduleIconBox: {
     width: '44px',
     height: '44px',
-    borderRadius: '10px',
+    borderRadius: 0,
     border: '1px solid #e2e8f0',
     display: 'flex',
     alignItems: 'center',

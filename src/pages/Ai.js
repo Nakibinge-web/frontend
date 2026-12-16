@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import styles from '../styles/dashboardStyles';
 import { API_URL } from '../config/api';
+import { formatDateTime } from '../utils/dateFormat';
 
 const WELCOME_MESSAGE = {
   id: 'welcome',
@@ -25,9 +26,7 @@ function formatChatRow(row) {
 
 function formatChatTime(iso) {
   if (!iso) return '';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(iso, '');
 }
 
 function AiTab({ token, data, user }) {

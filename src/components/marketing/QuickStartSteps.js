@@ -18,7 +18,7 @@ const STEPS = [
   {
     step: '3',
     label: 'STEP 03',
-    title: 'Start Selling using the StockPro POS',
+    title: 'Start Selling using the Catalog Plus POS',
     desc: 'Make sales at the POS, store clean printable receipts and track your daily profit margin in real time',
   },
   {

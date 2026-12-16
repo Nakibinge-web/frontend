@@ -352,7 +352,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
             )}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-                {user.tenant?.name || 'StockPro'}
+                {user.tenant?.name || 'Catalog Plus'}
               </span>
               <span style={{ fontSize: 11, color: '#64748b', fontWeight: 500, letterSpacing: '0.01em' }}>
                 {user.tenant?.name ? 'Inventory & Sales' : 'Enterprise'}
@@ -12079,7 +12079,7 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
   };
 
   const tenant = user?.tenant || {};
-  const businessName = tenant.name || user?.name || 'StockPro';
+  const businessName = tenant.name || user?.name || 'Catalog Plus';
   const businessPhone = tenant.contacts && tenant.contacts.length > 0
     ? tenant.contacts.map(c => c.number).join(' / ')
     : (tenant.phone || user?.phone || '');

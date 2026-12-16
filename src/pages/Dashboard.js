@@ -25,7 +25,24 @@ import Settings from './Settings';
 import DeveloperPortal from '../developer/DeveloperPortal';
 import { isDeveloper } from '../developer/developerPermissions';
 import { API_URL as API } from '../config/api';
+import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
+import { formatDate, formatDateTime } from '../utils/dateFormat';
 import SubscriptionExpiredScreen from '../components/SubscriptionExpiredScreen';
+import { usePwa } from '../hooks/usePwa';
+import PwaInstallControl from '../components/pwa/PwaInstallControl';
+import OfflineStatusBar from '../components/pwa/OfflineStatusBar';
+import OnlineOnlyGate from '../components/pwa/OnlineOnlyGate';
+import {
+  OFFLINE_QUEUE_EVENT,
+  applyPendingOutboxToSnapshot,
+  getOfflineOutbox,
+  isBrowserOffline,
+  isNetworkError,
+  loadDashboardSnapshot,
+  removeOfflineOperation,
+  saveDashboardSnapshot,
+} from '../utils/offlineStore';
+import { syncOfflineQueue } from '../utils/offlineSync';
 import {
   computeExtendedSubscriptionExpiry,
   isTenantSubscriptionExpired,
@@ -54,6 +71,23 @@ const VALID_TABS = [
   'users',
   'settings'
 ];
+
+const OFFLINE_ALLOWED_TABS = new Set(['overview', 'pos', 'products', 'categories']);
+
+const ONLINE_ONLY_TAB_LABELS = {
+  suppliers: 'Suppliers',
+  customers: 'Customers (CRM)',
+  sales: 'Sales History',
+  invoices: 'Invoices',
+  quotations: 'Quotations',
+  purchases: 'Purchases',
+  'stock-movements': 'Stock Movements',
+  reports: 'Analytics & Reports',
+  ai: 'AI Assistant',
+  users: 'User Control',
+  settings: 'System Settings',
+  modules: 'Modules',
+};
 
 function getTabFromPath() {
   if (typeof window === 'undefined') return 'overview';
@@ -165,7 +199,7 @@ function getSubscriptionBadge(tenant) {
       variant: 'warning',
       text: `${planTitle}>>${diffDays} days left`,
       shortText: `${planTitle}>>${diffDays}d left`,
-      subText: `Expires on ${expiryDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}. Click to manage.`,
+      subText: `Expires on ${formatDate(expiryDate)}. Click to manage.`,
     };
   }
 
@@ -173,7 +207,7 @@ function getSubscriptionBadge(tenant) {
     variant: 'active',
     text: `${planTitle}>>${diffDays} days left`,
     shortText: `${planTitle}>>${diffDays}d left`,
-    subText: `Valid until ${expiryDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}. Click to manage.`,
+    subText: `Valid until ${formatDate(expiryDate)}. Click to manage.`,
   };
 }
 
@@ -213,12 +247,16 @@ function getPillColors(variant) {
 
 export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [activeTab, setActiveTabState] = useState(getTabFromPath);
-  const [settingsInitialTab, setSettingsInitialTab] = useState('branding');
+  const [settingsInitialTab, setSettingsInitialTab] = useState('hub');
+  const [settingsResetKey, setSettingsResetKey] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [viewDevPortal, setViewDevPortal] = useState(false);
   const [subscriptionBlock, setSubscriptionBlock] = useState(null);
   const [, setExpiryCheckTick] = useState(0);
   const { toasts, toast, remove } = useToast();
+  const { isOnline, updateAvailable, applyUpdate } = usePwa();
+  const [outboxItems, setOutboxItems] = useState([]);
+  const [syncingOffline, setSyncingOffline] = useState(false);
 
   const canAccessDeveloperPortal = isDeveloper(user);
   const hasDevRole = hasDeveloperRole(user);
@@ -235,9 +273,9 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const subBadge = getSubscriptionBadge(user?.tenant);
   const pillColors = subBadge ? getPillColors(subBadge.variant) : null;
 
-  // Sync latest user/tenant profile from server on mount
+  // Sync latest user/tenant profile from server on mount (online only)
   useEffect(() => {
-    if (!token) return;
+    if (!token || !isOnline || isBrowserOffline()) return;
     fetch(`${API}/users/me`, {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -273,7 +311,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         }
       })
       .catch(() => {});
-  }, [token, onUserUpdate]);
+  }, [token, isOnline, onUserUpdate]);
 
   // Lock active session immediately when subscription expires while open
   useEffect(() => {
@@ -407,7 +445,45 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [searchResults, setSearchResults] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
 
+  const refreshOutbox = useCallback(async () => {
+    if (!user?.tenant_id) return [];
+    const items = await getOfflineOutbox(user.tenant_id);
+    setOutboxItems(items);
+    return items;
+  }, [user?.tenant_id]);
+
+  useEffect(() => {
+    refreshOutbox();
+    const handleQueueChange = () => {
+      refreshOutbox();
+    };
+    window.addEventListener(OFFLINE_QUEUE_EVENT, handleQueueChange);
+    return () => window.removeEventListener(OFFLINE_QUEUE_EVENT, handleQueueChange);
+  }, [refreshOutbox]);
+
+  const hydrateFromOfflineCache = useCallback(async () => {
+    const [snapshot, pending] = await Promise.all([
+      loadDashboardSnapshot(user.tenant_id),
+      getOfflineOutbox(user.tenant_id),
+    ]);
+    setOutboxItems(pending);
+    const merged = applyPendingOutboxToSnapshot(snapshot, pending);
+    setData(merged);
+    setError(null);
+    return merged;
+  }, [user.tenant_id]);
+
   const fetchData = useCallback(async () => {
+    if (!isOnline || isBrowserOffline()) {
+      setLoading(true);
+      try {
+        await hydrateFromOfflineCache();
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     try {
       setLoading(true);
       const headers = {
@@ -464,7 +540,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         safeJson(stockMovementsRes),
       ]);
 
-      setData({
+      const freshSnapshot = {
         products: products.data || [],
         categories: categories.data || [],
         suppliers: suppliers.data || [],
@@ -479,18 +555,104 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           totalPurchases: (purchases.data || []).reduce((sum, purchase) => sum + parseFloat(purchase.total_amount || 0), 0),
           lowStockCount: (products.data || []).filter(p => p.stock <= (p.reorder_level || 10)).length
         }
-      });
+      };
+
+      // Cache latest server snapshot in IndexedDB for offline POS/Products/Categories
+      saveDashboardSnapshot(user.tenant_id, freshSnapshot).catch(() => {});
+
+      const pendingOutbox = await getOfflineOutbox(user.tenant_id);
+      setOutboxItems(pendingOutbox);
+
+      setData(
+        pendingOutbox.length > 0
+          ? applyPendingOutboxToSnapshot(freshSnapshot, pendingOutbox)
+          : freshSnapshot
+      );
       setError(null);
     } catch (err) {
-      setError('Failed to load dashboard data');
-      console.error('Dashboard error:', err);
+      if (isNetworkError(err) || !isOnline || isBrowserOffline()) {
+        await hydrateFromOfflineCache();
+      } else {
+        setError('Failed to load dashboard data');
+        console.error('Dashboard error:', err);
+      }
     } finally {
       setLoading(false);
     }
-  }, [user, token]);
+  }, [user, token, isOnline, hydrateFromOfflineCache]);
+
+  const runOfflineSync = useCallback(async ({ includeFailed = false, silent = false } = {}) => {
+    if (!token || !user?.tenant_id || !isOnline || isBrowserOffline()) return null;
+
+    setSyncingOffline(true);
+    try {
+      const result = await syncOfflineQueue({
+        tenantId: user.tenant_id,
+        token,
+        apiUrl: API,
+        includeFailed,
+      });
+
+      const remaining = await refreshOutbox();
+
+      if (result.synced > 0) {
+        toast.success(
+          'Offline changes synced',
+          `${result.synced} offline item${result.synced === 1 ? '' : 's'} synced to server.`
+        );
+        await fetchData();
+      } else if (result.failed > 0 && !silent) {
+        toast.error(
+          'Some offline items failed to sync',
+          `Review ${result.failed} item${result.failed === 1 ? '' : 's'} in the offline sync queue.`
+        );
+      } else if (!silent && remaining.length === 0 && !result.stoppedOffline) {
+        toast.success('Up to date', 'No pending offline changes.');
+      }
+
+      return result;
+    } finally {
+      setSyncingOffline(false);
+    }
+  }, [token, user?.tenant_id, isOnline, refreshOutbox, toast, fetchData]);
+
+  const handleDiscardOfflineItem = useCallback(async (opId) => {
+    if (!user?.tenant_id) return;
+    await removeOfflineOperation(opId, user.tenant_id);
+    if (!isOnline || isBrowserOffline()) {
+      await hydrateFromOfflineCache();
+    } else {
+      await fetchData();
+    }
+    toast.success('Item removed', 'The failed offline item was discarded from the queue.');
+  }, [user?.tenant_id, isOnline, hydrateFromOfflineCache, fetchData, toast]);
+
+  // Automatically sync pending offline operations whenever connection returns
+  useEffect(() => {
+    if (!isOnline || !token || !user?.tenant_id || isSubscriptionBlocked) return undefined;
+
+    let cancelled = false;
+    getOfflineOutbox(user.tenant_id).then((items) => {
+      if (cancelled) return;
+      const hasPending = items.some((i) => i.status === 'pending');
+      if (hasPending) {
+        runOfflineSync({ includeFailed: false, silent: true });
+      }
+    });
+
+    const handleSwSync = () => {
+      runOfflineSync({ includeFailed: false, silent: true });
+    };
+    window.addEventListener('stockpro_offline_sync_request', handleSwSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('stockpro_offline_sync_request', handleSwSync);
+    };
+  }, [isOnline, token, user?.tenant_id, isSubscriptionBlocked, runOfflineSync]);
 
   // Lightweight refresh for notifications only (doesn't show loading spinner)
   const refreshNotifications = useCallback(async () => {
+    if (!isOnline || isBrowserOffline()) return;
     try {
       const headers = {
         'Authorization': `Bearer ${token}`,
@@ -544,7 +706,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       console.error('Failed to refresh notifications:', err);
       // Silent fail - don't disrupt user experience
     }
-  }, [user.tenant_id, token]);
+  }, [user.tenant_id, token, isOnline]);
 
   const handleAddProduct = (newProductOrArray) => {
     const addedList = Array.isArray(newProductOrArray) ? newProductOrArray : [newProductOrArray];
@@ -725,7 +887,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   // Global background report automation scheduler so scheduled/looped reports
   // execute on time regardless of which Dashboard tab is currently active.
   useEffect(() => {
-    if (!token || isSubscriptionBlocked || !reportsModuleEnabled || !canRunReportAutomation) {
+    if (!token || !isOnline || isBrowserOffline() || isSubscriptionBlocked || !reportsModuleEnabled || !canRunReportAutomation) {
       return undefined;
     }
 
@@ -844,7 +1006,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       window.removeEventListener('report_preferences_updated', handlePrefsUpdated);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, isSubscriptionBlocked, reportsModuleEnabled, canRunReportAutomation]);
+  }, [token, isOnline, isSubscriptionBlocked, reportsModuleEnabled, canRunReportAutomation]);
 
   const menuGroups = [
     {
@@ -879,13 +1041,32 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       items: [
         ...(isModuleEnabled('ai') ? [{ id: 'ai', label: 'AI Assistant', icon: '🤖' }] : []),
         ...(isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view') ? [{ id: 'users', label: 'User Control', icon: '🔑' }] : []),
-        ...(isOwner || hasDevRole ? [{ id: 'modules', label: 'Modules', icon: '🧩' }] : []),
         { id: 'settings', label: 'System Settings', icon: '⚙️' }
       ]
     }
   ];
 
   if (viewDevPortal && canAccessDeveloperPortal) {
+    if (!isOnline) {
+      return (
+        <div style={{ padding: 24, minHeight: '100vh', background: '#f8fafc' }}>
+          <OnlineOnlyGate
+            featureName="Developer Portal"
+            onNavigate={(tab) => {
+              setViewDevPortal(false);
+              setActiveTab(tab);
+            }}
+            onAddProduct={() => {
+              setViewDevPortal(false);
+              openAddProductModal();
+            }}
+            canSell={isModuleEnabled('pos') && hasPermission('sales.create')}
+            canAddProduct={isModuleEnabled('products') && hasPermission('products.create')}
+            canViewCategories={isModuleEnabled('categories') && hasPermission('categories.view')}
+          />
+        </div>
+      );
+    }
     return (
       <DeveloperPortal
         user={user}
@@ -939,39 +1120,26 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
           {/* Clean enterprise brand badge matching login */}
           <div className="header-brand" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            {user.tenant?.logo_url ? (
-              <img
-                src={user.tenant.logo_url}
-                alt={`${user.tenant?.name || 'Business'} logo`}
-                className="header-brand-logo"
-                style={{
-                  width: 32, height: 32, objectFit: 'contain',
-                  borderRadius: 0, flexShrink: 0,
-                  border: '1px solid #e2e8f0',
-                  background: '#ffffff'
-                }}
-              />
-            ) : (
-              <div
-                className="header-brand-logo"
-                style={{
-                  width: 32, height: 32,
-                  backgroundColor: '#4f46e5', color: '#ffffff',
-                  borderRadius: 0, display: 'flex', alignItems: 'center',
-                  justifyContent: 'center', flexShrink: 0,
-                  boxShadow: '0 1px 3px rgba(79, 70, 229, 0.3)'
-                }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                  <line x1="12" y1="22.08" x2="12" y2="12" />
-                </svg>
-              </div>
-            )}
+            <img
+              src={getAppLogoUrl(user?.tenant)}
+              alt={`${user.tenant?.name || 'Business'} logo`}
+              className="header-brand-logo"
+              style={{
+                width: 32, height: 32, objectFit: 'contain',
+                borderRadius: 0, flexShrink: 0,
+                border: '1px solid #e2e8f0',
+                background: '#ffffff',
+                padding: 2,
+              }}
+              onError={(e) => {
+                if (!e.currentTarget.src.endsWith(DEFAULT_APP_LOGO)) {
+                  e.currentTarget.src = DEFAULT_APP_LOGO;
+                }
+              }}
+            />
             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <span className="header-brand-name" style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user.tenant?.name || 'StockPro'}
+                {user.tenant?.name || 'Catalog Plus'}
               </span>
               {!user.tenant?.name && (
                 <span className="header-brand-subtitle" style={{ fontSize: 11, color: '#64748b', fontWeight: 500, letterSpacing: '0.01em' }}>
@@ -1287,7 +1455,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                           </span>
                         </div>
                         <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>
-                          {new Date(sale.sale_date || sale.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                          {formatDateTime(sale.sale_date || sale.created_at)}
                         </p>
                       </div>
                     ))}
@@ -1319,7 +1487,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                           </span>
                         </div>
                         <p style={{ margin: 0, fontSize: 11, color: '#64748b' }}>
-                          {new Date(purchase.purchase_date || purchase.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                          {formatDate(purchase.purchase_date || purchase.created_at)}
                         </p>
                       </div>
                     ))}
@@ -1359,7 +1527,13 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               variant="primary"
               size="sm"
               className="header-dev-btn"
-              onClick={() => setViewDevPortal(true)}
+              onClick={() => {
+                if (!isOnline) {
+                  toast.error('Online required', 'Developer Portal requires an internet connection.');
+                  return;
+                }
+                setViewDevPortal(true);
+              }}
               style={{ backgroundColor: '#4338ca', borderColor: '#4338ca', whiteSpace: 'nowrap', borderRadius: 0 }}
             >
               ⚡ Developer Portal
@@ -1427,26 +1601,24 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                       {group.title}
                     </p>
                     {validItems.map(item => {
-                      const isItemActive =
-                        item.id === 'modules'
-                          ? activeTab === 'settings' && settingsInitialTab === 'modules'
-                          : item.id === 'settings'
-                            ? activeTab === 'settings' && settingsInitialTab !== 'modules'
-                            : activeTab === item.id;
+                      const isItemActive = activeTab === item.id;
+
+                      const isOnlineOnlyNav = !OFFLINE_ALLOWED_TABS.has(item.id);
+                      const isDimmedOffline = !isOnline && isOnlineOnlyNav;
 
                       return (
                         <button
                           key={item.id}
                           style={{
                             ...styles.menuItem,
-                            ...(isItemActive ? styles.menuItemActive : {})
+                            ...(isItemActive ? styles.menuItemActive : {}),
+                            ...(isDimmedOffline ? { opacity: 0.65 } : {}),
                           }}
+                          title={isDimmedOffline ? `${item.label} requires an internet connection` : undefined}
                           onClick={() => {
-                            if (item.id === 'modules') {
-                              setSettingsInitialTab('modules');
-                              setActiveTab('settings');
-                            } else if (item.id === 'settings') {
-                              setSettingsInitialTab('branding');
+                            if (item.id === 'settings') {
+                              setSettingsInitialTab('hub');
+                              setSettingsResetKey(k => k + 1);
                               setActiveTab('settings');
                             } else {
                               setActiveTab(item.id);
@@ -1468,6 +1640,23 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                         >
                           <span style={styles.menuIcon}>{item.icon}</span>
                           <span style={styles.menuLabel}>{item.label}</span>
+                          {isDimmedOffline && (
+                            <span
+                              style={{
+                                marginLeft: 'auto',
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                padding: '1px 5px',
+                                background: '#f1f5f9',
+                                color: '#64748b',
+                                border: '1px solid #cbd5e1',
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.03em',
+                              }}
+                            >
+                              Online
+                            </span>
+                          )}
                           {isItemActive && <div style={styles.activeIndicator} />}
                         </button>
                       );
@@ -1476,11 +1665,30 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 );
               })}
             </div>
+
+            {/* PWA Install App Control in sidebar footer */}
+            <div style={{ paddingTop: 12, marginTop: 8, borderTop: '1px solid #e2e8f0' }}>
+              <PwaInstallControl variant="sidebar" />
+            </div>
           </div> 
         </nav>
 
         {/* Main Content */}
         <main style={styles.main} className="dash-main">
+          <OfflineStatusBar
+            isOnline={isOnline}
+            outboxItems={outboxItems}
+            syncing={syncingOffline}
+            updateAvailable={updateAvailable}
+            onSyncNow={runOfflineSync}
+            onDiscardItem={handleDiscardOfflineItem}
+            onApplyUpdate={applyUpdate}
+            onNavigate={setActiveTab}
+            onAddProduct={openAddProductModal}
+            canSell={isModuleEnabled('pos') && hasPermission('sales.create')}
+            canAddProduct={isModuleEnabled('products') && hasPermission('products.create')}
+          />
+
           {error && (
             <div style={styles.errorBanner}>
               <span style={styles.errorIcon}>⚠️</span>
@@ -1492,12 +1700,24 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           )}
 
                     <ErrorBoundary fallbackTitle={`Error Loading ${activeTab.toUpperCase()}`}>
+          {!isOnline && !OFFLINE_ALLOWED_TABS.has(activeTab) ? (
+            <OnlineOnlyGate
+              featureName={ONLINE_ONLY_TAB_LABELS[activeTab] || 'This feature'}
+              onNavigate={setActiveTab}
+              onAddProduct={openAddProductModal}
+              canSell={isModuleEnabled('pos') && hasPermission('sales.create')}
+              canAddProduct={isModuleEnabled('products') && hasPermission('products.create')}
+              canViewCategories={isModuleEnabled('categories') && hasPermission('categories.view')}
+            />
+          ) : (
+            <>
 {activeTab === 'overview' && <OverviewTab data={data} loading={loading} onNavigate={setActiveTab} onAddProduct={openAddProductModal}
             canSell={hasPermission('sales.create')}
             canAddProduct={hasPermission('products.create')}
             canAddSupplier={hasPermission('suppliers.create')}
             canRecordPurchase={hasPermission('purchases.create')}
             user={user}
+            isOnline={isOnline}
           />}
           {activeTab === 'pos' && (
             <POSTab
@@ -1506,11 +1726,14 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               customers={data.customers}
               token={token}
               user={user}
+              isOnline={isOnline}
               canSell={hasPermission('sales.create')}
               toast={toast}
               onSaleCompleted={(saleOrSales) => {
                 const salesArray = Array.isArray(saleOrSales) ? saleOrSales : [saleOrSales];
                 if (salesArray.length === 0) return;
+
+                const isOfflineBatch = salesArray.some((s) => Boolean(s?._offlinePending));
 
                 setData(prev => {
                   // Collect new customers from salesArray
@@ -1564,14 +1787,21 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 });
 
                 const totalAmount = salesArray.reduce((sum, s) => sum + parseFloat(s.total_amount || 0), 0);
-                if (salesArray.length > 1) {
+                if (isOfflineBatch) {
+                  toast.success(
+                    salesArray.length > 1 ? 'Batch sales saved offline' : 'Sale saved offline',
+                    `UGX ${totalAmount.toLocaleString()} queued and will sync automatically when back online.`
+                  );
+                } else if (salesArray.length > 1) {
                   toast.success('Batch sales completed!', `${salesArray.length} sales (UGX ${totalAmount.toLocaleString()}) recorded.`);
                 } else {
                   toast.success('Sale completed!', `UGX ${totalAmount.toLocaleString()} recorded.`);
                 }
                 
-                // Refresh notifications to show updated stock levels
-                setTimeout(() => refreshNotifications(), 1000);
+                // Refresh notifications to show updated stock levels when online
+                if (isOnline && !isOfflineBatch) {
+                  setTimeout(() => refreshNotifications(), 1000);
+                }
               }}
             />
           )}
@@ -1582,6 +1812,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               loading={loading}
               token={token}
               user={user}
+              isOnline={isOnline}
               categories={data.categories}
               suppliers={data.suppliers}
               toast={toast}
@@ -1601,10 +1832,17 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               products={data.products}
               loading={loading}
               token={token}
+              tenantId={user.tenant_id}
+              isOnline={isOnline}
               canCreate={hasPermission('categories.create')}
               canEdit={hasPermission('categories.edit')}
               canDelete={hasPermission('categories.delete')}
-              onCategoryAdded={cat => setData(prev => ({ ...prev, categories: [...prev.categories, cat] }))}
+              onCategoryAdded={cat => {
+                setData(prev => ({ ...prev, categories: [...prev.categories, cat] }));
+                if (cat?._offlinePending) {
+                  toast.success('Category saved offline', `"${cat.name}" will sync automatically when back online.`);
+                }
+              }}
               onCategoryUpdated={cat => setData(prev => ({ ...prev, categories: prev.categories.map(c => c.id === cat.id ? cat : c) }))}
               onCategoryDeleted={id => setData(prev => ({ ...prev, categories: prev.categories.filter(c => c.id !== id) }))}
             />
@@ -1682,20 +1920,47 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               canCreate={hasPermission('purchases.create')}
               canEdit={hasPermission('purchases.edit')}
               canDelete={hasPermission('purchases.delete')}
-              onPurchaseAdded={(p, newProducts) => {
+              onPurchaseAdded={(p, newProducts = [], newCategories = []) => {
                 setData(prev => {
-                  const updatedProducts = prev.products.map(prod => {
-                    const item = p.purchase_items?.find(i => i.product_id === prod.id);
-                    return item ? { ...prod, stock: prod.stock + item.quantity } : prod;
+                  const qtyAddedByProduct = new Map();
+                  (p.purchase_items || []).forEach(item => {
+                    const pid = String(item.product_id);
+                    qtyAddedByProduct.set(pid, (qtyAddedByProduct.get(pid) || 0) + Number(item.quantity || 0));
                   });
-                  const mergedProducts = newProducts && newProducts.length > 0
-                    ? [...updatedProducts, ...newProducts.filter(np => !updatedProducts.some(ep => ep.id === np.id))]
+
+                  const updatedProducts = prev.products.map(prod => {
+                    const addedQty = qtyAddedByProduct.get(String(prod.id));
+                    return addedQty ? { ...prod, stock: Number(prod.stock || 0) + addedQty } : prod;
+                  });
+
+                  const existingProdIds = new Set(updatedProducts.map(ep => String(ep.id)));
+                  const addedNewProducts = (newProducts || []).filter(np => np && !existingProdIds.has(String(np.id)));
+                  const mergedProducts = addedNewProducts.length > 0
+                    ? [...updatedProducts, ...addedNewProducts]
                     : updatedProducts;
+
+                  const existingCatIds = new Set(prev.categories.map(c => String(c.id)));
+                  const addedCategories = [];
+                  [...(newCategories || []), ...(newProducts || []).map(np => np?.category).filter(Boolean)].forEach(cat => {
+                    if (cat && cat.id != null && !existingCatIds.has(String(cat.id))) {
+                      existingCatIds.add(String(cat.id));
+                      addedCategories.push(cat);
+                    }
+                  });
+                  const mergedCategories = addedCategories.length > 0
+                    ? [...prev.categories, ...addedCategories]
+                    : prev.categories;
+
                   return {
                     ...prev,
                     purchases: [p, ...prev.purchases],
-                    stats: { ...prev.stats, totalPurchases: prev.stats.totalPurchases + parseFloat(p.total_amount || 0) },
                     products: mergedProducts,
+                    categories: mergedCategories,
+                    stats: {
+                      ...prev.stats,
+                      totalPurchases: prev.stats.totalPurchases + parseFloat(p.total_amount || 0),
+                      totalProducts: prev.stats.totalProducts + addedNewProducts.length,
+                    },
                   };
                 });
               }}
@@ -1737,8 +2002,11 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               onBusinessInfoUpdate={onUserUpdate}
               initialTab={settingsInitialTab}
               onTabChange={setSettingsInitialTab}
-              isOwner={isOwner}
+              resetKey={settingsResetKey}
+              isOwner={isOwner || hasDevRole}
             />
+          )}
+            </>
           )}
                   </ErrorBoundary>
         </main>
@@ -1757,12 +2025,23 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           tenantId={user.tenant_id}
           tenant={user?.tenant}
           user={user}
+          isOnline={isOnline}
+          existingProducts={data.products}
           currentProductCount={data.products.length}
           categories={data.categories}
           suppliers={data.suppliers}
           onSuccess={(res) => {
             handleAddProduct(res);
-            if (Array.isArray(res)) {
+            const list = Array.isArray(res) ? res : [res];
+            const isOffline = list.some((p) => Boolean(p?._offlinePending));
+            if (isOffline) {
+              toast.success(
+                list.length > 1 ? 'Products saved offline' : 'Product saved offline',
+                list.length > 1
+                  ? `${list.length} products queued and will sync automatically when online.`
+                  : `"${list[0]?.name}" queued and will sync automatically when online.`
+              );
+            } else if (Array.isArray(res)) {
               toast.success('Products added', `${res.length} products added to inventory.`);
             } else {
               toast.success('Product added', `"${res.name}" added to inventory.`);

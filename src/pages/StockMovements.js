@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import EmptyState from '../components/ui/EmptyState';
 import styles, { fS } from '../styles/dashboardStyles';
 import { API_URL } from '../config/api';
+import { formatDate } from '../utils/dateFormat';
 
 function StockMovementsTab({ token, products, canCreate = true }) {
   const headers = useMemo(() => ({
@@ -183,7 +184,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
               {filtered.map(m => (
                 <tr key={m.id} style={{ borderBottom: '1px solid #f8fafc' }}>
                   <td style={{ padding: '13px 14px', color: '#475569', fontSize: 13 }}>
-                    {new Date(m.date || m.created_at).toLocaleDateString()}
+                    {formatDate(m.date || m.created_at, '-')}
                   </td>
                   <td style={{ padding: '13px 14px', fontWeight: 600, color: '#0f172a', fontSize: 14 }}>
                     {m.product?.name || `#${m.product_id}`}

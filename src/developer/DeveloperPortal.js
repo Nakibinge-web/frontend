@@ -3,6 +3,7 @@ import Button from '../components/ui/Button';
 import DeveloperDashboard from './DeveloperDashboard';
 import DeveloperTenants from './DeveloperTenants';
 import DeveloperSubscriptions from './DeveloperSubscriptions';
+import DeveloperPayments from './DeveloperPayments';
 import DeveloperTelemetry from './DeveloperTelemetry';
 import DeveloperActivity from './DeveloperActivity';
 import { can, PERMISSIONS } from './developerPermissions';
@@ -38,6 +39,12 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
       id: 'subscriptions',
       label: 'Subscriptions',
       icon: '💳',
+      permission: PERMISSIONS.SUBSCRIPTIONS_VIEW,
+    },
+    {
+      id: 'payments',
+      label: 'Failed Payments',
+      icon: '⚠️',
       permission: PERMISSIONS.SUBSCRIPTIONS_VIEW,
     },
     {
@@ -297,7 +304,17 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
 
           {activeTab === 'subscriptions' && (
             can(user, PERMISSIONS.SUBSCRIPTIONS_VIEW) ? (
-              <DeveloperSubscriptions user={user} token={token} onNotify={addNotification} />
+              <DeveloperSubscriptions user={user} token={token} onNotify={addNotification} onNavigate={setActiveTab} />
+            ) : (
+              <div style={{ padding: '30px', textAlign: 'center', color: '#ef4444' }}>
+                Access denied. You lack permission <code>developer.subscriptions.view</code>.
+              </div>
+            )
+          )}
+
+          {activeTab === 'payments' && (
+            can(user, PERMISSIONS.SUBSCRIPTIONS_VIEW) ? (
+              <DeveloperPayments user={user} token={token} onNotify={addNotification} />
             ) : (
               <div style={{ padding: '30px', textAlign: 'center', color: '#ef4444' }}>
                 Access denied. You lack permission <code>developer.subscriptions.view</code>.

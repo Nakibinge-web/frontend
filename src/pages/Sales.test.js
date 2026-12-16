@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import SalesTab from './Sales';
 
@@ -181,5 +181,127 @@ describe('SalesTab New Sale button and filters flat corners', () => {
     expect(cssText).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.sales-query-filters-grid/);
     expect(cssText).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.sales-table-filter-bar[\s\S]*?\.sales-date-filter-row/);
     expect(cssText).toMatch(/@media\s*\(max-width:\s*360px\)\s*\{[\s\S]*?\.sales-table-filter-bar button/);
+  });
+
+  test('toggles Items column dropdown to show sold product details (name, SKU, category, qty, unit price, subtotal)', () => {
+    const { container } = render(
+      <SalesTab
+        sales={[
+          {
+            id: 305,
+            sale_date: '2026-12-04',
+            created_at: '2026-12-04T11:30:00Z',
+            total_amount: 65000,
+            payment_method: 'mobile_money',
+            user: { name: 'Jane Doe' },
+            sale_items: [
+              {
+                id: 1,
+                product_id: 11,
+                quantity: 2,
+                price: 25000,
+                subtotal: 50000,
+                product: {
+                  id: 11,
+                  name: 'Arabica Coffee 1kg',
+                  sku: 'COF-100',
+                  unit: 'bag',
+                  category: { id: 3, name: 'Beverages' },
+                },
+              },
+              {
+                id: 2,
+                product_id: 12,
+                quantity: 3,
+                price: 5000,
+                subtotal: 15000,
+                product: {
+                  id: 12,
+                  name: 'Sugar Pack',
+                  sku: 'SUG-050',
+                  unit: 'pkt',
+                  category: { id: 4, name: 'Groceries' },
+                },
+              },
+            ],
+          },
+          {
+            id: 306,
+            sale_date: '2026-12-04',
+            created_at: '2026-12-04T11:45:00Z',
+            total_amount: 10000,
+            payment_method: 'cash',
+            user: { name: 'Jane Doe' },
+            sale_items: [
+              {
+                id: 3,
+                product_id: 13,
+                quantity: 1,
+                price: 10000,
+                subtotal: 10000,
+                product: { id: 13, name: 'Green Tea', sku: 'TEA-01', unit: 'box' },
+              },
+            ],
+          },
+        ]}
+        loading={false}
+        onNewSale={vi.fn()}
+        token="tok"
+        user={{ id: 1, role: 'owner' }}
+        canCreate={true}
+      />
+    );
+
+    const desktopTable = container.querySelector('.dt-desktop-table');
+    const toggleBtn = within(desktopTable).getByTestId('sales-items-toggle-305');
+    const itemsCell = toggleBtn.closest('td');
+    const saleRow = toggleBtn.closest('tr');
+    expectFlatCorners(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn.textContent.trim()).toBe('2 items');
+    expect(toggleBtn.textContent).not.toContain('qty');
+    expect(within(desktopTable).queryByTestId('sales-items-dropdown-305')).toBeNull();
+
+    const singleToggleBtn = within(desktopTable).getByTestId('sales-items-toggle-306');
+    expect(singleToggleBtn.textContent.trim()).toBe('1 item');
+    expect(singleToggleBtn.textContent).not.toContain('qty');
+
+    // Open dropdown -> renders full-width row directly below the sale row (not inside the Items cell)
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(within(itemsCell).queryByTestId('sales-items-dropdown-305')).toBeNull();
+
+    const expandedRow = saleRow.nextElementSibling;
+    expect(expandedRow).toBeTruthy();
+    expect(expandedRow).toHaveClass('dt-expanded-row');
+    const expandedTd = expandedRow.querySelector('td');
+    expect(expandedTd).toHaveAttribute('colspan', '7');
+
+    const dropdown = within(expandedTd).getByTestId('sales-items-dropdown-305');
+    expectFlatCorners(dropdown);
+    expect(dropdown.textContent).toContain('Products Sold');
+    expect(dropdown.textContent).toContain('5 units');
+    expect(dropdown.textContent).toContain('Arabica Coffee 1kg');
+    expect(dropdown.textContent).toContain('SKU: COF-100');
+    expect(dropdown.textContent).toContain('Beverages');
+    expect(dropdown.textContent).toContain('2 bag');
+    expect(dropdown.textContent).toContain('UGX 25,000');
+    expect(dropdown.textContent).toContain('UGX 50,000');
+    expect(dropdown.textContent).toContain('Sugar Pack');
+    expect(dropdown.textContent).toContain('SKU: SUG-050');
+    expect(dropdown.textContent).toContain('Groceries');
+    expect(dropdown.textContent).toContain('3 pkt');
+    expect(dropdown.textContent).toContain('UGX 15,000');
+    expect(dropdown.textContent).toContain('UGX 65,000');
+
+    // Mobile card also renders expanded details below its 7 fields
+    const mobileCard = container.querySelector('.dt-mobile-cards .dt-card-row');
+    expect(mobileCard.querySelectorAll('.dt-card-field')).toHaveLength(7);
+    expect(within(mobileCard).getByTestId('sales-items-dropdown-305')).toBeTruthy();
+
+    // Close dropdown on second click
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(within(desktopTable).queryByTestId('sales-items-dropdown-305')).toBeNull();
   });
 });

@@ -305,8 +305,8 @@ export function computeExtendedSubscriptionExpiry(
 
   const durationDays = getDurationDays(billingCycle);
   const durationMs = durationDays * 24 * 60 * 60 * 1000;
-  const currentPlan = String(tenant?.subscription_plan || '').trim().toLowerCase();
-  const targetPlan = String(planId || '').trim().toLowerCase();
+  const currentPlan = normalizePlanKey(tenant?.subscription_plan) || '';
+  const targetPlan = normalizePlanKey(planId) || '';
 
   if (
     tenant &&
@@ -321,13 +321,14 @@ export function computeExtendedSubscriptionExpiry(
     }
   }
 
+  // Different package (or expired/new): cancel all remaining days from previous plan
   return new Date(Date.now() + durationMs).toISOString();
 }
 
 export function getDefaultExpiredMessage(user) {
   const isOwner = Boolean(user?.roles?.some((r) => r.name === 'owner'));
   if (isOwner) {
-    return 'Your subscription period has ended. Please subscribe to a plan to continue using StockPro.';
+    return 'Your subscription period has ended. Please subscribe to a plan to continue using Catalog Plus.';
   }
   return 'Your business subscription period has ended. Please subscribe to a plan or ask your business owner to subscribe to continue using the application.';
 }

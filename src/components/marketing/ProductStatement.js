@@ -12,7 +12,7 @@ export default function ProductStatement() {
             Everything your business needs to stay in control.
           </h2>
           <p className="sp-statement-subheading" data-aos="fade-up" data-aos-delay="200">
-            From the first sale of the morning to the final stock reconciliation at close of day. StockPro has the following features 
+            From the first sale of the morning to the final stock reconciliation at close of day. Catalog Plus has the following features 
           </p>
         </div>
       </div>

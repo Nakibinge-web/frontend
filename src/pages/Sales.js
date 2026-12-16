@@ -9,16 +9,15 @@ import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
 import styles from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
+import { formatDate, formatTime } from '../utils/dateFormat';
 
 
 function formatSaleDateTime(saleDate, createdAt) {
   const dateSource = saleDate || createdAt;
   if (!dateSource) return { date: '-', time: '' };
-  const d = new Date(dateSource);
-  if (isNaN(d.getTime())) return { date: '-', time: '' };
-  const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
-  const timeSource = createdAt || saleDate;
-  const time = new Date(timeSource).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+  const date = formatDate(dateSource, '-');
+  if (date === '-') return { date: '-', time: '' };
+  const time = formatTime(createdAt || saleDate, { fallback: '' });
   return { date, time };
 }
 
@@ -34,6 +33,150 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [localSales, setLocalSales] = useState(sales);
+  const [expandedSaleItems, setExpandedSaleItems] = useState({});
+
+  const getSaleKey = (row) => String(row.id ?? `${row.sale_date || row.created_at || 'sale'}-${row.total_amount || 0}`);
+
+  const toggleSaleItems = (saleKey) => {
+    setExpandedSaleItems((prev) => ({
+      ...prev,
+      [saleKey]: !prev[saleKey],
+    }));
+  };
+
+  const renderExpandedSaleItems = (row) => {
+    const saleKey = getSaleKey(row);
+    if (!expandedSaleItems[saleKey]) return null;
+
+    const items = row.sale_items || row.saleItems || row.items || [];
+    const totalUnits = items.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+    const formattedTotalUnits = Number.isInteger(totalUnits) ? totalUnits : Number(totalUnits.toFixed(2));
+    const itemsSubtotal = items.reduce((sum, item) => {
+      const qty = parseFloat(item.quantity || 0);
+      const unitPrice = parseFloat(item.price ?? item.unit_price ?? item.product?.selling_price ?? 0);
+      const lineTotal = item.subtotal != null ? parseFloat(item.subtotal) : qty * unitPrice;
+      return sum + (Number.isFinite(lineTotal) ? lineTotal : 0);
+    }, 0);
+
+    return (
+      <div
+        className="sales-items-dropdown"
+        data-testid={`sales-items-dropdown-${saleKey}`}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: '100%',
+          background: '#ffffff',
+          border: '1px solid #cbd5e1',
+          borderRadius: 0,
+          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)',
+          overflow: 'hidden',
+          textAlign: 'left',
+        }}
+      >
+        <div
+          style={{
+            padding: '7px 12px',
+            background: '#f1f5f9',
+            borderBottom: '1px solid #e2e8f0',
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#475569',
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span>Products Sold</span>
+          <span>
+            {formattedTotalUnits} {formattedTotalUnits === 1 ? 'unit' : 'units'}
+          </span>
+        </div>
+
+        {items.length === 0 ? (
+          <div style={{ padding: '10px 12px', fontSize: 12, color: '#94a3b8' }}>
+            No product details recorded for this sale.
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                  <th style={{ padding: '6px 12px', textAlign: 'left', color: '#64748b', fontWeight: 600 }}>Product</th>
+                  <th style={{ padding: '6px 12px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>Qty</th>
+                  <th style={{ padding: '6px 12px', textAlign: 'right', color: '#64748b', fontWeight: 600 }}>Unit Price</th>
+                  <th style={{ padding: '6px 12px', textAlign: 'right', color: '#64748b', fontWeight: 600 }}>Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, idx) => {
+                  const productName =
+                    item.product?.name ||
+                    item.product_name ||
+                    item.name ||
+                    `Product #${item.product_id || idx + 1}`;
+                  const sku = item.product?.sku || item.sku || '';
+                  const categoryName = item.product?.category?.name || item.category_name || '';
+                  const unit = item.product?.unit || item.unit || 'pcs';
+                  const qtyNum = parseFloat(item.quantity || 0);
+                  const formattedQty = Number.isInteger(qtyNum) ? qtyNum : Number(qtyNum.toFixed(2));
+                  const unitPrice = parseFloat(item.price ?? item.unit_price ?? item.product?.selling_price ?? 0);
+                  const subtotal = item.subtotal != null ? parseFloat(item.subtotal) : qtyNum * unitPrice;
+
+                  return (
+                    <tr
+                      key={item.id ?? `${item.product_id ?? 'p'}-${idx}`}
+                      style={{ borderBottom: idx === items.length - 1 ? 'none' : '1px solid #f1f5f9' }}
+                    >
+                      <td style={{ padding: '7px 12px', color: '#0f172a', verticalAlign: 'top' }}>
+                        <div style={{ fontWeight: 600, lineHeight: 1.3 }}>{productName}</div>
+                        {(sku || categoryName) && (
+                          <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {sku && <span>SKU: {sku}</span>}
+                            {sku && categoryName && <span>•</span>}
+                            {categoryName && <span>{categoryName}</span>}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '7px 12px', textAlign: 'center', color: '#334155', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                        {formattedQty} {unit}
+                      </td>
+                      <td style={{ padding: '7px 12px', textAlign: 'right', color: '#475569', whiteSpace: 'nowrap', verticalAlign: 'top', fontFamily: "'DM Mono', monospace" }}>
+                        UGX {unitPrice.toLocaleString()}
+                      </td>
+                      <td style={{ padding: '7px 12px', textAlign: 'right', color: '#0f172a', fontWeight: 700, whiteSpace: 'nowrap', verticalAlign: 'top', fontFamily: "'DM Mono', monospace" }}>
+                        UGX {subtotal.toLocaleString()}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <div
+              style={{
+                padding: '7px 12px',
+                background: '#f8fafc',
+                borderTop: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: '#0f172a',
+              }}
+            >
+              <span>Items Total</span>
+              <span style={{ fontFamily: "'DM Mono', monospace" }}>
+                UGX {itemsSubtotal.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Keep localSales in sync when parent refreshes
   useEffect(() => setLocalSales(sales), [sales]);
@@ -226,8 +369,55 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
       key: 'sale_items',
       title: 'Items',
       render: (value, row) => {
-        const items = value || row.saleItems || [];
-        return `${items.length} item${items.length === 1 ? '' : 's'}`;
+        const items = value || row.saleItems || row.items || [];
+        const saleKey = getSaleKey(row);
+        const isExpanded = Boolean(expandedSaleItems[saleKey]);
+
+        return (
+          <div
+            className="sales-items-cell"
+            style={{ display: 'inline-flex', alignItems: 'center', minWidth: 0 }}
+          >
+            <button
+              type="button"
+              className="sales-items-toggle-btn"
+              data-testid={`sales-items-toggle-${saleKey}`}
+              aria-expanded={isExpanded}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleSaleItems(saleKey);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '5px 10px',
+                borderRadius: 0,
+                border: isExpanded ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                background: isExpanded ? '#eef2ff' : '#f8fafc',
+                color: isExpanded ? '#4338ca' : '#1e293b',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span>
+                {items.length} {items.length === 1 ? 'item' : 'items'}
+              </span>
+              <i
+                className="fa-solid fa-chevron-down"
+                aria-hidden="true"
+                style={{
+                  fontSize: 10,
+                  transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            </button>
+          </div>
+        );
       }
     },
     {
@@ -412,8 +602,8 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
           // Build totals per day
           const weekTotal = filteredSales.reduce((s, sale) => s + parseFloat(sale.total_amount || 0), 0);
           const weekCount = filteredSales.length;
-          const startLabel = startOfWeek.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' ');
-          const endLabel = today.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' ');
+          const startLabel = formatDate(startOfWeek);
+          const endLabel = formatDate(today);
 
           const dayTotals = ordered.map(day => {
             const daySales = filteredSales.filter(sale => {
@@ -474,7 +664,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                         {dayNames[day.getDay()]}
                       </div>
                       <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
-                        {day.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                        {formatDate(day)}
                       </div>
                       {/* Mini bar */}
                       <div style={{ height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
@@ -580,7 +770,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                         {label}
                       </div>
                       <div style={{ fontSize: 10, color: '#94a3b8', marginBottom: 10 }}>
-                        {start.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} – {end.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                        {formatDate(start)} – {formatDate(end)}
                       </div>
                       {/* Mini bar */}
                       <div style={{ height: 5, background: '#f1f5f9', borderRadius: 3, overflow: 'hidden', marginBottom: 10 }}>
@@ -605,6 +795,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
           columns={columns}
           data={filteredSales}
           loading={loading}
+          renderExpanded={renderExpandedSaleItems}
           emptyStateProps={{
             title: 'No sales yet',
             description: 'Start processing sales to see transaction history here.',
@@ -914,7 +1105,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               <div style={{ width: 32, height: 32, borderRadius: 8, background: '#e0e7ff', color: '#4338ca', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }}>🔍</div>
               <div>
                 <h4 style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', margin: 0 }}>
-                  Sales on {new Date(...customDate.split('-').map((v, i) => i === 1 ? v - 1 : +v)).toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                  Sales on {formatDate(customDate)}
                 </h4>
                 <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Filtered single day results</p>
               </div>
@@ -931,8 +1122,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             <div style={{ padding: '16px 22px', background: '#4f46e5', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.65)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 3 }}>Date</div>
               <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', maxWidth: 200 }}>
-                {new Date(...customDate.split('-').map((v, i) => i === 1 ? v - 1 : +v))
-                  .toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                {formatDate(customDate)}
               </div>
             </div>
             <div style={{ padding: '16px 22px', borderRight: '1px solid #f1f5f9' }}>
@@ -953,7 +1143,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Try selecting a different date</div>
             </div>
           ) : (
-            <DataTable columns={columns} data={customDaySales} loading={false} emptyStateProps={{ title: 'No sales', description: '' }} />
+            <DataTable columns={columns} data={customDaySales} loading={false} renderExpanded={renderExpandedSaleItems} emptyStateProps={{ title: 'No sales', description: '' }} />
           )}
         </div>
       )}
@@ -961,7 +1151,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
       {/* ── Week Sales Results View ── */}
       {customWeekSales !== null && customWeekRange !== null && (() => {
         const { monday, sunday } = customWeekRange;
-        const fmt = d => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        const fmt = d => formatDate(d);
         const weekTotal = customWeekSales.reduce((s, sale) => s + parseFloat(sale.total_amount || 0), 0);
         const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         const dayBreakdown = Array.from({ length: 7 }, (_, i) => {
@@ -1019,7 +1209,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 return (
                   <div key={name} style={{ background: '#fff', border: '1.5px solid #e2e8f0', borderRadius: 0, padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.07em', textTransform: 'uppercase' }}>{name}</div>
-                    <div style={{ fontSize: 11, color: '#64748b' }}>{day.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</div>
+                    <div style={{ fontSize: 11, color: '#64748b' }}>{formatDate(day)}</div>
                     <div style={{ height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
                       <div style={{ height: '100%', width: `${barPct}%`, background: count > 0 ? '#3b82f6' : '#e2e8f0', borderRadius: 2 }} />
                     </div>
@@ -1037,7 +1227,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>Try picking a date from a different week</div>
               </div>
             ) : (
-              <DataTable columns={columns} data={customWeekSales} loading={false} emptyStateProps={{ title: 'No sales', description: '' }} />
+              <DataTable columns={columns} data={customWeekSales} loading={false} renderExpanded={renderExpandedSaleItems} emptyStateProps={{ title: 'No sales', description: '' }} />
             )}
           </div>
         );
@@ -1052,11 +1242,19 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
         footer={(() => {
           const activeReceiptTheme = getReceiptTheme(receiptThemeOverride || user?.tenant?.receipt_color || 'rose');
           return (
-            <div style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'flex-end' }}>
-              <Button variant="secondary" onClick={() => setViewingSale(null)}>Close</Button>
+            <div className="receipt-modal-actions" style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'flex-end' }}>
               <Button
+                data-testid="receipt-close-btn"
+                variant="secondary"
+                style={{ borderRadius: 0 }}
+                onClick={() => setViewingSale(null)}
+              >
+                Close
+              </Button>
+              <Button
+                data-testid="receipt-print-btn"
                 variant="success"
-                style={{ background: activeReceiptTheme.primary, borderColor: activeReceiptTheme.primary }}
+                style={{ background: activeReceiptTheme.primary, borderColor: activeReceiptTheme.primary, borderRadius: 0 }}
                 onMouseEnter={e => e.currentTarget.style.background = activeReceiptTheme.dark}
                 onMouseLeave={e => e.currentTarget.style.background = activeReceiptTheme.primary}
                 onClick={() => {
@@ -1077,8 +1275,9 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
 <head>
   <meta charset="utf-8"/>
   <title>Receipt - ${viewingSale?.id || 'RECEIPT'}</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0 !important; }
     body { 
       font-family: 'Inter', 'Segoe UI', Arial, sans-serif; 
       background: #fff; 
@@ -1122,15 +1321,22 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                   });
                 }}
               >
-                🖨️ Print / Save PDF
+                <i className="fa-solid fa-print" aria-hidden="true" />
+                <span>Print / Save PDF</span>
               </Button>
             </div>
           );
         })()}
       >
-        {/* Quick theme selector pill bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Receipt Color:</span>
+        {/* Quick theme selector square swatch bar */}
+        <div
+          data-testid="receipt-color-bar"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <i className="fa-solid fa-palette" aria-hidden="true" />
+            <span>Receipt Color:</span>
+          </span>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {THEME_OPTIONS.map(t => {
               const isSelected = (receiptThemeOverride || user?.tenant?.receipt_color || 'rose') === t.id;
@@ -1138,16 +1344,19 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 <button
                   key={t.id}
                   type="button"
+                  data-testid={`receipt-color-swatch-${t.id}`}
+                  aria-label={`Receipt color ${t.name}`}
                   onClick={() => setReceiptThemeOverride(t.id)}
                   title={t.name}
                   style={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: '50%',
+                    width: 22,
+                    height: 22,
+                    padding: 0,
+                    borderRadius: 0,
                     background: t.primary,
                     border: isSelected ? '2px solid #0f172a' : '2px solid transparent',
                     cursor: 'pointer',
-                    transform: isSelected ? 'scale(1.25)' : 'scale(1)',
+                    transform: isSelected ? 'scale(1.15)' : 'scale(1)',
                     boxShadow: isSelected ? '0 0 0 2px #ffffff' : 'none',
                     transition: 'all 0.12s'
                   }}
@@ -1175,7 +1384,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
         {editingSale && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {editError && (
-              <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>
+              <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>
                 ⚠️ {editError}
               </div>
             )}
@@ -1185,7 +1394,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Items</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {editForm.items?.map((item, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 80px 100px 32px', gap: 6, alignItems: 'center', background: '#f8fafc', borderRadius: 8, padding: '8px 10px' }}>
+                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 80px 100px 32px', gap: 6, alignItems: 'center', background: '#f8fafc', borderRadius: 0, padding: '8px 10px' }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {item.name}
                     </div>
@@ -1193,7 +1402,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                       <label style={{ fontSize: 10, color: '#94a3b8', display: 'block', marginBottom: 2 }}>Qty</label>
                       <input
                         type="number" min="1"
-                        style={{ width: '100%', padding: '6px 8px', border: '1.5px solid #e2e8f0', borderRadius: 6, fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '6px 8px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
                         value={item.quantity}
                         onChange={e => setEditForm(p => ({
                           ...p,
@@ -1205,7 +1414,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                       <label style={{ fontSize: 10, color: '#94a3b8', display: 'block', marginBottom: 2 }}>Price (UGX)</label>
                       <input
                         type="text" inputMode="decimal"
-                        style={{ width: '100%', padding: '6px 8px', border: '1.5px solid #e2e8f0', borderRadius: 6, fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '6px 8px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
                         value={item.price}
                         onChange={e => {
                           const val = formatCurrencyInput(e.target.value);
@@ -1219,7 +1428,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                     <button
                       title="Remove item"
                       onClick={() => setEditForm(p => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
-                      style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 16, padding: 4, lineHeight: 1 }}
+                      style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 16, padding: 4, lineHeight: 1, borderRadius: 0 }}
                     >×</button>
                   </div>
                 ))}
@@ -1233,7 +1442,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             <div>
               <label style={{ fontSize: 12, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>Customer</label>
               <select
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', background: '#fff' }}
+                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', background: '#fff' }}
                 value={editForm.customer_type}
                 onChange={e => setEditForm(p => ({ ...p, customer_type: e.target.value, customer_id: '' }))}
               >
@@ -1244,7 +1453,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 <input
                   type="number"
                   placeholder="Customer ID"
-                  style={{ width: '100%', marginTop: 6, padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
+                  style={{ width: '100%', marginTop: 6, padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
                   value={editForm.customer_id}
                   onChange={e => setEditForm(p => ({ ...p, customer_id: e.target.value }))}
                 />
@@ -1256,7 +1465,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>Payment Method</label>
                 <select
-                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', background: '#fff' }}
+                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', background: '#fff' }}
                   value={editForm.payment_method}
                   onChange={e => setEditForm(p => ({ ...p, payment_method: e.target.value }))}
                 >
@@ -1270,7 +1479,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>Discount (UGX)</label>
                 <input
                   type="text" inputMode="decimal"
-                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
                   value={editForm.discount_amount}
                   onChange={e => setEditForm(p => ({ ...p, discount_amount: formatCurrencyInput(e.target.value) }))}
                   placeholder="0"
@@ -1280,7 +1489,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 <label style={{ fontSize: 12, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>Tax (UGX)</label>
                 <input
                   type="text" inputMode="decimal"
-                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
                   value={editForm.tax_amount}
                   onChange={e => setEditForm(p => ({ ...p, tax_amount: formatCurrencyInput(e.target.value) }))}
                   placeholder="0"
@@ -1291,7 +1500,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             <div>
               <label style={{ fontSize: 12, fontWeight: 600, color: '#64748b', display: 'block', marginBottom: 4 }}>Notes (Optional)</label>
               <textarea
-                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 14, fontFamily: 'inherit', outline: 'none', resize: 'vertical', minHeight: 60, boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '10px 12px', border: '1.5px solid #e2e8f0', borderRadius: 0, fontSize: 14, fontFamily: 'inherit', outline: 'none', resize: 'vertical', minHeight: 60, boxSizing: 'border-box' }}
                 value={editForm.notes}
                 onChange={e => setEditForm(p => ({ ...p, notes: e.target.value }))}
                 placeholder="Add any notes…"
@@ -1305,7 +1514,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               const tax = parseCurrency(editForm.tax_amount);
               const total = Math.max(0, subtotal - discount + tax);
               return (
-                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}>
+                <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 0, padding: '10px 14px', fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569' }}>
                     <span>Subtotal</span><span>UGX {subtotal.toLocaleString()}</span>
                   </div>
@@ -1337,7 +1546,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
         {deletingSale && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {deleteError && (
-              <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13 }}>
+              <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>
                 ⚠️ {deleteError}
               </div>
             )}
@@ -1345,7 +1554,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
               Are you sure you want to delete <strong>Sale #{deletingSale.id}</strong> for{' '}
               <strong>UGX {parseFloat(deletingSale.total_amount || 0).toLocaleString()}</strong>?
             </div>
-            <div style={{ padding: '10px 12px', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, fontSize: 13, color: '#9a3412' }}>
+            <div style={{ padding: '10px 12px', background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 0, fontSize: 13, color: '#9a3412' }}>
               ⚠️ This will permanently delete the sale and restore stock for all items. This cannot be undone.
             </div>
           </div>

@@ -63,7 +63,7 @@ export default function WhoNeedsStock() {
           </h2>
 
           <p className="sp-who-desc">
-            Whether you operate a fast-paced retail counter or manage bulk wholesale warehouses, StockPro gives every inventory-driven business total control and peace of mind.
+            Whether you operate a fast-paced retail counter or manage bulk wholesale warehouses, Catalog Plus gives every inventory-driven business total control and peace of mind.
           </p>
         </div>
 
@@ -115,7 +115,7 @@ export default function WhoNeedsStock() {
           <div className="sp-who-footer-text">
             <strong>Don't see your specific industry listed?</strong>
             <span style={{ display: 'block', fontSize: 13, color: 'var(--sp-text-muted)', marginTop: 3 }}>
-              StockPro is built flexibly for any business that buys, holds, sells, or restocks physical goods.
+              Catalog Plus is built flexibly for any business that buys, holds, sells, or restocks physical goods.
             </span>
           </div>
           <div className="sp-who-footer-actions">

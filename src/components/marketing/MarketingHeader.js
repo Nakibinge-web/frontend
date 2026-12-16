@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MarketingLink } from '../../utils/navigation';
-import { BrandLogoIcon, MenuIcon, CloseIcon } from './Icons';
+import { MenuIcon, CloseIcon } from './Icons';
+import { DEFAULT_NAVBAR_LOGO } from '../../utils/branding';
 
 export default function MarketingHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -157,12 +158,12 @@ export default function MarketingHeader() {
       <header className="sp-header" role="banner">
         <div className="sp-container sp-header-inner">
           {/* Brand */}
-          <MarketingLink href="/" className="sp-brand" activeClassName="" aria-label="StockPro Home">
-            <div className="sp-brand-logo-icon" aria-hidden="true">
-              <BrandLogoIcon size={18} />
+          <MarketingLink href="/" className="sp-brand" activeClassName="" aria-label="Catalog Plus Home">
+            <div className="sp-brand-logo-icon">
+              <img src={DEFAULT_NAVBAR_LOGO} alt="Catalog Plus Logo" className="sp-brand-logo-img" />
             </div>
             <div className="sp-brand-text-wrap">
-              <span className="sp-brand-name">StockPro</span>
+              <span className="sp-brand-name">Catalog Plus</span>
               <span className="sp-brand-tagline">Inventory &amp; Sales</span>
             </div>
           </MarketingLink>

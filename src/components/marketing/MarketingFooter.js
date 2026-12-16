@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MarketingLink } from '../../utils/navigation';
-import { BrandLogoIcon, ArrowUpIcon } from './Icons';
+import { ArrowUpIcon } from './Icons';
+import { DEFAULT_APP_LOGO } from '../../utils/branding';
 
 export default function MarketingFooter() {
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -24,14 +25,14 @@ export default function MarketingFooter() {
         <div className="sp-footer-grid" data-aos="fade-up" data-aos-offset="40">
           {/* Brand Info */}
           <div className="sp-footer-brand-col">
-            <MarketingLink href="/" className="sp-footer-brand" aria-label="StockPro Home">
-              <div className="sp-footer-brand-icon" aria-hidden="true">
-                <BrandLogoIcon size={18} />
+            <MarketingLink href="/" className="sp-footer-brand" aria-label="Catalog Plus Home">
+              <div className="sp-footer-brand-icon">
+                <img src={DEFAULT_APP_LOGO} alt="Catalog Plus Logo" className="sp-footer-brand-logo-img" />
               </div>
-              <span>StockPro</span>
+              <span>Catalog Plus</span>
             </MarketingLink>
             <p className="sp-footer-desc">
-              Structured inventory tracking, point-of-sale checkout, vendor purchasing, business reports, multi-user registration and real-time business performance in one unified platform. Simply all your business operations with StockPro.
+              Structured inventory tracking, point-of-sale checkout, vendor purchasing, business reports, multi-user registration and real-time business performance in one unified platform. Simply all your business operations with Catalog Plus.
             </p>
           </div>
 
@@ -80,7 +81,7 @@ export default function MarketingFooter() {
         {/* Bottom bar */}
         <div className="sp-footer-bottom">
           <p className="sp-footer-copyright">
-            &copy; 2026 StockPro. All rights reserved.
+            &copy; 2026 Catalog Plus. All rights reserved.
           </p>
           <div className="sp-footer-bottom-links">
             <MarketingLink href="/pricing#faq" className="sp-footer-bottom-link">

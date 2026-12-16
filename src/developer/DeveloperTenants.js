@@ -5,6 +5,7 @@ import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import developerApi from './developerApi';
 import { can, PERMISSIONS } from './developerPermissions';
+import { formatDate } from '../utils/dateFormat';
 
 export default function DeveloperTenants({ user, token, onNotify }) {
   const [tenants, setTenants] = useState([]);
@@ -334,7 +335,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                             </Badge>
                             {expiresAt && (
                               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
-                                Exp: {new Date(expiresAt).toLocaleDateString()}
+                                Exp: {formatDate(expiresAt)}
                               </div>
                             )}
                           </div>
@@ -344,7 +345,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                         <span>{t.users_count ?? 0} users</span> • <span>{t.products_count ?? 0} products</span>
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '12px', color: '#64748b' }}>
-                        {t.created_at ? new Date(t.created_at).toLocaleDateString() : '-'}
+                        {t.created_at ? formatDate(t.created_at, '-') : '-'}
                       </td>
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px' }}>
@@ -417,7 +418,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                 <div>
                   <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>{selectedTenant.name}</div>
                   <div style={{ fontSize: '13px', color: '#64748b' }}>
-                    Tenant ID #{selectedTenant.id} • Registered {new Date(selectedTenant.created_at).toLocaleDateString()}
+                    Tenant ID #{selectedTenant.id} • Registered {formatDate(selectedTenant.created_at)}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -496,7 +497,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                     </strong>
                   </div>
                   <div>Cycle: <strong>{selectedTenant.subscription?.billing_cycle || 'monthly'}</strong></div>
-                  <div>Expires: <strong>{(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at) ? new Date(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at).toLocaleDateString() : 'N/A'}</strong></div>
+                  <div>Expires: <strong>{(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at) ? formatDate(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at, 'N/A') : 'N/A'}</strong></div>
                 </div>
               </div>
             </div>

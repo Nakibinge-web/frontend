@@ -9,6 +9,12 @@ import styles, { posS } from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
 import {
+  isBrowserOffline,
+  isNetworkError,
+  isOfflineTempId,
+} from '../utils/offlineStore';
+import { queueOfflinePosSales } from '../utils/offlineSync';
+import {
   lookupProductsByCodeInDb,
   matchProductByCode,
   sanitizeScannedCode,
@@ -224,7 +230,7 @@ const createEmptyDraft = (id, label) => ({
   cashNote: '',
 });
 
-function POSTab({ products = [], categories = [], customers = [], token, user, onSaleCompleted, canSell = true }) {
+function POSTab({ products = [], categories = [], customers = [], token, user, onSaleCompleted, canSell = true, isOnline = true }) {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
 
@@ -232,6 +238,47 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
   const [drafts, setDrafts] = useState([createEmptyDraft(1, 'Sale 1')]);
   const [activeDraftId, setActiveDraftId] = useState(1);
   const nextDraftIdRef = useRef(2);
+
+  // Brief grey click feedback overlay per product card (1s hold + smooth 350ms fade-out)
+  const [cardClickOverlays, setCardClickOverlays] = useState({});
+  const cardOverlayTimersRef = useRef({});
+
+  useEffect(() => {
+    const timersMap = cardOverlayTimersRef.current;
+    return () => {
+      Object.values(timersMap).forEach(({ fadeTimer, clearTimer }) => {
+        if (fadeTimer) clearTimeout(fadeTimer);
+        if (clearTimer) clearTimeout(clearTimer);
+      });
+    };
+  }, []);
+
+  const triggerCardClickOverlay = (productId) => {
+    const key = String(productId);
+    const existingTimers = cardOverlayTimersRef.current[key];
+    if (existingTimers) {
+      clearTimeout(existingTimers.fadeTimer);
+      clearTimeout(existingTimers.clearTimer);
+    }
+
+    setCardClickOverlays(prev => ({ ...prev, [key]: 'visible' }));
+
+    const fadeTimer = setTimeout(() => {
+      setCardClickOverlays(prev => (prev[key] ? { ...prev, [key]: 'fading' } : prev));
+    }, 1000);
+
+    const clearTimer = setTimeout(() => {
+      setCardClickOverlays(prev => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      delete cardOverlayTimersRef.current[key];
+    }, 1350);
+
+    cardOverlayTimersRef.current[key] = { fadeTimer, clearTimer };
+  };
 
   const [submitting, setSubmitting] = useState(false);
   const [saleError, setSaleError] = useState(null);
@@ -404,7 +451,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
       (p.sku || '').toLowerCase().includes(q) ||
       (p.barcode || '').toLowerCase().includes(q) ||
       (p.qr_code || '').toLowerCase().includes(q);
-    const matchesCategory = selectedCategory === null || p.category_id === selectedCategory;
+    const matchesCategory = selectedCategory === null || String(p.category_id) === String(selectedCategory);
     return matchesSearch && matchesCategory;
   });
 
@@ -624,6 +671,66 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
     }
     setSubmitting(true);
     setSaleError(null);
+
+    const salePayload = {
+      payment_method: paymentMethod,
+      items: cart.map(i => ({ product_id: i.product_id, quantity: i.quantity, price: parseFloat(i.price) })),
+      customer_type: customerType,
+      ...(customerType === 'existing' && selectedCustomerId ? { customer_id: parseInt(selectedCustomerId, 10) } : {}),
+      ...(customerType === 'new' ? { new_customer: newCustomer } : {}),
+      discount_type: discountAmount > 0 ? 'fixed' : null,
+      discount_amount: discountAmount > 0 ? discountAmount : null,
+      tax_amount: taxAmount > 0 ? taxAmount : null,
+      notes: cashNote || null,
+    };
+
+    const existingCustomerObj =
+      customerType === 'existing' && selectedCustomerId
+        ? customers.find((c) => String(c.id) === String(selectedCustomerId)) || null
+        : null;
+
+    const salePreviewMeta = [{
+      items: cart.map((i) => ({ product_id: i.product_id, name: i.name })),
+      customer: existingCustomerObj,
+    }];
+
+    const completeDraftReset = () => {
+      if (drafts.length > 1) {
+        const remaining = drafts.filter(d => d.id !== activeDraft.id);
+        setDrafts(remaining);
+        setActiveDraftId(remaining[0].id);
+      } else {
+        setDrafts([createEmptyDraft(activeDraft.id, activeDraft.label)]);
+      }
+    };
+
+    const queueSingleSaleOffline = async () => {
+      const queued = await queueOfflinePosSales({
+        tenantId: user?.tenant_id ?? user?.tenant?.id ?? 'default',
+        user,
+        salesPayloads: [salePayload],
+        salePreviewMeta,
+      });
+      const offlineSale = queued.sales[0];
+      setViewingBatchSales([offlineSale]);
+      setBatchReceiptIndex(0);
+      onSaleCompleted(offlineSale);
+      completeDraftReset();
+    };
+
+    const hasOfflineProduct = cart.some((i) => isOfflineTempId(String(i.product_id)));
+
+    if (!isOnline || isBrowserOffline() || hasOfflineProduct) {
+      try {
+        await queueSingleSaleOffline();
+      } catch {
+        setSaleError('Could not save sale offline.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`${API}/sales`, {
         method: 'POST',
@@ -632,17 +739,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: JSON.stringify({
-          payment_method: paymentMethod,
-          items: cart.map(i => ({ product_id: i.product_id, quantity: i.quantity, price: parseFloat(i.price) })),
-          customer_type: customerType,
-          ...(customerType === 'existing' && selectedCustomerId ? { customer_id: parseInt(selectedCustomerId) } : {}),
-          ...(customerType === 'new' ? { new_customer: newCustomer } : {}),
-          discount_type: discountAmount > 0 ? 'fixed' : null,
-          discount_amount: discountAmount > 0 ? discountAmount : null,
-          tax_amount: taxAmount > 0 ? taxAmount : null,
-          notes: cashNote || null,
-        }),
+        body: JSON.stringify(salePayload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -657,14 +754,17 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
       onSaleCompleted(saleWithDetails);
 
       // Remove completed draft if other drafts exist; otherwise reset
-      if (drafts.length > 1) {
-        const remaining = drafts.filter(d => d.id !== activeDraft.id);
-        setDrafts(remaining);
-        setActiveDraftId(remaining[0].id);
-      } else {
-        setDrafts([createEmptyDraft(activeDraft.id, activeDraft.label)]);
+      completeDraftReset();
+    } catch (err) {
+      if (isNetworkError(err)) {
+        try {
+          await queueSingleSaleOffline();
+          return;
+        } catch {
+          setSaleError('Could not save sale offline.');
+          return;
+        }
       }
-    } catch {
       setSaleError('Network error. Check your connection.');
     } finally {
       setSubmitting(false);
@@ -714,7 +814,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
             price: parseFloat(i.price),
           })),
           customer_type: draft.customerType,
-          ...(draft.customerType === 'existing' && draft.selectedCustomerId ? { customer_id: parseInt(draft.selectedCustomerId) } : {}),
+          ...(draft.customerType === 'existing' && draft.selectedCustomerId ? { customer_id: parseInt(draft.selectedCustomerId, 10) } : {}),
           ...(draft.customerType === 'new' ? { new_customer: draft.newCustomer } : {}),
           discount_type: dDiscountAmount > 0 ? 'fixed' : null,
           discount_amount: dDiscountAmount > 0 ? dDiscountAmount : null,
@@ -723,6 +823,50 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
         };
       })
     };
+
+    const salePreviewMeta = validDrafts.map((draft) => ({
+      items: draft.cart.map((i) => ({ product_id: i.product_id, name: i.name })),
+      customer:
+        draft.customerType === 'existing' && draft.selectedCustomerId
+          ? customers.find((c) => String(c.id) === String(draft.selectedCustomerId)) || null
+          : null,
+    }));
+
+    const resetBatchDrafts = () => {
+      const freshDraft = createEmptyDraft(1, 'Sale 1');
+      setDrafts([freshDraft]);
+      setActiveDraftId(1);
+      nextDraftIdRef.current = 2;
+    };
+
+    const queueBatchSalesOffline = async () => {
+      const queued = await queueOfflinePosSales({
+        tenantId: user?.tenant_id ?? user?.tenant?.id ?? 'default',
+        user,
+        salesPayloads: payload.sales,
+        salePreviewMeta,
+        idempotencyKey,
+      });
+      setViewingBatchSales(queued.sales);
+      setBatchReceiptIndex(0);
+      onSaleCompleted(queued.sales);
+      resetBatchDrafts();
+    };
+
+    const hasOfflineProduct = validDrafts.some((draft) =>
+      draft.cart.some((i) => isOfflineTempId(String(i.product_id)))
+    );
+
+    if (!isOnline || isBrowserOffline() || hasOfflineProduct) {
+      try {
+        await queueBatchSalesOffline();
+      } catch {
+        setSaleError('Could not save batch sales offline.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     try {
       const res = await fetch(`${API}/sales/bulk`, {
@@ -748,11 +892,17 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
       onSaleCompleted(returnedSales);
 
       // Reset drafts to a single fresh draft
-      const freshDraft = createEmptyDraft(1, 'Sale 1');
-      setDrafts([freshDraft]);
-      setActiveDraftId(1);
-      nextDraftIdRef.current = 2;
-    } catch {
+      resetBatchDrafts();
+    } catch (err) {
+      if (isNetworkError(err)) {
+        try {
+          await queueBatchSalesOffline();
+          return;
+        } catch {
+          setSaleError('Could not save batch sales offline.');
+          return;
+        }
+      }
       setSaleError('Network error during batch checkout. No changes were committed.');
     } finally {
       setSubmitting(false);
@@ -779,8 +929,9 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
 <head>
   <meta charset="utf-8"/>
   <title>Batch Receipts (${salesToPrint.length})</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0 !important; }
     body { 
       font-family: 'Inter', 'Segoe UI', Arial, sans-serif; 
       background: #fff; 
@@ -1093,16 +1244,24 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                 const reserved = getReservedInOtherDrafts(p.id);
                 const available = Math.max(0, Number(p.stock || 0) - reserved);
                 const isOutOfStock = available <= 0;
+                const overlayState = cardClickOverlays[String(p.id)];
 
                 return (
                   <button
                     key={p.id}
                     style={{
                       ...posS.productCard,
+                      position: 'relative',
+                      overflow: 'hidden',
                       opacity: isOutOfStock ? 0.6 : 1,
                       cursor: isOutOfStock ? 'not-allowed' : 'pointer',
                     }}
-                    onClick={() => !isOutOfStock && addToCart(p)}
+                    onClick={() => {
+                      if (!isOutOfStock) {
+                        triggerCardClickOverlay(p.id);
+                        addToCart(p);
+                      }
+                    }}
                     disabled={isOutOfStock}
                     onMouseEnter={e => {
                       if (!isOutOfStock) {
@@ -1136,6 +1295,23 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                           ? `${available} avail (${reserved} in other sales)`
                           : `${available} in stock`}
                     </div>
+                    {overlayState && (
+                      <span
+                        aria-hidden="true"
+                        data-testid={`pos-card-click-overlay-${p.id}`}
+                        data-state={overlayState}
+                        className={`pos-card-click-overlay${overlayState === 'fading' ? ' fading' : ''}`}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          backgroundColor: 'rgba(100, 116, 139, 0.42)',
+                          opacity: overlayState === 'fading' ? 0 : 1,
+                          transition: 'opacity 350ms ease-out',
+                          pointerEvents: 'none',
+                          zIndex: 2,
+                        }}
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -1706,27 +1882,32 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, width: '100%' }}>
                 {/* Stepper controls if multiple receipts exist */}
                 {viewingBatchSales.length > 1 && (
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    background: '#f8fafc',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    border: '1px solid #e2e8f0',
-                  }}>
+                  <div
+                    className="receipt-batch-stepper"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      background: '#f8fafc',
+                      padding: '8px 12px',
+                      borderRadius: 0,
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
                     <button
                       type="button"
                       onClick={() => setBatchReceiptIndex(prev => Math.max(0, prev - 1))}
                       disabled={batchReceiptIndex === 0}
                       style={{
-                        padding: '5px 12px', borderRadius: 6, border: '1px solid #cbd5e1',
+                        padding: '5px 12px', borderRadius: 0, border: '1px solid #cbd5e1',
                         background: batchReceiptIndex === 0 ? '#f1f5f9' : '#ffffff',
                         color: batchReceiptIndex === 0 ? '#94a3b8' : '#0f172a',
-                        fontSize: 12, fontWeight: 600, cursor: batchReceiptIndex === 0 ? 'not-allowed' : 'pointer'
+                        fontSize: 12, fontWeight: 600, cursor: batchReceiptIndex === 0 ? 'not-allowed' : 'pointer',
+                        display: 'inline-flex', alignItems: 'center', gap: 6
                       }}
                     >
-                      ← Previous
+                      <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                      <span>Previous</span>
                     </button>
 
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>
@@ -1741,21 +1922,26 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                       onClick={() => setBatchReceiptIndex(prev => Math.min(viewingBatchSales.length - 1, prev + 1))}
                       disabled={batchReceiptIndex === viewingBatchSales.length - 1}
                       style={{
-                        padding: '5px 12px', borderRadius: 6, border: '1px solid #cbd5e1',
+                        padding: '5px 12px', borderRadius: 0, border: '1px solid #cbd5e1',
                         background: batchReceiptIndex === viewingBatchSales.length - 1 ? '#f1f5f9' : '#ffffff',
                         color: batchReceiptIndex === viewingBatchSales.length - 1 ? '#94a3b8' : '#0f172a',
-                        fontSize: 12, fontWeight: 600, cursor: batchReceiptIndex === viewingBatchSales.length - 1 ? 'not-allowed' : 'pointer'
+                        fontSize: 12, fontWeight: 600, cursor: batchReceiptIndex === viewingBatchSales.length - 1 ? 'not-allowed' : 'pointer',
+                        display: 'inline-flex', alignItems: 'center', gap: 6
                       }}
                     >
-                      Next →
+                      <span>Next</span>
+                      <i className="fa-solid fa-arrow-right" aria-hidden="true" />
                     </button>
                   </div>
                 )}
 
                 {/* Action buttons */}
-                <div style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div
+                  className="receipt-modal-footer-row"
+                  style={{ display: 'flex', gap: 10, width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 22, color: activeReceiptTheme.primary }}>✓</span>
+                    <i className="fa-solid fa-circle-check" aria-hidden="true" style={{ fontSize: 18, color: activeReceiptTheme.primary }} />
                     <span style={{ fontSize: 14, fontWeight: 700, color: activeReceiptTheme.primary }}>
                       {viewingBatchSales.length > 1
                         ? `Batch of ${viewingBatchSales.length} Sales Completed!`
@@ -1763,15 +1949,21 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <Button variant="secondary" onClick={() => setViewingBatchSales(null)}>
+                  <div className="receipt-modal-actions" style={{ display: 'flex', gap: 10 }}>
+                    <Button
+                      data-testid="receipt-close-btn"
+                      variant="secondary"
+                      style={{ borderRadius: 0 }}
+                      onClick={() => setViewingBatchSales(null)}
+                    >
                       Close
                     </Button>
 
                     {/* Print Active Receipt */}
                     <Button
+                      data-testid="receipt-print-btn"
                       variant="success"
-                      style={{ background: activeReceiptTheme.primary, borderColor: activeReceiptTheme.primary }}
+                      style={{ background: activeReceiptTheme.primary, borderColor: activeReceiptTheme.primary, borderRadius: 0 }}
                       onMouseEnter={e => e.currentTarget.style.background = activeReceiptTheme.dark}
                       onMouseLeave={e => e.currentTarget.style.background = activeReceiptTheme.primary}
                       onClick={() => {
@@ -1790,8 +1982,9 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
 <head>
   <meta charset="utf-8"/>
   <title>Receipt - ${currentModalSale?.id || 'RECEIPT'}</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0 !important; }
     body { 
       font-family: 'Inter', 'Segoe UI', Arial, sans-serif; 
       background: #fff; 
@@ -1832,19 +2025,21 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                         });
                       }}
                     >
-                      🖨️ {viewingBatchSales.length > 1 ? `Print This (#${currentModalSale.id})` : 'Print / Save PDF'}
+                      <i className="fa-solid fa-print" aria-hidden="true" />
+                      <span>{viewingBatchSales.length > 1 ? `Print This (#${currentModalSale.id})` : 'Print / Save PDF'}</span>
                     </Button>
 
                     {/* Print All Receipts (when batch > 1) */}
                     {viewingBatchSales.length > 1 && (
                       <Button
                         variant="primary"
-                        style={{ background: '#4f46e5', borderColor: '#4f46e5' }}
+                        style={{ background: '#4f46e5', borderColor: '#4f46e5', borderRadius: 0 }}
                         onMouseEnter={e => e.currentTarget.style.background = '#4338ca'}
                         onMouseLeave={e => e.currentTarget.style.background = '#4f46e5'}
                         onClick={() => printBatchReceipts(viewingBatchSales)}
                       >
-                        📑 Print All ({viewingBatchSales.length})
+                        <i className="fa-solid fa-copy" aria-hidden="true" />
+                        <span>Print All ({viewingBatchSales.length})</span>
                       </Button>
                     )}
                   </div>
@@ -1853,9 +2048,15 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
             );
           })()}
         >
-          {/* Quick theme selector pill bar */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Receipt Color:</span>
+          {/* Quick theme selector square swatch bar */}
+          <div
+            data-testid="receipt-color-bar"
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, padding: '8px 12px', background: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <i className="fa-solid fa-palette" aria-hidden="true" />
+              <span>Receipt Color:</span>
+            </span>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               {THEME_OPTIONS.map(t => {
                 const isSelected = (receiptThemeOverride || user?.tenant?.receipt_color || 'rose') === t.id;
@@ -1863,16 +2064,19 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                   <button
                     key={t.id}
                     type="button"
+                    data-testid={`receipt-color-swatch-${t.id}`}
+                    aria-label={`Receipt color ${t.name}`}
                     onClick={() => setReceiptThemeOverride(t.id)}
                     title={t.name}
                     style={{
-                      width: 20,
-                      height: 20,
-                      borderRadius: '50%',
+                      width: 22,
+                      height: 22,
+                      padding: 0,
+                      borderRadius: 0,
                       background: t.primary,
                       border: isSelected ? '2px solid #0f172a' : '2px solid transparent',
                       cursor: 'pointer',
-                      transform: isSelected ? 'scale(1.25)' : 'scale(1)',
+                      transform: isSelected ? 'scale(1.15)' : 'scale(1)',
                       boxShadow: isSelected ? '0 0 0 2px #ffffff' : 'none',
                       transition: 'all 0.12s'
                     }}

@@ -1,47 +1,80 @@
-// PWA Service Worker Registration Utility
-export function register(config) {
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      const swUrl = `${process.env.PUBLIC_URL || ''}/service-worker.js`;
+// PWA Service Worker Registration Utility (Vite-compatible)
 
-      navigator.serviceWorker
-        .register(swUrl)
-        .then((registration) => {
-          console.log('[PWA] Service worker registered successfully with scope:', registration.scope);
-
-          registration.onupdatefound = () => {
-            const installingWorker = registration.installing;
-            if (installingWorker == null) return;
-            installingWorker.onstatechange = () => {
-              if (installingWorker.state === 'installed') {
-                if (navigator.serviceWorker.controller) {
-                  console.log('[PWA] New update available; please refresh.');
-                  if (config && config.onUpdate) {
-                    config.onUpdate(registration);
-                  }
-                } else {
-                  console.log('[PWA] Assets cached for offline use.');
-                  if (config && config.onSuccess) {
-                    config.onSuccess(registration);
-                  }
-                }
-              }
-            };
-          };
-        })
-        .catch((error) => {
-          console.warn('[PWA] Service worker registration failed:', error);
-        });
-    });
+export function register(config = {}) {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return;
   }
+
+  // Register in production builds (and allow localhost/preview testing when PROD is true)
+  if (!import.meta.env.PROD) {
+    return;
+  }
+
+  window.addEventListener('load', () => {
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+    const swUrl = `${base}/service-worker.js`;
+
+    navigator.serviceWorker
+      .register(swUrl, { scope: '/' })
+      .then((registration) => {
+        // Trigger periodic update checks when user returns to the app
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            registration.update().catch(() => {});
+          }
+        });
+
+        registration.onupdatefound = () => {
+          const installingWorker = registration.installing;
+          if (!installingWorker) return;
+
+          installingWorker.onstatechange = () => {
+            if (installingWorker.state === 'installed') {
+              if (navigator.serviceWorker.controller) {
+                window.dispatchEvent(
+                  new CustomEvent('pwa_update_available', { detail: { registration } })
+                );
+                if (typeof config.onUpdate === 'function') {
+                  config.onUpdate(registration);
+                }
+              } else if (typeof config.onSuccess === 'function') {
+                config.onSuccess(registration);
+              }
+            }
+          };
+        };
+      })
+      .catch((error) => {
+        console.warn('[PWA] Service worker registration failed:', error);
+      });
+
+    // Forward Background Sync messages from SW to application sync engine
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event?.data?.type === 'SYNC_OFFLINE_QUEUE') {
+        window.dispatchEvent(new CustomEvent('stockpro_offline_sync_request'));
+      }
+    });
+  });
+}
+
+export async function requestBackgroundSync() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    if (registration && 'sync' in registration) {
+      await registration.sync.register('stockpro-offline-sync');
+      return true;
+    }
+  } catch {
+    // Background Sync API not supported (e.g. Safari/Firefox) — online event handles sync
+  }
+  return false;
 }
 
 export function unregister() {
-  if ('serviceWorker' in navigator) {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.ready
-      .then((registration) => {
-        registration.unregister();
-      })
+      .then((registration) => registration.unregister())
       .catch((error) => {
         console.error(error.message);
       });

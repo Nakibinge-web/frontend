@@ -33,7 +33,7 @@ export const GUIDE_FEATURES = [
     icon: InventoryIcon,
     eyebrow: '01 / Products',
     title: 'Know what you have. Know what needs attention.',
-    desc: 'This is where the StockPro user adds and views their products\' information. When the product is added, it automatically appears in the point of sale section. This is where the low stock reorder alert is set from so that the application alerts you when a given product stock runs low',
+    desc: 'This is where the Catalog Plus user adds and views their products\' information. When the product is added, it automatically appears in the point of sale section. This is where the low stock reorder alert is set from so that the application alerts you when a given product stock runs low',
     subheading: 'How to use Products section Step-by-Step',
     steps: [
       {
@@ -373,7 +373,7 @@ export const GUIDE_FEATURES = [
     icon: SettingsIcon,
     eyebrow: '12 / System Settings',
     title: 'Configure your business profile, contacts, and subscription plan.',
-    desc: 'System Settings lets you keep your official business details and billing status up to date. Edit the business name, email, phone contacts, and address shown on invoices and receipts, and renew or upgrade your StockPro subscription via NexumPay.',
+    desc: 'System Settings lets you keep your official business details and billing status up to date. Edit the business name, email, phone contacts, and address shown on invoices and receipts, and renew or upgrade your Catalog Plus subscription via NexumPay.',
     subheading: 'How to use System Settings Step-by-Step',
     steps: [
       {
@@ -480,7 +480,7 @@ export const HOME_FEATURES = [
     visualTitle: 'PRODUCTS & STOCK >> INVENTORY CATALOG',
     visualBadge: '',
     screenshot: productsScreenshot,
-    screenshotAlt: 'StockPro tenant Products & Stock dashboard showing product inventory, SKUs, prices, and low stock status',
+    screenshotAlt: 'Catalog Plus tenant Products & Stock dashboard showing product inventory, SKUs, prices, and low stock status',
   },
   {
     id: '02',
@@ -506,7 +506,7 @@ export const HOME_FEATURES = [
     visualTitle: 'POS TERMINAL >> CASHIER CHECKOUT',
     visualBadge: '',
     screenshot: posScreenshot,
-    screenshotAlt: 'StockPro tenant Point of Sale terminal with barcode search, category filters, and active checkout cart',
+    screenshotAlt: 'Catalog Plus tenant Point of Sale terminal with barcode search, category filters, and active checkout cart',
   },
   {
     id: '03',
@@ -532,7 +532,7 @@ export const HOME_FEATURES = [
     visualTitle: 'PRODUCT CATEGORIES >> CATALOG GROUPS',
     visualBadge: 'Catalog Structure',
     screenshot: categoriesScreenshot,
-    screenshotAlt: 'StockPro tenant Categories page showing grouped product categories with edit and delete controls',
+    screenshotAlt: 'Catalog Plus tenant Categories page showing grouped product categories with edit and delete controls',
   },
   {
     id: '04',
@@ -558,7 +558,7 @@ export const HOME_FEATURES = [
     visualTitle: 'SALES HISTORY >> TRANSACTIONS & RECEIPTS',
     visualBadge: 'Revenue Ledger',
     screenshot: salesScreenshot,
-    screenshotAlt: 'StockPro tenant Sales History page showing revenue metrics, period filters, and transaction receipts',
+    screenshotAlt: 'Catalog Plus tenant Sales History page showing revenue metrics, period filters, and transaction receipts',
   },
   {
     id: '05',
@@ -584,7 +584,7 @@ export const HOME_FEATURES = [
     visualTitle: 'PURCHASES • PROCUREMENT & RESTOCKING',
     visualBadge: 'Stock Ingestion',
     screenshot: purchasesScreenshot,
-    screenshotAlt: 'StockPro tenant Purchases page showing total spend, supplier deliveries, and period filters',
+    screenshotAlt: 'Catalog Plus tenant Purchases page showing total spend, supplier deliveries, and period filters',
   },
   {
     id: '06',
@@ -610,7 +610,7 @@ export const HOME_FEATURES = [
     visualTitle: 'USER CONTROL • STAFF ROLES & PERMISSIONS',
     visualBadge: 'Access Matrix',
     screenshot: usersScreenshot,
-    screenshotAlt: 'StockPro tenant User Management page showing team accounts, predefined roles, and custom roles',
+    screenshotAlt: 'Catalog Plus tenant User Management page showing team accounts, predefined roles, and custom roles',
   },
   {
     id: '07',
@@ -636,7 +636,7 @@ export const HOME_FEATURES = [
     visualTitle: 'STOCK MOVEMENTS • INVENTORY AUDIT TRAIL',
     visualBadge: 'Movement Ledger',
     screenshot: stockMovementsScreenshot,
-    screenshotAlt: 'StockPro tenant Stock Movements page showing IN, OUT, and Adjustment inventory audit records',
+    screenshotAlt: 'Catalog Plus tenant Stock Movements page showing IN, OUT, and Adjustment inventory audit records',
   },
   {
     id: '08',
@@ -662,7 +662,7 @@ export const HOME_FEATURES = [
     visualTitle: 'ANALYTICS & REPORTS • FINANCIAL INTELLIGENCE',
     visualBadge: 'Profit & Exports',
     screenshot: reportsScreenshot,
-    screenshotAlt: 'StockPro tenant Reports & Analytics dashboard showing financial KPIs, exports, and profit analytics',
+    screenshotAlt: 'Catalog Plus tenant Reports & Analytics dashboard showing financial KPIs, exports, and profit analytics',
   },
   {
     id: '09',
@@ -688,7 +688,7 @@ export const HOME_FEATURES = [
     visualTitle: 'CUSTOMERS (CRM) • CLIENT DIRECTORY',
     visualBadge: 'Buyer Profiles',
     screenshot: customersScreenshot,
-    screenshotAlt: 'StockPro tenant Customers CRM page showing client contact cards and active status',
+    screenshotAlt: 'Catalog Plus tenant Customers CRM page showing client contact cards and active status',
   },
   {
     id: '10',
@@ -714,7 +714,7 @@ export const HOME_FEATURES = [
     visualTitle: 'SUPPLIERS • VENDOR DIRECTORY',
     visualBadge: 'Procurement',
     screenshot: suppliersScreenshot,
-    screenshotAlt: 'StockPro tenant Suppliers page showing vendor cards with phone, email, and physical addresses',
+    screenshotAlt: 'Catalog Plus tenant Suppliers page showing vendor cards with phone, email, and physical addresses',
   },
   {
     id: '11',
@@ -740,7 +740,7 @@ export const HOME_FEATURES = [
     visualTitle: 'AI BUSINESS ASSISTANT • LIVE STORE CONTEXT',
     visualBadge: 'Smart Insights',
     screenshot: aiScreenshot,
-    screenshotAlt: 'StockPro tenant AI Business Assistant showing chat interface, quick questions, and live data in context',
+    screenshotAlt: 'Catalog Plus tenant AI Business Assistant showing chat interface, quick questions, and live data in context',
   },
   {
     id: '12',
@@ -766,7 +766,7 @@ export const HOME_FEATURES = [
     visualTitle: 'BUSINESS SETTINGS • PROFILE & SUBSCRIPTION',
     visualBadge: 'Store Control',
     screenshot: settingsScreenshot,
-    screenshotAlt: 'StockPro tenant System Settings page showing business profile, contacts, and configuration tabs',
+    screenshotAlt: 'Catalog Plus tenant System Settings page showing business profile, contacts, and configuration tabs',
   },
 ];
 
@@ -820,7 +820,7 @@ export function HomeFeatureContent({ feature, animate = true }) {
 }
 
 export default function FeatureShowcase({ activeId = '01', textOnly = false }) {
-  // If textOnly mode (StockPro Guide on How It Works page):
+  // If textOnly mode (Catalog Plus Guide on How It Works page):
   if (textOnly) {
     const guideItem = GUIDE_FEATURES.find((item) => item.id === activeId);
     if (!guideItem) return null;

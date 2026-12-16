@@ -12,6 +12,7 @@ export default function ProductCodeField({
   onCodeTypeChange,
   onValueChange,
   error,
+  inputId = 'product-code-input',
 }) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const isQr = codeType === 'qr_code';
@@ -19,7 +20,7 @@ export default function ProductCodeField({
   return (
     <div style={styles.field}>
       <div style={styles.headerRow}>
-        <label htmlFor="product-code-input" style={styles.label}>
+        <label htmlFor={inputId} style={styles.label}>
           <span style={styles.labelText}>{isQr ? 'Product QR Code' : 'Product Barcode'}</span>
           <span style={styles.optionalTag}>(Optional)</span>
         </label>
@@ -35,7 +36,7 @@ export default function ProductCodeField({
           {isQr ? <QrCodeGlyph /> : <BarcodeGlyph />}
         </span>
         <input
-          id="product-code-input"
+          id={inputId}
           className="product-modal-input"
           name={isQr ? 'qr_code' : 'barcode'}
           placeholder={isQr ? 'Scan or manually enter QR code' : 'Scan or manually enter barcode'}
@@ -148,7 +149,7 @@ const styles = {
     borderWidth: '1.5px',
     borderStyle: 'solid',
     borderColor: '#cbd5e1',
-    borderRadius: 9,
+    borderRadius: 0,
     fontSize: 14,
     fontFamily: 'inherit',
     outline: 'none',
@@ -162,7 +163,7 @@ const styles = {
     right: 6,
     width: 34,
     height: 32,
-    borderRadius: 7,
+    borderRadius: 0,
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: '#cbd5e1',

@@ -2,12 +2,25 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { navigateTo } from '../../utils/navigation';
 import { CheckIcon, ArrowRightIcon } from './Icons';
 import { API_URL as API } from '../../config/api';
+import { formatDateTime } from '../../utils/dateFormat';
 import {
   computeExtendedSubscriptionExpiry,
   getDurationDays,
   getRemainingSubscriptionDays,
   isTenantSubscriptionExpired,
+  normalizePlanKey,
 } from '../../utils/subscription';
+
+export function formatPaymentErrorMessage(rawMessage) {
+  const clean = String(rawMessage || '').trim();
+  if (!clean) {
+    return 'Your payment failed. Please try again later.';
+  }
+  if (/try again later/i.test(clean)) {
+    return clean;
+  }
+  return `${clean.replace(/[.\s]+$/, '')}. Please try again later.`;
+}
 
 export const NEXUMPAY_PLANS = {
   starter: {
@@ -166,13 +179,19 @@ export default function NexumPayCheckoutModal({
   const [simulating, setSimulating] = useState(false);
 
   const pollIntervalRef = useRef(null);
+  const firstPollTimeoutRef = useRef(null);
   const timerIntervalRef = useRef(null);
+  const errorBannerRef = useRef(null);
 
   const currentPlan = NEXUMPAY_PLANS[selectedPlanId] || NEXUMPAY_PLANS.starter;
   const currentPrice =
     billingCycle === 'annual' ? currentPlan.annualPrice : currentPlan.monthlyPrice;
 
   const stopTimers = useCallback(() => {
+    if (firstPollTimeoutRef.current) {
+      clearTimeout(firstPollTimeoutRef.current);
+      firstPollTimeoutRef.current = null;
+    }
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -182,6 +201,13 @@ export default function NexumPayCheckoutModal({
       timerIntervalRef.current = null;
     }
   }, []);
+
+  // Scroll error alert into view immediately whenever a payment fails
+  useEffect(() => {
+    if (errorMessage && errorBannerRef.current && typeof errorBannerRef.current.scrollIntoView === 'function') {
+      errorBannerRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMessage]);
 
   // Reset transient transaction state whenever the checkout modal opens
   useEffect(() => {
@@ -234,6 +260,7 @@ export default function NexumPayCheckoutModal({
 
   const syncLocalSubscription = useCallback(
     (transactionObj) => {
+      let resolvedExpiresAt = transactionObj?.tenant_subscription?.subscription_expires_at || null;
       try {
         const rawUser = localStorage.getItem('user');
         if (rawUser) {
@@ -243,8 +270,9 @@ export default function NexumPayCheckoutModal({
               parsed.tenant,
               selectedPlanId,
               billingCycle,
-              transactionObj?.tenant_subscription?.subscription_expires_at || null
+              resolvedExpiresAt
             );
+            resolvedExpiresAt = nextExpiresAt;
             parsed.tenant.subscription_plan = selectedPlanId;
             parsed.tenant.subscription_status = 'active';
             parsed.tenant.is_subscription_expired = false;
@@ -284,7 +312,10 @@ export default function NexumPayCheckoutModal({
       }
 
       if (onPaymentSuccess) {
-        onPaymentSuccess(transactionObj);
+        onPaymentSuccess({
+          ...(transactionObj || {}),
+          resolved_expires_at: resolvedExpiresAt,
+        });
       }
     },
     [selectedPlanId, currentPlan.name, billingCycle, currentPrice, formData, onPaymentSuccess]
@@ -296,7 +327,23 @@ export default function NexumPayCheckoutModal({
       if (!reference) return;
       try {
         const res = await fetch(`${API}/nexumpay/status/${encodeURIComponent(reference)}`);
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+
+        if (!res.ok) {
+          const errStatus = String(data?.status || '').toUpperCase();
+          if (['FAILED', 'FAIL', 'REJECTED', 'TIMEOUT', 'CANCELLED', 'CANCELED'].includes(errStatus) || res.status >= 400) {
+            stopTimers();
+            setTxState('FAILED');
+            setErrorMessage(
+              formatPaymentErrorMessage(
+                data?.transaction?.failure_reason ||
+                  data?.message ||
+                  'Payment could not be verified'
+              )
+            );
+          }
+          return;
+        }
 
         if (data && data.success) {
           const status = (data.status || '').toUpperCase();
@@ -306,17 +353,25 @@ export default function NexumPayCheckoutModal({
             setTxState('SUCCESSFUL');
             setTxData(data.transaction || data);
             syncLocalSubscription(data.transaction || data);
-          } else if (['FAILED', 'REJECTED', 'TIMEOUT', 'CANCELLED'].includes(status)) {
+          } else if (['FAILED', 'FAIL', 'REJECTED', 'TIMEOUT', 'CANCELLED', 'CANCELED'].includes(status)) {
             stopTimers();
             setTxState('FAILED');
-            const rawReason = data.transaction?.failure_reason || '';
+            const rawReason = data.transaction?.failure_reason || data.message || '';
             const isGenericFail = !rawReason || /status is:\s*failed/i.test(rawReason);
             setErrorMessage(
-              isGenericFail
-                ? 'The Mobile Money payment was declined or cancelled on your phone. Please ensure you have sufficient mobile money balance (including operator fees) and approve the PIN prompt on your phone.'
-                : rawReason
+              formatPaymentErrorMessage(
+                isGenericFail
+                  ? 'The Mobile Money payment was declined or cancelled on your phone. Please confirm you have sufficient balance'
+                  : rawReason
+              )
             );
           }
+        } else if (data && data.success === false) {
+          stopTimers();
+          setTxState('FAILED');
+          setErrorMessage(
+            formatPaymentErrorMessage(data.message || 'Your payment failed')
+          );
         }
       } catch {
         // Ignore transient network hiccup during polling
@@ -337,18 +392,31 @@ export default function NexumPayCheckoutModal({
             stopTimers();
             setTxState('FAILED');
             setErrorMessage(
-              'The Mobile Money PIN prompt timed out after 120 seconds. Please try again.'
+              formatPaymentErrorMessage('The Mobile Money PIN prompt timed out after 120 seconds')
             );
+            // Notify backend so timed-out attempt is recorded for Developer Portal visibility
+            fetch(`${API}/nexumpay/fail/${encodeURIComponent(reference)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({
+                status: 'TIMEOUT',
+                reason: 'The Mobile Money PIN prompt timed out after 120 seconds.',
+              }),
+            }).catch(() => {});
             return 0;
           }
           return prev - 1;
         });
       }, 1000);
 
-      // Status polling every 3 seconds
+      // Immediate early check + status polling every 2.5 seconds so failures surface fast
+      firstPollTimeoutRef.current = setTimeout(() => {
+        checkStatusOnce(reference);
+      }, 1200);
+
       pollIntervalRef.current = setInterval(() => {
         checkStatusOnce(reference);
-      }, 3000);
+      }, 2500);
     },
     [stopTimers, checkStatusOnce]
   );
@@ -410,12 +478,22 @@ export default function NexumPayCheckoutModal({
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      const returnedStatus = String(data?.status || '').toUpperCase();
 
-      if (!response.ok || !data.success) {
+      if (
+        !response.ok ||
+        !data.success ||
+        ['FAILED', 'FAIL', 'REJECTED', 'CANCELLED', 'TIMEOUT'].includes(returnedStatus)
+      ) {
+        stopTimers();
         setTxState('FAILED');
         setErrorMessage(
-          data.message || 'Could not initiate NexumPay payment request. Please verify your details.'
+          formatPaymentErrorMessage(
+            data?.message ||
+              data?.transaction?.failure_reason ||
+              'Payment could not be initiated'
+          )
         );
         return;
       }
@@ -424,9 +502,10 @@ export default function NexumPayCheckoutModal({
       setTxState('AWAITING_PIN');
       startPolling(data.client_ref || data.reference_id);
     } catch {
+      stopTimers();
       setTxState('FAILED');
       setErrorMessage(
-        `Unable to reach the payment server at ${API}. Make sure your Laravel backend is running (php artisan serve).`
+        formatPaymentErrorMessage('Payment failed because the payment server could not be reached')
       );
     }
   };
@@ -462,12 +541,18 @@ export default function NexumPayCheckoutModal({
           stopTimers();
           setTxState('FAILED');
           setErrorMessage(
-            data.transaction?.failure_reason || 'Simulated transaction cancellation.'
+            formatPaymentErrorMessage(
+              data.transaction?.failure_reason ||
+                data.message ||
+                'Payment was declined or cancelled'
+            )
           );
         }
       }
     } catch {
-      setErrorMessage('Failed to trigger simulation.');
+      stopTimers();
+      setTxState('FAILED');
+      setErrorMessage(formatPaymentErrorMessage('Payment failed while processing your request'));
     } finally {
       setSimulating(false);
     }
@@ -510,11 +595,22 @@ export default function NexumPayCheckoutModal({
   }
   const currentRemainingDays = getRemainingSubscriptionDays(activeTenant);
   const cycleDays = getDurationDays(billingCycle);
+  const currentPlanKey = normalizePlanKey(activeTenant?.subscription_plan);
+  const selectedPlanKey = normalizePlanKey(selectedPlanId);
   const isSamePlanExtension = Boolean(
     activeTenant &&
       !isTenantSubscriptionExpired(activeTenant) &&
       currentRemainingDays > 0 &&
-      String(activeTenant.subscription_plan || '').trim().toLowerCase() === selectedPlanId
+      currentPlanKey &&
+      currentPlanKey === selectedPlanKey
+  );
+  const isPlanSwitch = Boolean(
+    activeTenant &&
+      !isTenantSubscriptionExpired(activeTenant) &&
+      currentRemainingDays > 0 &&
+      currentPlanKey &&
+      selectedPlanKey &&
+      currentPlanKey !== selectedPlanKey
   );
 
   const checkoutContent = (
@@ -679,6 +775,28 @@ export default function NexumPayCheckoutModal({
                 </span>
               </div>
             )}
+            {isPlanSwitch && (
+              <div
+                className="nxp-total-line"
+                data-testid="nxp-plan-switch-notice"
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  padding: '8px 10px',
+                  color: '#92400e',
+                  fontSize: '12px',
+                  lineHeight: 1.45,
+                  display: 'block',
+                  margin: '6px 0',
+                }}
+              >
+                <strong>Plan Switch Notice:</strong> Changing to {currentPlan.name} will cancel your remaining{' '}
+                <strong>
+                  {currentRemainingDays} {currentRemainingDays === 1 ? 'day' : 'days'}
+                </strong>{' '}
+                on your previous plan and start a fresh <strong>{cycleDays}-day</strong> cycle.
+              </div>
+            )}
             <div className="nxp-total-line">
               <span>Payment Channel</span>
               <span>NexumPay ({selectedNetwork === 'airtel' ? 'Airtel' : 'MTN'})</span>
@@ -694,14 +812,14 @@ export default function NexumPayCheckoutModal({
         <section className="nxp-payment-pane">
           {/* ERROR BANNER */}
           {errorMessage && (
-            <div className="nxp-error-banner" role="alert">
+            <div ref={errorBannerRef} className="nxp-error-banner" role="alert" data-testid="nxp-payment-error">
               <div className="nxp-error-icon">!</div>
               <div className="nxp-error-text">
-                <strong>Payment Alert:</strong> {errorMessage}
+                <strong>Payment Failed:</strong> {errorMessage}
               </div>
               {txState === 'FAILED' && (
                 <button type="button" className="nxp-retry-mini" onClick={handleReset}>
-                  Try Again
+                  Dismiss
                 </button>
               )}
             </div>
@@ -716,7 +834,7 @@ export default function NexumPayCheckoutModal({
                   <div>
                     <h3 className="nxp-step-title">Subscriber &amp; Business Details</h3>
                     <p className="nxp-step-sub">
-                      Used to activate your StockPro workspace and send your digital receipt.
+                      Used to activate your Catalog Plus workspace and send your digital receipt.
                     </p>
                   </div>
                 </div>
@@ -937,7 +1055,7 @@ export default function NexumPayCheckoutModal({
                 </div>
                 <div className="nxp-ussd-dialog-body">
                   You have requested to pay <strong>{formatUgx(currentPrice)}</strong> to{' '}
-                  <strong>StockPro ({currentPlan.name})</strong> via <strong>NexumPay</strong>.
+                  <strong>Catalog Plus ({currentPlan.name})</strong> via <strong>NexumPay</strong>.
                   <br />
                   <span>Please enter your Mobile Money PIN to confirm:</span>
                 </div>
@@ -1063,7 +1181,7 @@ export default function NexumPayCheckoutModal({
                   )}
                   <div className="nxp-receipt-row">
                     <span>Transaction Date</span>
-                    <span>{txData?.transaction_date || new Date().toLocaleString()}</span>
+                    <span>{formatDateTime(txData?.transaction_date || new Date())}</span>
                   </div>
                 </div>
               </div>

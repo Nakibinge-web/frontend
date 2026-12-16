@@ -215,76 +215,72 @@ export default function DashboardCard({
               </span>
             )}
 
-            {/* Status / Trend Badge */}
-            <div>
-              {color === 'danger' ? (
-                isNumericZero ? (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '3px 10px',
-                    borderRadius: 9999,
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    backgroundColor: '#ecfdf5',
-                    color: '#047857',
-                    border: '1px solid #a7f3d0'
-                  }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#10b981' }} />
-                    Healthy
-                  </span>
+            {/* Status / Trend Badge (only shown for alerts or explicit trends) */}
+            {(color === 'danger' || (trend && trendValue)) && (
+              <div>
+                {color === 'danger' ? (
+                  isNumericZero ? (
+                    <span
+                      data-testid="kpi-status-badge"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 10px',
+                        borderRadius: 0,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        backgroundColor: '#ecfdf5',
+                        color: '#047857',
+                        border: '1px solid #a7f3d0'
+                      }}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#10b981' }} />
+                      Healthy
+                    </span>
+                  ) : (
+                    <span
+                      data-testid="kpi-status-badge"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 10px',
+                        borderRadius: 0,
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        backgroundColor: '#fef2f2',
+                        color: '#b91c1c',
+                        border: '1px solid #fecaca'
+                      }}
+                    >
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#ef4444' }} />
+                      {trendValue || 'Needs attention'}
+                    </span>
+                  )
                 ) : (
-                  <span style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '3px 10px',
-                    borderRadius: 9999,
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    backgroundColor: '#fef2f2',
-                    color: '#b91c1c',
-                    border: '1px solid #fecaca'
-                  }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#ef4444' }} />
-                    {trendValue || 'Needs attention'}
+                  <span
+                    data-testid="kpi-status-badge"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '3px 10px',
+                      borderRadius: 0,
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      backgroundColor: trend === 'up' ? '#ecfdf5' : trend === 'down' ? '#fef2f2' : '#f1f5f9',
+                      color: trend === 'up' ? '#047857' : trend === 'down' ? '#b91c1c' : '#475569',
+                      border: `1px solid ${trend === 'up' ? '#a7f3d0' : trend === 'down' ? '#fecaca' : '#e2e8f0'}`
+                    }}
+                  >
+                    {trend === 'up' && <ArrowUpIcon />}
+                    {trend === 'down' && <ArrowDownIcon />}
+                    {trendValue}
                   </span>
-                )
-              ) : trend && trendValue ? (
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '3px 10px',
-                  borderRadius: 9999,
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  backgroundColor: trend === 'up' ? '#ecfdf5' : trend === 'down' ? '#fef2f2' : '#f1f5f9',
-                  color: trend === 'up' ? '#047857' : trend === 'down' ? '#b91c1c' : '#475569',
-                  border: `1px solid ${trend === 'up' ? '#a7f3d0' : trend === 'down' ? '#fecaca' : '#e2e8f0'}`
-                }}>
-                  {trend === 'up' && <ArrowUpIcon />}
-                  {trend === 'down' && <ArrowDownIcon />}
-                  {trendValue}
-                </span>
-              ) : (
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  padding: '3px 10px',
-                  borderRadius: 9999,
-                  fontSize: '11px',
-                  fontWeight: 500,
-                  backgroundColor: '#f8fafc',
-                  color: '#64748b',
-                  border: '1px solid #e2e8f0'
-                }}>
-                  Active
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}

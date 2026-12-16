@@ -355,7 +355,7 @@ export default function ThreeInventoryCanvas({ className = '' }) {
         touchAction: 'none',
       }}
       title="Interactive 3D Inventory Core — Drag or hover to inspect"
-      aria-label="Interactive 3D StockPro Inventory and Real-Time Commerce Simulation"
+      aria-label="Interactive 3D Catalog Plus Inventory and Real-Time Commerce Simulation"
     >
       {/* Floating HUD Badges Overlay */}
       <div className="sp-three-hud-pill sp-three-hud-top" aria-hidden="true">

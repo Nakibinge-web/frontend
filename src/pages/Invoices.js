@@ -1,8 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Modal from '../components/ui/Modal';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
+import { getDocumentLogoUrl, getDocumentSignatureUrl } from '../utils/branding';
+import { formatDate, formatDateTime } from '../utils/dateFormat';
+
+function readStoredInvoiceDefaults(user) {
+  const tenant = user?.tenant || {};
+  let stored = {};
+  try {
+    const tenantId = user?.tenant_id || tenant.id;
+    const raw =
+      (tenantId && localStorage.getItem(`invoice_settings_${tenantId}`)) ||
+      localStorage.getItem('zziwa_invoice_settings');
+    if (raw) {
+      stored = JSON.parse(raw) || {};
+    }
+  } catch {
+    stored = {};
+  }
+
+  return {
+    tin: tenant.tin || stored.tin || '',
+    paymentTerms: tenant.payment_terms || stored.paymentTerms || '',
+    bankName: tenant.bank_name || stored.bankName || '',
+    accountName: tenant.account_name || stored.accountName || '',
+    accountNumber: tenant.account_number || stored.accountNumber || '',
+    mobileMoneyNumber: tenant.mobile_money_number || stored.mobileMoneyNumber || '',
+    mobileMoneyName: tenant.mobile_money_name || stored.mobileMoneyName || '',
+    invoiceNotes: tenant.invoice_notes || stored.notes || '',
+  };
+}
 
 
 function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
@@ -18,8 +47,23 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
   const businessPhone   = tenant.phone   || user?.phone || '0776 293691';
   const businessEmail   = tenant.email   || user?.email || '';
   const businessAddress = tenant.address || 'Shop 311, Level 3, Kooki Tower Opp. City Square';
-  const logoUrl         = tenant.logo_url || '';
-  const invoiceSignature = invoice.signature_url || invoice.tenant?.signature_url || tenant.signature_url;
+  const tenantLogoSource = (user?.tenant && 'logo_url' in user.tenant) ? user.tenant.logo_url : invoice.tenant?.logo_url;
+  const tenantSigSource  = (user?.tenant && 'signature_url' in user.tenant) ? user.tenant.signature_url : invoice.tenant?.signature_url;
+  const logoUrl          = getDocumentLogoUrl(invoice.logo_url || tenantLogoSource);
+  const invoiceSignature = getDocumentSignatureUrl(invoice.signature_url || tenantSigSource);
+
+  const storedDefaults             = readStoredInvoiceDefaults(user);
+  const effectiveTin               = invoice.tin ?? tenant.tin ?? storedDefaults.tin ?? '';
+  const effectivePaymentTerms      = invoice.payment_terms ?? tenant.payment_terms ?? storedDefaults.paymentTerms ?? '';
+  const effectiveBankName          = invoice.bank_name ?? tenant.bank_name ?? storedDefaults.bankName ?? '';
+  const effectiveAccountName       = invoice.account_name ?? tenant.account_name ?? storedDefaults.accountName ?? '';
+  const effectiveAccountNumber     = invoice.account_number ?? tenant.account_number ?? storedDefaults.accountNumber ?? '';
+  const effectiveMobileMoneyNumber = invoice.mobile_money_number ?? tenant.mobile_money_number ?? storedDefaults.mobileMoneyNumber ?? '';
+  const effectiveMobileMoneyName   = invoice.mobile_money_name ?? tenant.mobile_money_name ?? storedDefaults.mobileMoneyName ?? '';
+  const effectiveNotes             = invoice.notes ?? tenant.invoice_notes ?? storedDefaults.invoiceNotes ?? '';
+  const hasBankDetails             = Boolean(effectiveBankName || effectiveAccountName || effectiveAccountNumber);
+  const hasMobileMoney             = Boolean(effectiveMobileMoneyNumber || effectiveMobileMoneyName);
+  const hasRemittanceBlock         = Boolean(effectivePaymentTerms || hasBankDetails || hasMobileMoney || effectiveNotes);
 
   const items    = invoice.items || invoice.sale_items || invoice.saleItems || [];
   const subtotal = invoice.subtotal != null
@@ -31,13 +75,7 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
   const paid     = parseFloat(invoice.amount_paid ?? total);
   const balance  = Math.max(0, total - paid);
 
-  const fmtDate = (d) => {
-    if (!d) return '—';
-    const date = new Date(d);
-    // Avoid timezone offset shifting the date
-    const utc = new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-    return utc.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
-  };
+  const fmtDate = (d) => formatDate(d, '—');
 
   const invoiceNumber = invoice.invoice_number || `INV/25-26/${String(invoice.id || '0125').padStart(4, '0')}`;
   const invoiceDate   = fmtDate(invoice.invoice_date || invoice.sale_date || invoice.created_at);
@@ -90,17 +128,17 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
   return (
     <Modal isOpen={true} onClose={onClose} title="" size="xl" className="invoice-modal">
       {/* ── Action bar (screen only, hidden on print) ── */}
-      <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 8, background: theme.light, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>📄</div>
-          <div>
-            <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{invoiceNumber}</p>
-            <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>{customerName}</p>
+      <div className="no-print invoice-modal-action-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, paddingBottom: 14, borderBottom: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 10 }}>
+        <div className="invoice-modal-action-meta" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 8, background: theme.light, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>📄</div>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#0f172a', wordBreak: 'break-word' }}>{invoiceNumber}</p>
+            <p style={{ margin: 0, fontSize: 12, color: '#64748b', wordBreak: 'break-word' }}>{customerName}</p>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 4 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Color:</span>
+        <div className="invoice-modal-action-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="invoice-modal-color-control" style={{ display: 'flex', alignItems: 'center', gap: 6, marginRight: 4 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', flexShrink: 0 }}>Color:</span>
             <select
               value={selectedTheme}
               onChange={(e) => setSelectedTheme(e.target.value)}
@@ -120,9 +158,11 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
               ))}
             </select>
           </div>
-          <button onClick={handleExportInvoice} style={{ padding: '9px 18px', borderRadius: 7, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7, boxShadow: '0 3px 10px rgba(22,163,74,0.3)' }}>📥 Export CSV</button>
-          <button onClick={handlePrint} style={{ padding: '9px 18px', borderRadius: 7, border: 'none', background: theme.dark, color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 7, boxShadow: '0 3px 10px rgba(0,0,0,0.15)' }}>🖨️ Print / Save PDF</button>
-          <button onClick={onClose} style={{ padding: '9px 16px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>Close</button>
+          <div className="invoice-modal-action-buttons" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={handleExportInvoice} className="invoice-action-btn invoice-action-btn-export" style={{ padding: '9px 18px', borderRadius: 7, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: '0 3px 10px rgba(22,163,74,0.3)' }}>📥 Export CSV</button>
+            <button onClick={handlePrint} className="invoice-action-btn invoice-action-btn-print" style={{ padding: '9px 18px', borderRadius: 7, border: 'none', background: theme.dark, color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, boxShadow: '0 3px 10px rgba(0,0,0,0.15)' }}>🖨️ Print / Save PDF</button>
+            <button onClick={onClose} className="invoice-action-btn invoice-action-btn-close" style={{ padding: '9px 16px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Close</button>
+          </div>
         </div>
       </div>
 
@@ -130,7 +170,7 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
           PRINTABLE INVOICE BODY
           Matches the Smart Trendz proforma layout
       ══════════════════════════════════════════════ */}
-      <div id="printable-invoice" style={{
+      <div id="printable-invoice" className="invoice-doc-sheet" style={{
         background: '#ffffff',
         padding: '36px 44px 32px',
         fontFamily: "'Inter', 'Segoe UI', Arial, sans-serif",
@@ -138,30 +178,32 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
         boxSizing: 'border-box',
         position: 'relative',
         overflow: 'hidden',
+        width: '100%',
       }}>
 
         {/* Decorative circle — top right, matches screenshot */}
-        <div style={{
+        <div className="invoice-doc-watermark" style={{
           position: 'absolute', top: -80, right: -80,
           width: 260, height: 260, borderRadius: '50%',
           background: theme.watermark, pointerEvents: 'none',
         }} />
 
         {/* ── HEADER: logo/name + customer left · address right ── */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+        <div className="invoice-doc-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 16 }}>
 
           {/* Left: logo + business name, then customer details below */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <div className="invoice-doc-header-left" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+            <div className="invoice-doc-brand" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0 }}>
               {logoUrl ? (
                 <img
+                  data-testid="invoice-logo-img"
                   src={logoUrl}
                   alt={businessName}
+                  className="invoice-doc-logo"
                   style={{ width: 68, height: 68, objectFit: 'contain', flexShrink: 0 }}
-                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
                 />
               ) : (
-                <div style={{
+                <div className="invoice-doc-logo-badge" style={{
                   width: 54, height: 54, borderRadius: 10,
                   background: '#be123c', color: '#fff',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -170,14 +212,14 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
                   {businessName.slice(0, 2).toUpperCase()}
                 </div>
               )}
-              <div style={{ paddingTop: 2 }}>
-                <div style={{ fontSize: 28, fontWeight: 900, color: theme.primary, lineHeight: 1.1, letterSpacing: '-0.5px' }}>
+              <div style={{ paddingTop: 2, minWidth: 0 }}>
+                <div className="invoice-doc-brand-name" style={{ fontSize: 28, fontWeight: 900, color: theme.primary, lineHeight: 1.1, letterSpacing: '-0.5px', wordBreak: 'break-word' }}>
                   {businessName}
                 </div>
               </div>
             </div>
             {/* Customer details — sits directly below the logo */}
-            <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8, paddingLeft: 2 }}>
+            <div className="invoice-doc-customer" style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8, paddingLeft: 2, wordBreak: 'break-word' }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>To:</div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{customerName}</div>
               {customerPhone   && <div>{customerPhone}</div>}
@@ -187,22 +229,23 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
           </div>
 
           {/* Right: business contact block + invoice title below */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
-            <div style={{ textAlign: 'right', fontSize: 13, color: '#1e293b', lineHeight: 1.8 }}>
+          <div className="invoice-doc-header-right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, minWidth: 0 }}>
+            <div className="invoice-doc-biz-contact" style={{ textAlign: 'right', fontSize: 13, color: '#1e293b', lineHeight: 1.8, wordBreak: 'break-word' }}>
               <div style={{ fontWeight: 700 }}>{businessName}</div>
+              {effectiveTin && <div data-testid="invoice-tin-line" style={{ fontWeight: 600, color: '#334155' }}>TIN: {effectiveTin}</div>}
               <div>{businessAddress}</div>
               <div>{businessPhone}</div>
               {businessEmail && <div>{businessEmail}</div>}
               <div>Kampala Uganda</div>
             </div>
-            <div style={{ fontSize: 22, fontWeight: 900, color: theme.primary, letterSpacing: '-0.3px', textAlign: 'right' }}>
+            <div className="invoice-doc-title" style={{ fontSize: 22, fontWeight: 900, color: theme.primary, letterSpacing: '-0.3px', textAlign: 'right', wordBreak: 'break-word' }}>
               Invoice {invoiceNumber}
             </div>
           </div>
         </div>
 
         {/* ── DATE / DUE DATE / SOURCE INFO CARD ── */}
-        <div style={{
+        <div className="invoice-doc-meta-grid" style={{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr 1fr',
           border: '1.5px solid #cbd5e1',
@@ -215,19 +258,20 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
             { label: 'Due Date',     value: dueDate     },
             { label: 'Source',       value: sourceRef   },
           ].map((cell, i, arr) => (
-            <div key={cell.label} style={{
+            <div key={cell.label} className="invoice-doc-meta-cell" style={{
               padding: '12px 18px',
               borderRight: i < arr.length - 1 ? '1.5px solid #cbd5e1' : 'none',
+              minWidth: 0,
             }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>{cell.label}</div>
-              <div style={{ fontSize: 13, color: '#475569' }}>{cell.value}</div>
+              <div className="invoice-doc-meta-label" style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', marginBottom: 4 }}>{cell.label}</div>
+              <div className="invoice-doc-meta-value" style={{ fontSize: 13, color: '#475569', wordBreak: 'break-word' }}>{cell.value}</div>
             </div>
           ))}
         </div>
 
-        {/* ── LINE ITEMS TABLE ── */}
-        <div style={{ border: '1.5px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', marginBottom: 20 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        {/* ── LINE ITEMS TABLE (Desktop & Print) ── */}
+        <div className="invoice-doc-items-desktop" style={{ border: '1.5px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', marginBottom: 20 }}>
+          <table className="invoice-doc-items-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: theme.dark, color: '#ffffff' }}>
                 <th style={{ padding: '11px 18px', textAlign: 'left',   fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Items</th>
@@ -250,7 +294,7 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
                 const isLast    = idx === items.length - 1;
 
                 return (
-                  <tr key={idx} style={{ borderBottom: isLast ? 'none' : '1px solid #f1f5f9' }}>
+                  <tr key={idx} className="invoice-table-row" style={{ borderBottom: isLast ? 'none' : '1px solid #f1f5f9' }}>
                     <td style={{ padding: '13px 18px', fontSize: 13, color: '#0f172a' }}>{name}</td>
                     <td style={{ padding: '13px 18px', textAlign: 'center', fontSize: 13, color: '#475569' }}>
                       {qty.toFixed(2)} {unitLabel}
@@ -268,36 +312,137 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
           </table>
         </div>
 
-        {/* ── BOTTOM SECTION: payment note (left) + totals (right) ── */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24, marginTop: 4 }}>
+        {/* ── LINE ITEMS CARDS (Mobile Screen Only — readable without horizontal clipping) ── */}
+        <div className="invoice-doc-items-mobile" style={{ border: '1.5px solid #e2e8f0', marginBottom: 16 }}>
+          <div style={{
+            background: theme.dark,
+            color: '#ffffff',
+            padding: '10px 12px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 11,
+            fontWeight: 800,
+            textTransform: 'uppercase',
+            letterSpacing: '0.07em',
+          }}>
+            <span>Items ({items.length})</span>
+            <span>Amount</span>
+          </div>
+          {items.length === 0 ? (
+            <div style={{ padding: '16px 12px', textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>No items</div>
+          ) : items.map((item, idx) => {
+            const name      = item.product?.name || item.name || item.description || `Item #${idx + 1}`;
+            const qty       = parseFloat(item.quantity || 1);
+            const price     = parseFloat(item.price || item.unit_price || 0);
+            const amt       = parseFloat(item.subtotal != null ? item.subtotal : qty * price);
+            const unitLabel = item.product?.unit || item.unit || 'Units';
+            const isLast    = idx === items.length - 1;
 
-          {/* Payment terms — only shown if the invoice has notes */}
-          <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8 }}>
-            {invoice.notes && (
-              <div style={{ fontSize: 12, color: '#475569', maxWidth: 380 }}>
-                <span style={{ fontWeight: 700, color: '#0f172a' }}>Terms: </span>{invoice.notes}
+            return (
+              <div
+                key={idx}
+                className="invoice-doc-mobile-item"
+                style={{
+                  padding: '11px 12px',
+                  borderBottom: isLast ? 'none' : '1px solid #e2e8f0',
+                  background: idx % 2 === 1 ? '#f8fafc' : '#ffffff',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 4 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a', lineHeight: 1.35, wordBreak: 'break-word', minWidth: 0, flex: 1 }}>
+                    {name}
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+                    {amt.toLocaleString('en-UG', { minimumFractionDigits: 0 })} USh
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569', flexWrap: 'wrap' }}>
+                  <span>Qty: <strong style={{ color: '#334155' }}>{qty.toFixed(2)} {unitLabel}</strong></span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    Unit: {price.toLocaleString('en-US', { minimumFractionDigits: 2 })} USh
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ── BOTTOM SECTION: payment/remittance details (left) + totals (right) ── */}
+        <div className="invoice-doc-bottom invoice-summary-block" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, marginTop: 4 }}>
+
+          {/* Payment terms & remittance details */}
+          <div className="invoice-doc-terms" style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.7, minWidth: 0, flex: 1 }}>
+            {hasRemittanceBlock && (
+              <div
+                data-testid="invoice-remittance-details"
+                className="invoice-doc-remittance-box"
+                style={{
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 0,
+                  background: '#f8fafc',
+                  padding: '12px 14px',
+                  fontSize: 12,
+                  color: '#334155',
+                  wordBreak: 'break-word',
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+                  Payment &amp; Remittance Details
+                </div>
+                {effectivePaymentTerms && (
+                  <div style={{ marginBottom: 6 }}>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>Payment Terms: </span>
+                    <span>{effectivePaymentTerms}</span>
+                  </div>
+                )}
+                {(hasBankDetails || hasMobileMoney) && (
+                  <div className="invoice-doc-remittance-grid" style={{ display: 'grid', gridTemplateColumns: hasBankDetails && hasMobileMoney ? '1fr 1fr' : '1fr', gap: 10, marginBottom: effectiveNotes ? 8 : 0 }}>
+                    {hasBankDetails && (
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '8px 10px' }}>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: 4 }}>Bank Transfer</div>
+                        {effectiveBankName && <div><strong>Bank:</strong> {effectiveBankName}</div>}
+                        {effectiveAccountName && <div><strong>A/C Name:</strong> {effectiveAccountName}</div>}
+                        {effectiveAccountNumber && <div><strong>A/C No:</strong> {effectiveAccountNumber}</div>}
+                      </div>
+                    )}
+                    {hasMobileMoney && (
+                      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 0, padding: '8px 10px' }}>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: 4 }}>Mobile Money</div>
+                        {effectiveMobileMoneyNumber && <div><strong>Number:</strong> {effectiveMobileMoneyNumber}</div>}
+                        {effectiveMobileMoneyName && <div><strong>Name:</strong> {effectiveMobileMoneyName}</div>}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {effectiveNotes && (
+                  <div style={{ marginTop: 4, color: '#475569' }}>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>Notes: </span>
+                    <span>{effectiveNotes}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           {/* Totals block — matches screenshot (paid row + bold amount due) */}
-          <div style={{ minWidth: 300, border: '1.5px solid #cbd5e1', borderRadius: 10, overflow: 'hidden' }}>
+          <div className="invoice-doc-totals" style={{ minWidth: 300, border: '1.5px solid #cbd5e1', borderRadius: 0, overflow: 'hidden' }}>
             {/* Paid on date row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 18px', borderBottom: '1px solid #e2e8f0', fontSize: 13 }}>
+            <div className="invoice-doc-totals-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '10px 18px', borderBottom: '1px solid #e2e8f0', fontSize: 13 }}>
               <span style={{ fontStyle: 'italic', color: '#475569' }}>Paid on {invoiceDate}</span>
-              <span style={{ color: '#0f172a' }}>
+              <span style={{ color: '#0f172a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                 {paid.toLocaleString('en-UG', { minimumFractionDigits: 0 })} USh
               </span>
             </div>
             {/* Amount Due row — bold, dark background when balance > 0 */}
-            <div style={{
-              display: 'flex', justifyContent: 'space-between',
+            <div className="invoice-doc-totals-row" style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
               padding: '12px 18px',
               background: balance > 0 ? theme.light : '#f0fdf4',
               fontSize: 14,
             }}>
               <span style={{ fontWeight: 800, color: balance > 0 ? theme.dark : '#166534' }}>Amount Due</span>
-              <span style={{ fontWeight: 800, color: balance > 0 ? theme.dark : '#166534' }}>
+              <span style={{ fontWeight: 800, color: balance > 0 ? theme.dark : '#166534', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                 {balance.toLocaleString('en-UG', { minimumFractionDigits: 0 })} USh
               </span>
             </div>
@@ -305,22 +450,24 @@ function PrintableInvoiceModal({ invoice, user, onClose, colorTheme }) {
         </div>
 
         {/* ── AUTHORIZED SIGNATORY FOOTER ── */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 28, paddingTop: 16, borderTop: '1px solid #e2e8f0' }}>
-          <div style={{ fontSize: 11, color: '#64748b' }}>
+        <div className="invoice-doc-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, marginTop: 28, paddingTop: 16, borderTop: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: 11, color: '#64748b', minWidth: 0 }}>
             <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{businessName}</div>
             <div>Computer generated document. Official and valid without physical seal.</div>
           </div>
-          <div style={{ textAlign: 'right', minWidth: 180 }}>
+          <div className="invoice-doc-signatory" data-testid="invoice-signature-block" style={{ textAlign: 'right', minWidth: 180 }}>
             {invoiceSignature && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
+              <div className="invoice-doc-sig-img-wrap" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
                 <img
+                  data-testid="invoice-signature-img"
                   src={invoiceSignature}
                   alt="Authorized Signature"
-                  style={{ maxHeight: 52, maxWidth: 160, objectFit: 'contain', display: 'block' }}
+                  className="invoice-doc-sig-img"
+                  style={{ maxHeight: 52, maxWidth: 160, width: 'auto', objectFit: 'contain', display: 'block' }}
                 />
               </div>
             )}
-            <div style={{ borderBottom: '1px solid #94a3b8', width: 160, marginLeft: 'auto', marginBottom: 4 }}></div>
+            <div className="invoice-doc-sig-line" style={{ borderBottom: '1px solid #94a3b8', width: 160, marginLeft: 'auto', marginBottom: 4 }}></div>
             <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#475569', fontWeight: 600 }}>Authorized Signatory</div>
           </div>
         </div>
@@ -345,10 +492,21 @@ function CustomInvoiceCreateModal({ user, customers, token, onClose, onCreated }
   const [fieldErrors, setFieldErrors] = useState({});
 
   // Payment status state
+  const initialDefaults = readStoredInvoiceDefaults(user);
   const [paymentStatus, setPaymentStatus] = useState('paid');
   const [amountPaid, setAmountPaid] = useState('');
   const [amountDue, setAmountDue] = useState('');
-  const [paymentTerms, setPaymentTerms] = useState('');
+
+  // Invoicing, Tax & Remittances (autofilled from System Settings, fully editable per invoice)
+  const [tin, setTin] = useState(initialDefaults.tin);
+  const [paymentTerms, setPaymentTerms] = useState(initialDefaults.paymentTerms);
+  const [bankName, setBankName] = useState(initialDefaults.bankName);
+  const [accountName, setAccountName] = useState(initialDefaults.accountName);
+  const [accountNumber, setAccountNumber] = useState(initialDefaults.accountNumber);
+  const [mobileMoneyNumber, setMobileMoneyNumber] = useState(initialDefaults.mobileMoneyNumber);
+  const [mobileMoneyName, setMobileMoneyName] = useState(initialDefaults.mobileMoneyName);
+  const [invoiceNotes, setInvoiceNotes] = useState(initialDefaults.invoiceNotes);
+  const touchedRemittanceRef = useRef({});
 
   // Products list for dropdown
   const [products, setProducts] = useState([]);
@@ -358,26 +516,57 @@ function CustomInvoiceCreateModal({ user, customers, token, onClose, onCreated }
     { description: '', quantity: '1', price: '', mode: 'manual', product_id: '' }
   ]);
 
-  // Fetch products for dropdown
-  useState(() => {
+  // Fetch products & latest business invoicing/tax/remittance settings on mount
+  useEffect(() => {
+    let active = true;
+    const tenantId = user?.tenant_id || user?.tenant?.id;
+
     const fetchProducts = async () => {
+      if (!token) return;
       setLoadingProducts(true);
       try {
-        const res = await fetch(`${API}/products?tenant_id=${user.tenant_id}`, {
+        const res = await fetch(`${API}/products?tenant_id=${tenantId || ''}`, {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
         });
-        if (res.ok) {
+        if (res.ok && active) {
           const json = await res.json();
           setProducts(json.data || []);
         }
       } catch (err) {
         console.error('Failed to fetch products:', err);
       } finally {
-        setLoadingProducts(false);
+        if (active) setLoadingProducts(false);
       }
     };
+
+    const fetchLatestInvoicingSettings = async () => {
+      if (!token || !tenantId) return;
+      try {
+        const res = await fetch(`${API}/settings/business?tenant_id=${tenantId}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+        });
+        if (!res.ok || !active) return;
+        const json = await res.json();
+        const data = json?.data;
+        if (!json?.success || !data) return;
+
+        if (!touchedRemittanceRef.current.tin && data.tin) setTin(data.tin);
+        if (!touchedRemittanceRef.current.paymentTerms && data.payment_terms) setPaymentTerms(data.payment_terms);
+        if (!touchedRemittanceRef.current.bankName && data.bank_name) setBankName(data.bank_name);
+        if (!touchedRemittanceRef.current.accountName && data.account_name) setAccountName(data.account_name);
+        if (!touchedRemittanceRef.current.accountNumber && data.account_number) setAccountNumber(data.account_number);
+        if (!touchedRemittanceRef.current.mobileMoneyNumber && data.mobile_money_number) setMobileMoneyNumber(data.mobile_money_number);
+        if (!touchedRemittanceRef.current.mobileMoneyName && data.mobile_money_name) setMobileMoneyName(data.mobile_money_name);
+        if (!touchedRemittanceRef.current.invoiceNotes && data.invoice_notes) setInvoiceNotes(data.invoice_notes);
+      } catch {
+        // Fallback to already-loaded user.tenant / localStorage values
+      }
+    };
+
     fetchProducts();
-  }, []);
+    fetchLatestInvoicingSettings();
+    return () => { active = false; };
+  }, [user?.tenant_id, user?.tenant?.id, token]);
 
   const handleAddItem = () => {
     setItems(prev => [...prev, { description: '', quantity: '1', price: '', mode: 'manual', product_id: '' }]);
@@ -629,7 +818,14 @@ function CustomInvoiceCreateModal({ user, customers, token, onClose, onCreated }
       customer_email: customerEmail.trim() || null,
       payment_status: paymentStatus,
       amount_paid: parseCurrency(amountPaid),
-      notes: paymentTerms.trim() || null,
+      tin: tin.trim() || null,
+      payment_terms: paymentTerms.trim() || null,
+      bank_name: bankName.trim() || null,
+      account_name: accountName.trim() || null,
+      account_number: accountNumber.trim() || null,
+      mobile_money_number: mobileMoneyNumber.trim() || null,
+      mobile_money_name: mobileMoneyName.trim() || null,
+      notes: invoiceNotes.trim() || null,
       items: validItems.map(i => ({
         description: i.description.trim(),
         quantity: parseFloat(i.quantity) || 1,
@@ -910,7 +1106,7 @@ function CustomInvoiceCreateModal({ user, customers, token, onClose, onCreated }
                 {/* Subtotal display */}
                 {item.quantity && item.price && (
                   <div style={{ marginTop: 8, textAlign: 'right', fontSize: 12, color: '#475569', fontWeight: 600 }}>
-                    Subtotal: <span style={{ color: '#881337', fontWeight: 800 }}>UGX {((parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0)).toLocaleString()}</span>
+                    Subtotal: <span style={{ color: '#881337', fontWeight: 800 }}>UGX {((parseFloat(item.quantity) || 0) * parseCurrency(item.price)).toLocaleString()}</span>
                   </div>
                 )}
 
@@ -1022,29 +1218,153 @@ function CustomInvoiceCreateModal({ user, customers, token, onClose, onCreated }
           )}
         </div>
 
-        {/* ── PAYMENT TERMS & CONDITIONS ── */}
-        <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
-            Payment Terms &amp; Conditions (Optional)
-          </label>
-          <textarea
-            rows={3}
-            value={paymentTerms}
-            onChange={e => setPaymentTerms(e.target.value)}
-            placeholder="e.g., Payment due within 30 days. Accepted methods: Bank transfer, Mobile Money. Late payment fee: 5% per month."
-            style={{
-              width: '100%',
-              padding: '10px 12px',
-              border: '1.5px solid #cbd5e1',
-              borderRadius: 8,
-              fontSize: 13,
-              color: '#0f172a',
-              resize: 'vertical',
-              boxSizing: 'border-box',
-              fontFamily: 'inherit',
-              lineHeight: 1.6,
-            }}
-          />
+        {/* ── INVOICING, TAX & REMITTANCES (Autofilled from Settings, Editable) ── */}
+        <div
+          data-testid="invoice-remittance-section"
+          style={{
+            border: '1.5px solid #cbd5e1',
+            borderRadius: 0,
+            background: '#f8fafc',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Invoicing, Tax &amp; Remittances
+            </div>
+            <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>
+              Autofilled from System Settings (editable)
+            </span>
+          </div>
+
+          <div className="invoice-form-grid-2 resp-grid-2">
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Tax Identification Number (TIN / VAT)
+              </label>
+              <input
+                data-testid="invoice-input-tin"
+                type="text"
+                placeholder="e.g., 1002345678"
+                value={tin}
+                onChange={e => { touchedRemittanceRef.current.tin = true; setTin(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Payment Terms
+              </label>
+              <input
+                data-testid="invoice-input-payment-terms"
+                type="text"
+                placeholder="e.g., Due upon receipt / Net 14 Days"
+                value={paymentTerms}
+                onChange={e => { touchedRemittanceRef.current.paymentTerms = true; setPaymentTerms(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+
+          <div className="invoice-form-grid-3 resp-grid-3">
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Bank Name
+              </label>
+              <input
+                data-testid="invoice-input-bank-name"
+                type="text"
+                placeholder="e.g., Stanbic Bank Uganda"
+                value={bankName}
+                onChange={e => { touchedRemittanceRef.current.bankName = true; setBankName(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Account Name
+              </label>
+              <input
+                data-testid="invoice-input-account-name"
+                type="text"
+                placeholder="e.g., Business Account Name"
+                value={accountName}
+                onChange={e => { touchedRemittanceRef.current.accountName = true; setAccountName(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Account Number
+              </label>
+              <input
+                data-testid="invoice-input-account-number"
+                type="text"
+                placeholder="e.g., 9030012345678"
+                value={accountNumber}
+                onChange={e => { touchedRemittanceRef.current.accountNumber = true; setAccountNumber(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+
+          <div className="invoice-form-grid-2 resp-grid-2">
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Mobile Money Number
+              </label>
+              <input
+                data-testid="invoice-input-momo-number"
+                type="text"
+                placeholder="e.g., +256 772 000 000"
+                value={mobileMoneyNumber}
+                onChange={e => { touchedRemittanceRef.current.mobileMoneyNumber = true; setMobileMoneyNumber(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+                Mobile Money Registered Name
+              </label>
+              <input
+                data-testid="invoice-input-momo-name"
+                type="text"
+                placeholder="e.g., Merchant Name"
+                value={mobileMoneyName}
+                onChange={e => { touchedRemittanceRef.current.mobileMoneyName = true; setMobileMoneyName(e.target.value); }}
+                style={{ width: '100%', padding: '9px 12px', border: '1.5px solid #cbd5e1', borderRadius: 0, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: 5 }}>
+              Invoice Footer Notes / Terms &amp; Conditions (Optional)
+            </label>
+            <textarea
+              data-testid="invoice-input-notes"
+              rows={3}
+              value={invoiceNotes}
+              onChange={e => { touchedRemittanceRef.current.invoiceNotes = true; setInvoiceNotes(e.target.value); }}
+              placeholder="e.g., Please quote invoice number as payment reference. Thank you for your business!"
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: 0,
+                fontSize: 13,
+                color: '#0f172a',
+                background: '#fff',
+                resize: 'vertical',
+                boxSizing: 'border-box',
+                fontFamily: 'inherit',
+                lineHeight: 1.6,
+              }}
+            />
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 12, marginTop: 10 }}>
@@ -1196,13 +1516,13 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
   };
 
   const tenant = user?.tenant || {};
-  const businessName = tenant.name || user?.name || 'StockPro';
+  const businessName = tenant.name || user?.name || 'Catalog Plus';
   const businessPhone = tenant.contacts && tenant.contacts.length > 0
     ? tenant.contacts.map(c => c.number).join(' / ')
     : (tenant.phone || user?.phone || '');
   const businessEmail = tenant.email || user?.email || '';
   const businessAddress = tenant.address || '';
-  const logoUrl = tenant.logo_url;
+  const logoUrl = getDocumentLogoUrl(tenant);
 
   const totalValue = invoices.reduce((s, i) => s + parseFloat(i.total_amount || 0), 0);
   const totalPaid = invoices.reduce((s, i) => s + parseFloat(i.amount_paid != null ? i.amount_paid : (i.payment_status === 'paid' ? i.total_amount : 0)), 0);
@@ -1213,8 +1533,8 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
       no: idx + 1,
       invoice_number: inv.invoice_number,
       customer: inv.customer_name,
-      invoice_date: inv.invoice_date,
-      due_date: inv.due_date || '—',
+      invoice_date: formatDate(inv.invoice_date, '—'),
+      due_date: formatDate(inv.due_date, '—'),
       total_amount: inv.total_amount,
       amount_paid: inv.amount_paid,
       balance: Math.max(0, (inv.total_amount || 0) - (inv.amount_paid || 0)),
@@ -1227,7 +1547,7 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
 
     const csvContent = [
       `"Invoices List - ${businessName}"`,
-      `"Generated: ${new Date().toLocaleString()}"`,
+      `"Generated: ${formatDateTime(new Date())}"`,
       '',
       headers.join(','),
       ...exportData.map(row => keys.map(k => {
@@ -1247,16 +1567,12 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
     link.click();
   };
 
-  const todayStr = new Date().toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
+  const todayStr = formatDate(new Date());
 
   return (
     <Modal isOpen={true} onClose={onClose} title="" size="xl" maxWidth="980px" className="invoices-list-modal">
       {/* ── Action bar (screen only, hidden on print) ── */}
-      <div className="no-print" style={{
+      <div className="no-print invoice-list-action-bar" style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -1266,17 +1582,17 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
         flexWrap: 'wrap',
         gap: 12
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
           <div style={{
             width: 40, height: 40, borderRadius: 10,
             background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 20, color: '#fff', boxShadow: '0 2px 8px rgba(124,58,237,0.3)'
+            fontSize: 20, color: '#fff', boxShadow: '0 2px 8px rgba(124,58,237,0.3)', flexShrink: 0
           }}>
             🖨️
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>Invoices Print Preview</h3>
               <span style={{
                 background: '#f3e8ff', color: '#7c3aed',
@@ -1291,13 +1607,14 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="invoice-modal-action-buttons" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             onClick={handleExportCSV}
+            className="invoice-action-btn invoice-action-btn-export"
             style={{
               padding: '9px 18px', borderRadius: 8, border: '1px solid #cbd5e1',
               background: '#fff', color: '#334155', fontWeight: 600, fontSize: 13,
-              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
               transition: 'all 0.15s'
             }}
             onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
@@ -1307,11 +1624,12 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
           </button>
           <button
             onClick={handlePrint}
+            className="invoice-action-btn invoice-action-btn-print"
             style={{
               padding: '9px 22px', borderRadius: 8, border: 'none',
               background: 'linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%)',
               color: '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer',
-              display: 'flex', alignItems: 'center', gap: 7,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
               boxShadow: '0 4px 12px rgba(124,58,237,0.35)',
               transition: 'transform 0.1s, box-shadow 0.15s'
             }}
@@ -1322,10 +1640,11 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
           </button>
           <button
             onClick={onClose}
+            className="invoice-action-btn invoice-action-btn-close"
             style={{
               padding: '9px 16px', borderRadius: 8, border: '1px solid #cbd5e1',
               background: '#fff', color: '#475569', fontWeight: 600, fontSize: 13,
-              cursor: 'pointer'
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}
           >
             Close
@@ -1334,7 +1653,7 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
       </div>
 
       {/* ── PRINTABLE INVOICES LIST DOCUMENT ── */}
-      <div id="printable-invoices-list" style={{
+      <div id="printable-invoices-list" className="invoice-list-doc" style={{
         background: '#ffffff',
         padding: '24px 28px',
         color: '#0f172a',
@@ -1342,17 +1661,17 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
         boxSizing: 'border-box'
       }}>
         {/* Header: Brand & Document Info */}
-        <div style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
+        <div className="invoice-list-header" style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16,
           paddingBottom: 20, borderBottom: '2px solid #0f172a', marginBottom: 20
         }}>
           {/* Brand info */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
             {logoUrl ? (
               <img
                 src={logoUrl}
                 alt={businessName}
-                style={{ width: 60, height: 60, objectFit: 'contain', borderRadius: 8, border: '1px solid #e2e8f0', padding: 4 }}
+                style={{ width: 60, height: 60, objectFit: 'contain', borderRadius: 8, border: '1px solid #e2e8f0', padding: 4, flexShrink: 0 }}
                 onError={e => { e.currentTarget.style.display = 'none'; }}
               />
             ) : (
@@ -1360,16 +1679,16 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
                 width: 50, height: 50, borderRadius: 10,
                 background: '#4f46e5', color: '#fff',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontWeight: 800, fontSize: 18
+                fontWeight: 800, fontSize: 18, flexShrink: 0
               }}>
                 {businessName.slice(0, 2).toUpperCase()}
               </div>
             )}
-            <div>
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em', wordBreak: 'break-word' }}>
                 {businessName}
               </h2>
-              <div style={{ fontSize: 12, color: '#475569', marginTop: 3, lineHeight: 1.4 }}>
+              <div style={{ fontSize: 12, color: '#475569', marginTop: 3, lineHeight: 1.4, wordBreak: 'break-word' }}>
                 {businessAddress && <div>{businessAddress}</div>}
                 <div>{[businessPhone && `Tel: ${businessPhone}`, businessEmail && `Email: ${businessEmail}`].filter(Boolean).join(' | ')}</div>
               </div>
@@ -1377,7 +1696,7 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
           </div>
 
           {/* Report Meta */}
-          <div style={{ textAlign: 'right' }}>
+          <div className="invoice-list-meta" style={{ textAlign: 'right', flexShrink: 0 }}>
             <div style={{
               display: 'inline-block', padding: '4px 12px',
               background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6,
@@ -1395,7 +1714,7 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
         </div>
 
         {/* KPI Mini-cards */}
-        <div style={{
+        <div className="invoice-list-kpi-grid" style={{
           display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12,
           marginBottom: 20, padding: 12, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0'
         }}>
@@ -1452,13 +1771,13 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
                     <td style={{ padding: '8px 10px', color: '#64748b' }}>{idx + 1}</td>
                     <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0f172a' }}>{inv.invoice_number}</td>
                     <td style={{ padding: '8px 10px', color: '#334155' }}>{inv.customer_name || 'Walk-in'}</td>
-                    <td style={{ padding: '8px 10px', color: '#64748b' }}>{inv.invoice_date || '—'}</td>
+                    <td style={{ padding: '8px 10px', color: '#64748b' }}>{formatDate(inv.invoice_date, '—')}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600 }}>UGX {amount.toLocaleString()}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', color: '#16a34a' }}>UGX {paid.toLocaleString()}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', color: bal > 0 ? '#dc2626' : '#64748b' }}>UGX {bal.toLocaleString()}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                       <span style={{
-                        padding: '2px 8px', borderRadius: 10,
+                        padding: '2px 8px', borderRadius: 0,
                         fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
                         background: statusColor.bg, color: statusColor.text
                       }}>
@@ -1499,13 +1818,13 @@ function PrintInvoicesListModal({ invoices = [], user, onClose }) {
         </div>
 
         {/* Footer */}
-        <div style={{
+        <div className="invoice-list-footer" style={{
           marginTop: 24, paddingTop: 14, borderTop: '1px solid #e2e8f0',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
           fontSize: 11, color: '#94a3b8'
         }}>
           <div>Printed from {businessName} Management System</div>
-          <div>Generated on {new Date().toLocaleString()}</div>
+          <div>Generated on {formatDateTime(new Date())}</div>
         </div>
       </div>
     </Modal>
@@ -1777,7 +2096,7 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
           placeholder="Search by invoice # or customer name..."
           value={search}
           onChange={e => setSearch(e.target.value)}
-          style={{ width: '100%', maxWidth: 400, padding: '10px 14px', borderRadius: 10, border: '1.5px solid #cbd5e1', fontSize: 13 }}
+          style={{ width: '100%', maxWidth: 400, padding: '10px 14px', borderRadius: 0, border: '1.5px solid #cbd5e1', fontSize: 13 }}
         />
       </div>
 
@@ -1799,16 +2118,16 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
                 <tr key={inv.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '14px 18px', fontSize: 13, fontWeight: 800, color: '#881337' }}>{inv.invoice_number}</td>
                   <td style={{ padding: '14px 18px', fontSize: 13, fontWeight: 600, color: '#0f172a' }}>{inv.customer_name}</td>
-                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#64748b' }}>{inv.invoice_date}</td>
+                  <td style={{ padding: '14px 18px', fontSize: 13, color: '#64748b' }}>{formatDate(inv.invoice_date, '—')}</td>
                   <td style={{ padding: '14px 18px', textAlign: 'right', fontSize: 14, fontWeight: 700, color: '#0f172a' }}>UGX {inv.total_amount.toLocaleString()}</td>
                   <td style={{ padding: '14px 18px' }}>
-                    <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 800, ...statusStyle(inv.payment_status) }}>
+                    <span style={{ padding: '3px 10px', borderRadius: 0, fontSize: 11, fontWeight: 800, ...statusStyle(inv.payment_status) }}>
                       {(inv.payment_status || 'paid').toUpperCase()}
                     </span>
                   </td>
                   <td style={{ padding: '14px 18px' }}>
                     <span style={{
-                      padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700,
+                      padding: '2px 8px', borderRadius: 0, fontSize: 11, fontWeight: 700,
                       background: inv._type === 'custom' ? '#eff6ff' : '#f0fdf4',
                       color: inv._type === 'custom' ? '#1d4ed8' : '#15803d'
                     }}>
@@ -1822,7 +2141,7 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
                         style={{
                           padding: '6px 14px', borderRadius: 6, border: '1px solid #881337',
                           background: '#fff1f2', color: '#881337', fontWeight: 700, fontSize: 12, cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', gap: 6
+                          display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap'
                         }}
                       >
                         <span>📄</span> View / Print

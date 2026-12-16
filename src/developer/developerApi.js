@@ -117,6 +117,15 @@ export const developerApi = {
     return handleResponse(res);
   },
 
+  // Payment Attempts & Failed Payments
+  async getPayments(token, params = {}) {
+    const qs = buildQuery(params);
+    const res = await fetch(`${API_URL}/developer/payments${qs}`, {
+      headers: createHeaders(token),
+    });
+    return handleResponse(res);
+  },
+
   // API Request Telemetry
   async getRequests(token, params = {}) {
     const qs = buildQuery(params);

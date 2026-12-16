@@ -1,5 +1,5 @@
 /**
- * StockPro NexumPay Subscription Checkout Stylesheet
+ * Catalog Plus NexumPay Subscription Checkout Stylesheet
  * Supports both popup Modal presentation (.nxp-modal-overlay) and Full-Page (/checkout) presentation.
  */
 
@@ -1230,17 +1230,56 @@
     padding: 8px;
   }
 
+  .nxp-shell-topbar {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .nxp-brand-name {
+    font-size: 15px;
+  }
+
+  .nxp-plan-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .nxp-plan-tab {
+    padding: 8px 6px;
+    min-width: 0;
+  }
+
+  .nxp-plan-tab-name {
+    font-size: 12px;
+  }
+
+  .nxp-plan-tab-badge {
+    font-size: 9.5px;
+  }
+
   .nxp-grid-2,
   .nxp-network-grid,
   .nxp-sim-btns {
     grid-template-columns: 1fr;
   }
 
+  .nxp-how-strip {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
   .nxp-payment-pane {
-    padding: 18px 16px;
+    padding: 16px 14px;
+    min-width: 0;
   }
 
   .nxp-summary-pane {
-    padding: 18px 16px;
+    padding: 16px 14px;
+    min-width: 0;
+  }
+
+  .nxp-price-amount {
+    font-size: 22px;
   }
 }

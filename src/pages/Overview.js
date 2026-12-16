@@ -1,9 +1,11 @@
 import React from 'react';
 import DashboardCard from '../components/ui/DashboardCard';
 import DataTable from '../components/ui/DataTable';
+import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
+import { formatLongOrdinalDate } from '../utils/dateFormat';
 
-function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, canAddProduct = true, canAddSupplier = true, canRecordPurchase = true, user = {} }) {
-  const today = new Date().toLocaleDateString('en-UG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, canAddProduct = true, canAddSupplier = true, canRecordPurchase = true, user = {}, isOnline = true }) {
+  const today = formatLongOrdinalDate(new Date());
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
@@ -12,10 +14,14 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
     { key: 'total_amount', title: 'Amount', type: 'currency' },
     {
       key: 'payment_method', title: 'Payment', render: v => (
-        <span style={{
-          padding: '2px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600,
-          background: '#f1f5f9', color: '#475569', textTransform: 'capitalize'
-        }}>
+        <span
+          data-testid="overview-payment-badge"
+          style={{
+            display: 'inline-block',
+            padding: '3px 10px', borderRadius: 0, fontSize: 11, fontWeight: 600,
+            background: '#f1f5f9', color: '#475569', textTransform: 'capitalize'
+          }}
+        >
           {v?.replace(/_/g, ' ') || '—'}
         </span>
       )
@@ -31,10 +37,10 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
   ];
 
   const quickActions = [
-    ...(canSell ? [{ label: 'New Sale', sub: 'Process a sale transaction', action: () => onNavigate('pos'), accent: '#4f46e5' }] : []),
-    ...(canAddProduct ? [{ label: 'Add Product', sub: 'Add to your inventory', action: onAddProduct, accent: '#16a34a' }] : []),
-    ...(canAddSupplier ? [{ label: 'Add Supplier', sub: 'Register a new vendor', action: () => onNavigate('suppliers'), accent: '#0891b2' }] : []),
-    ...(canRecordPurchase ? [{ label: 'Record Purchase', sub: 'Log a supplier order', action: () => onNavigate('purchases'), accent: '#d97706' }] : []),
+    ...(canSell ? [{ label: 'New Sale', sub: isOnline ? 'Process a sale transaction' : 'Available offline (POS)', action: () => onNavigate('pos'), accent: '#4f46e5', offlineReady: true }] : []),
+    ...(canAddProduct ? [{ label: 'Add Product', sub: isOnline ? 'Add to your inventory' : 'Available offline', action: onAddProduct, accent: '#16a34a', offlineReady: true }] : []),
+    ...(canAddSupplier ? [{ label: 'Add Supplier', sub: isOnline ? 'Register a new vendor' : 'Requires internet connection', action: () => onNavigate('suppliers'), accent: '#0891b2', offlineReady: false }] : []),
+    ...(canRecordPurchase ? [{ label: 'Record Purchase', sub: isOnline ? 'Log a supplier order' : 'Requires internet connection', action: () => onNavigate('purchases'), accent: '#d97706', offlineReady: false }] : []),
   ];
 
   return (
@@ -50,7 +56,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
           <img 
-            src={user.tenant?.logo_url || '/zziwa logo.png'} 
+            src={getAppLogoUrl(user?.tenant)} 
             alt={`${user.tenant?.name || 'Business'} Logo`}
             style={{ 
               width: 72, 
@@ -62,10 +68,15 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
               flexShrink: 0,
               border: '1px solid #e2e8f0',
               boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
-            }} 
+            }}
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith(DEFAULT_APP_LOGO)) {
+                e.currentTarget.src = DEFAULT_APP_LOGO;
+              }
+            }}
           />
           <div>
-            <p style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 600, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{today}</p>
+            <p data-testid="overview-date" style={{ margin: '0 0 6px', fontSize: 12.5, fontWeight: 600, color: '#4f46e5', letterSpacing: '0.02em' }}>{today}</p>
             <h1 style={{ margin: '0 0 6px', fontSize: 24, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
               {greeting} 👋
             </h1>
@@ -170,7 +181,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
             </div>
             <button onClick={() => onNavigate('sales')} style={{
               fontSize: 12, color: '#6366f1', background: '#ede9fe', border: 'none',
-              cursor: 'pointer', fontWeight: 600, padding: '5px 12px', borderRadius: 20,
+              cursor: 'pointer', fontWeight: 600, padding: '5px 12px', borderRadius: 0,
             }}>
               View all
             </button>
@@ -196,7 +207,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
                 <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Low Stock</h3>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#94a3b8' }}>Needs reordering</p>
               </div>
-              <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
+              <span style={{ padding: '3px 10px', borderRadius: 0, fontSize: 11, fontWeight: 700, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
                 {data.lowStock.length} items
               </span>
             </div>

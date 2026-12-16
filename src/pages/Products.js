@@ -6,6 +6,8 @@ import Modal from '../components/ui/Modal';
 import EditProductForm from '../components/EditProductForm';
 import styles, { fS, exS } from '../styles/dashboardStyles';
 import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import { isBrowserOffline } from '../utils/offlineStore';
+import { formatDate } from '../utils/dateFormat';
 import {
   lookupProductsByCodeInDb,
   matchProductByCode,
@@ -13,7 +15,8 @@ import {
   useHardwareScanner,
 } from '../utils/hardwareScanner';
 
-function ProductsTab({ products, onAddProduct, loading, token, user, onProductDeleted, categories, suppliers, onProductUpdated, toast, canCreate = true, canEdit = true, canDelete = true }) {
+function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = true, onProductDeleted, categories, suppliers, onProductUpdated, toast, canCreate = true, canEdit = true, canDelete = true }) {
+  const effectiveOffline = !isOnline || isBrowserOffline();
   const [editingProduct, setEditingProduct] = useState(null);
   const [deletingProduct, setDeletingProduct] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -83,6 +86,10 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
 
   const handleDelete = async () => {
     if (!deletingProduct) return;
+    if (!isOnline || isBrowserOffline() || deletingProduct._offlinePending) {
+      setDeleteError('Deleting products requires an internet connection.');
+      return;
+    }
     setDeleteLoading(true);
     setDeleteError(null);
     try {
@@ -124,12 +131,37 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
           </div>;
       }
     },
-    { key: 'name', title: 'Product Name' },
+    {
+      key: 'name',
+      title: 'Product Name',
+      render: (value, row) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span>{value}</span>
+          {row._offlinePending && (
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '1px 6px',
+                background: '#fffbeb',
+                color: '#92400e',
+                border: '1px solid #fcd34d',
+                textTransform: 'uppercase',
+              }}
+            >
+              Pending Sync
+            </span>
+          )}
+        </div>
+      )
+    },
     { key: 'sku', title: 'SKU', render: (value) => value || <span style={{ color: '#94a3b8' }}>—</span> },
     {
       key: 'category',
       title: 'Category',
-      render: (value) => value?.name ? <Badge variant="neutral" size="sm">{value.name}</Badge> : 'N/A'
+      render: (value) => value?.name
+        ? <Badge variant="neutral" size="sm" data-testid="product-category-badge" style={{ borderRadius: 0 }}>{value.name}</Badge>
+        : 'N/A'
     },
     {
       key: 'stock',
@@ -165,9 +197,9 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
         const reorder = Number(row.reorder_level ?? 0);
         if (stock === 0) {
           return (
-            <span style={{
+            <span data-testid="product-status-badge" style={{
               display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+              padding: '3px 10px', borderRadius: 0, fontSize: 12, fontWeight: 600,
               background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca'
             }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', display: 'inline-block' }} />
@@ -177,9 +209,9 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
         }
         if (stock <= reorder) {
           return (
-            <span style={{
+            <span data-testid="product-status-badge" style={{
               display: 'inline-flex', alignItems: 'center', gap: 5,
-              padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+              padding: '3px 10px', borderRadius: 0, fontSize: 12, fontWeight: 600,
               background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a'
             }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }} />
@@ -188,9 +220,9 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
           );
         }
         return (
-          <span style={{
+          <span data-testid="product-status-badge" style={{
             display: 'inline-flex', alignItems: 'center', gap: 5,
-            padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+            padding: '3px 10px', borderRadius: 0, fontSize: 12, fontWeight: 600,
             background: '#f0fdf4', color: '#065f46', border: '1px solid #bbf7d0'
           }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
@@ -202,32 +234,57 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
     {
       key: 'actions',
       title: 'Actions',
-      render: (_, row) => (
-        <div style={{ display: 'flex', gap: 8 }}>
-          {canEdit && (
-            <button
-              onClick={() => setEditingProduct(row)}
-              style={{
-                padding: '4px 12px', borderRadius: 6, border: '1px solid #3b82f6',
-                background: '#eff6ff', color: '#3b82f6', cursor: 'pointer', fontSize: 13, fontWeight: 500
-              }}
-            >
-              Edit
-            </button>
-          )}
-          {canDelete && (
-            <button
-              onClick={() => { setDeleteError(null); setDeletingProduct(row); }}
-              style={{
-                padding: '4px 12px', borderRadius: 6, border: '1px solid #ef4444',
-                background: '#fef2f2', color: '#ef4444', cursor: 'pointer', fontSize: 13, fontWeight: 500
-              }}
-            >
-              Delete
-            </button>
-          )}
-        </div>
-      )
+      render: (_, row) => {
+        const disabledReason = row._offlinePending
+          ? 'Wait for this offline product to sync before editing or deleting.'
+          : effectiveOffline
+            ? 'Editing and deleting products requires an internet connection.'
+            : null;
+        const isDisabled = Boolean(disabledReason);
+        return (
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canEdit && (
+              <button
+                disabled={isDisabled}
+                title={disabledReason || 'Edit product'}
+                onClick={() => {
+                  if (isDisabled) return;
+                  setEditingProduct(row);
+                }}
+                style={{
+                  padding: '4px 12px', borderRadius: 0, border: '1px solid #3b82f6',
+                  background: '#eff6ff', color: '#3b82f6',
+                  cursor: isDisabled ? 'not-allowed' : 'pointer',
+                  opacity: isDisabled ? 0.45 : 1,
+                  fontSize: 13, fontWeight: 500
+                }}
+              >
+                Edit
+              </button>
+            )}
+            {canDelete && (
+              <button
+                disabled={isDisabled}
+                title={disabledReason || 'Delete product'}
+                onClick={() => {
+                  if (isDisabled) return;
+                  setDeleteError(null);
+                  setDeletingProduct(row);
+                }}
+                style={{
+                  padding: '4px 12px', borderRadius: 0, border: '1px solid #ef4444',
+                  background: '#fef2f2', color: '#ef4444',
+                  cursor: isDisabled ? 'not-allowed' : 'pointer',
+                  opacity: isDisabled ? 0.45 : 1,
+                  fontSize: 13, fontWeight: 500
+                }}
+              >
+                Delete
+              </button>
+            )}
+          </div>
+        );
+      }
     }
   ];
 
@@ -249,7 +306,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={() => setShowExpiry(true)} style={{
-            padding: '9px 18px', borderRadius: 8, border: '1px solid #334155',
+            padding: '9px 18px', borderRadius: 0, border: '1px solid #334155',
             background: 'transparent', color: '#94a3b8', cursor: 'pointer',
             fontSize: 13, fontWeight: 600, transition: 'all 0.15s',
           }}
@@ -259,7 +316,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
           </button>
           {canCreate && (
             <button onClick={onAddProduct} style={{
-              padding: '9px 20px', borderRadius: 8, border: 'none',
+              padding: '9px 20px', borderRadius: 0, border: 'none',
               background: '#4f46e5', color: '#fff', cursor: 'pointer',
               fontSize: 13, fontWeight: 600, transition: 'all 0.15s',
             }}
@@ -372,7 +429,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
             <div style={{
               display: 'flex', alignItems: 'center', gap: 14,
               padding: '14px 16px', background: '#fef2f2',
-              border: '1px solid #fecaca', borderRadius: 10
+              border: '1px solid #fecaca', borderRadius: 0
             }}>
               <span style={{ fontSize: 28 }}>🗑️</span>
               <div>
@@ -388,7 +445,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, onProductDe
             {deleteError && (
               <div style={{
                 padding: '10px 14px', background: '#fef2f2',
-                border: '1px solid #fecaca', borderRadius: 8,
+                border: '1px solid #fecaca', borderRadius: 0,
                 color: '#b91c1c', fontSize: 13
               }}>
                 ⚠️ {deleteError}
@@ -514,8 +571,8 @@ function ExpiryGoodsView({ products }) {
                 <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                   {p.sku ? `SKU: ${p.sku} · ` : ''}
                   Stock: {p.stock}{p.unit ? ` ${p.unit}` : ''} ·{' '}
-                  Expires: {new Date(p.expiry_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                  {p.manufacture_date && ` · Mfg: ${new Date(p.manufacture_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`}
+                  Expires: {formatDate(p.expiry_date)}
+                  {p.manufacture_date && ` · Mfg: ${formatDate(p.manufacture_date)}`}
                 </div>
               </div>
 

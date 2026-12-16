@@ -5,6 +5,7 @@ import App from '../App';
 import Dashboard from '../pages/Dashboard';
 import DeveloperDashboard from './DeveloperDashboard';
 import DeveloperSubscriptions from './DeveloperSubscriptions';
+import DeveloperPayments from './DeveloperPayments';
 import DeveloperTenants from './DeveloperTenants';
 import { can, isDeveloper, PERMISSIONS } from './developerPermissions';
 
@@ -30,7 +31,7 @@ function makeDevUser(roles) {
 }
 
 function mockFetch(ok = true) {
-  global.fetch = vi.fn((url) => {
+  globalThis.fetch = vi.fn((url) => {
     if (String(url).includes('/developer/dashboard/stats')) {
       return Promise.resolve(
         new Response(
@@ -147,7 +148,7 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
       },
     ]);
 
-    global.fetch = vi.fn((url) => {
+    globalThis.fetch = vi.fn((url) => {
       const s = String(url);
       if (s.includes('/developer/dashboard/stats')) {
         return Promise.resolve(
@@ -254,5 +255,103 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     expect(screen.getByText('13 days left')).toBeInTheDocument();
     expect(screen.getByText('No Plan')).toBeInTheDocument();
     expect(screen.getByText('No active plan')).toBeInTheDocument();
+  });
+
+  test('DeveloperDashboard and DeveloperPayments display failed customer payment attempts with failure reasons', async () => {
+    const devUser = makeDevUser([
+      {
+        name: 'developer',
+        permissions: [
+          { name: PERMISSIONS.PORTAL_ACCESS },
+          { name: PERMISSIONS.SUBSCRIPTIONS_VIEW },
+        ],
+      },
+    ]);
+
+    const failedPayment = {
+      id: 'nexumpay-44',
+      gateway: 'nexumpay',
+      gateway_label: 'NexumPay',
+      reference_id: 'ref-uuid-44',
+      client_ref: 'NXP261214001',
+      tenant_id: 5,
+      tenant_name: 'Kampala Mart',
+      business_name: 'Kampala Mart',
+      customer_name: 'Peter Mukasa',
+      customer_email: 'peter@kampalamart.ug',
+      phone_number: '0772999888',
+      network: 'MTN Mobile Money',
+      plan_id: 'business',
+      plan_name: 'Business Plan',
+      billing_cycle: 'monthly',
+      amount: 2000,
+      currency: 'UGX',
+      status: 'FAILED',
+      status_category: 'failed',
+      failure_reason: 'Insufficient Mobile Money balance. Please try again later.',
+      created_at: '2026-12-14T18:30:00Z',
+    };
+
+    globalThis.fetch = vi.fn((url) => {
+      const target = String(url);
+      if (target.includes('/developer/dashboard/stats')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                tenants: { total: 2, active: 2, suspended: 0, cancelled: 0 },
+                subscriptions: { total: 2, active: 2, trialing: 0, expired: 0 },
+                payments: { total: 3, failed: 1, failed_24h: 1, successful: 2, pending: 0 },
+                telemetry_24h: { total_requests: 12, errors: 0, slow_requests: 0, avg_latency_ms: 42 },
+                recent_errors: [],
+                recent_activity: [],
+                recent_failed_payments: [failedPayment],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      if (target.includes('/developer/payments')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: [failedPayment],
+              summary: { total: 3, failed: 1, failed_24h: 1, successful: 2, pending: 0 },
+              pagination: { current_page: 1, per_page: 25, total: 1, last_page: 1 },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }));
+    });
+
+    const onNavigate = vi.fn();
+    const dashView = render(
+      <DeveloperDashboard user={devUser} token="tok" onNavigate={onNavigate} onNotify={vi.fn()} />
+    );
+
+    const kpiCard = await screen.findByTestId('dev-failed-payments-kpi');
+    expect(kpiCard.textContent).toContain('Failed Payments');
+    expect(kpiCard.textContent).toContain('1');
+
+    const recentPanel = screen.getByTestId('dev-recent-failed-payments');
+    expect(recentPanel.textContent).toContain('Peter Mukasa');
+    expect(recentPanel.textContent).toContain('Kampala Mart');
+    expect(recentPanel.textContent).toContain('Insufficient Mobile Money balance');
+
+    fireEvent.click(kpiCard);
+    expect(onNavigate).toHaveBeenCalledWith('payments');
+    dashView.unmount();
+
+    render(<DeveloperPayments token="tok" onNotify={vi.fn()} />);
+    const row = await screen.findByTestId('dev-payment-row-nexumpay-44');
+    expect(row.textContent).toContain('Peter Mukasa');
+    expect(row.textContent).toContain('Business Plan');
+    expect(row.textContent).toContain('Insufficient Mobile Money balance');
+    expect(screen.getByTestId('dev-payments-failed-count')).toHaveTextContent('1');
   });
 });

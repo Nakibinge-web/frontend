@@ -4,6 +4,7 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import developerApi from './developerApi';
+import { formatDateTime } from '../utils/dateFormat';
 
 export default function DeveloperActivity({ user, token, onNotify }) {
   const [activities, setActivities] = useState([]);
@@ -209,7 +210,7 @@ export default function DeveloperActivity({ user, token, onNotify }) {
                       {a.tenant?.name || (a.tenant_id ? `Tenant #${a.tenant_id}` : 'Platform')}
                     </td>
                     <td style={{ padding: '12px 16px', fontSize: '12px', color: '#94a3b8' }}>
-                      {a.created_at ? new Date(a.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '-'}
+                      {a.created_at ? formatDateTime(a.created_at, '-') : '-'}
                     </td>
                     <td style={{ padding: '12px 16px', textAlign: 'right' }}>
                       <Button variant="secondary" size="sm" onClick={() => setSelectedItem(a)}>
@@ -257,7 +258,7 @@ export default function DeveloperActivity({ user, token, onNotify }) {
                 <Badge variant={getSeverityBadge(selectedItem.severity)}>{selectedItem.severity}</Badge>
               </div>
               <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>
-                Outcome: <strong style={{ color: selectedItem.outcome === 'success' ? '#16a34a' : '#dc2626' }}>{selectedItem.outcome}</strong> • Logged {new Date(selectedItem.created_at).toLocaleString()}
+                Outcome: <strong style={{ color: selectedItem.outcome === 'success' ? '#16a34a' : '#dc2626' }}>{selectedItem.outcome}</strong> • Logged {formatDateTime(selectedItem.created_at)}
               </div>
             </div>
 

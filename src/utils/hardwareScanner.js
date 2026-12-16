@@ -90,7 +90,9 @@ export async function lookupProductsByCodeInDb({
     return { source: 'none', code: '', products: [] };
   }
 
-  if (apiUrl && token && typeof fetch === 'function') {
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (!isOffline && apiUrl && token && typeof fetch === 'function') {
     try {
       const params = new URLSearchParams({ code: clean });
       if (codeType) params.set('code_type', codeType);

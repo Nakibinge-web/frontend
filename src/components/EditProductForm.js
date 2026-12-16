@@ -117,6 +117,11 @@ export default function EditProductForm({ token, product, categories, suppliers,
       setError('Please fix the errors below before submitting');
       return;
     }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setError('Editing products requires an internet connection. Only adding products, adding categories, and POS sales work offline.');
+      return;
+    }
     
     setLoading(true);
     setError(null);

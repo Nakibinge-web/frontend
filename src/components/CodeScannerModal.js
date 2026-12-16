@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 
@@ -40,23 +41,74 @@ function getFormatsForMode(formatsEnum, mode) {
   return [formatsEnum.QR_CODE, ...barcodeFormats, formatsEnum.DATA_MATRIX].filter((f) => f !== undefined);
 }
 
-function getQrBoxForMode(mode) {
+export function getQrBoxForMode(mode) {
   return (viewfinderWidth, viewfinderHeight) => {
+    const safeW = Math.max(50, Math.floor(viewfinderWidth || 250));
+    const safeH = Math.max(50, Math.floor(viewfinderHeight || 200));
+    const maxW = Math.max(50, safeW - 16);
+    const maxH = Math.max(50, safeH - 16);
+
     if (mode === 'barcode') {
+      const targetW = Math.min(Math.floor(safeW * 0.85), 320);
+      const targetH = Math.min(Math.floor(safeH * 0.45), 140);
       return {
-        width: Math.max(160, Math.min(Math.floor(viewfinderWidth * 0.85), 320)),
-        height: Math.max(80, Math.min(Math.floor(viewfinderHeight * 0.45), 140)),
+        width: Math.max(50, Math.min(targetW, maxW)),
+        height: Math.max(50, Math.min(targetH, maxH)),
       };
     }
-    const edge = Math.max(150, Math.min(Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72), 250));
+
+    const minDim = Math.min(safeW, safeH);
+    const targetEdge = Math.min(Math.floor(minDim * 0.72), 250);
+    const edge = Math.max(50, Math.min(targetEdge, maxW, maxH));
     return { width: edge, height: edge };
   };
+}
+
+function stopLingeringRegionStreams(targetRegionId) {
+  if (typeof document === 'undefined' || !targetRegionId) return;
+  const regionEl = document.getElementById(targetRegionId);
+  if (!regionEl) return;
+  regionEl.querySelectorAll('video').forEach((video) => {
+    try {
+      const stream = video.srcObject;
+      if (stream && typeof stream.getTracks === 'function') {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {
+            // Ignore track stop errors
+          }
+        });
+      }
+      video.srcObject = null;
+    } catch {
+      // Ignore DOM cleanup errors
+    }
+  });
+}
+
+async function enumerateCamerasSafely() {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+    return [];
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter((d) => d.kind === 'videoinput' && d.deviceId)
+      .map((d, idx) => ({
+        id: d.deviceId,
+        label: d.label || `Camera ${idx + 1}`,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onClose }) {
   const reactId = useId();
   const regionId = `code-scanner-region-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const scannerRef = useRef(null);
+  const cleanupPromiseRef = useRef(Promise.resolve());
   const fileInputRef = useRef(null);
   const handledRef = useRef(false);
   const onScanRef = useRef(onScan);
@@ -67,6 +119,7 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
   const [cameras, setCameras] = useState([]);
   const [cameraIndex, setCameraIndex] = useState(0);
   const [manualCameraId, setManualCameraId] = useState(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [photoLoading, setPhotoLoading] = useState(false);
 
   const meta = MODE_META[mode] || MODE_META.barcode;
@@ -80,27 +133,51 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
     }
 
     let cancelled = false;
+    let activeTrack = null;
+    let handleTrackEnded = null;
     handledRef.current = false;
     setStatus('starting');
     setErrorMsg(null);
 
     const stopInstance = async (instance) => {
-      if (!instance) return;
-      try {
-        if (instance.isScanning) {
-          await instance.stop();
+      if (activeTrack && handleTrackEnded) {
+        try {
+          activeTrack.removeEventListener('ended', handleTrackEnded);
+        } catch {
+          // Ignore listener removal errors
         }
-      } catch {
-        // Ignore stop errors if stream already ended
+        activeTrack = null;
+        handleTrackEnded = null;
       }
-      try {
-        instance.clear();
-      } catch {
-        // Ignore clear errors if DOM already unmounted
+      if (instance) {
+        try {
+          const state = typeof instance.getState === 'function' ? instance.getState() : null;
+          // Html5QrcodeScannerState: SCANNING = 2, PAUSED = 3
+          if (instance.isScanning || state === 2 || state === 3) {
+            await instance.stop();
+          }
+        } catch {
+          // Ignore stop errors if stream already ended
+        }
+        try {
+          instance.clear();
+        } catch {
+          // Ignore clear errors if DOM already unmounted
+        }
       }
+      stopLingeringRegionStreams(regionId);
     };
 
     const startScanner = async () => {
+      // Wait for any previous camera stop to finish releasing hardware before opening again
+      try {
+        await cleanupPromiseRef.current;
+      } catch {
+        // Ignore prior cleanup errors
+      }
+      if (cancelled) return;
+
+      let instance = null;
       try {
         const mod = await import('html5-qrcode');
         if (cancelled) return;
@@ -108,16 +185,25 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
         const { Html5Qrcode, Html5QrcodeSupportedFormats } = mod;
         const formatsToSupport = getFormatsForMode(Html5QrcodeSupportedFormats, mode);
 
-        const instance = new Html5Qrcode(regionId, {
+        const regionEl = document.getElementById(regionId);
+        if (!regionEl) {
+          throw new Error('Scanner viewport is not ready.');
+        }
+
+        instance = new Html5Qrcode(regionId, {
           formatsToSupport,
           verbose: false,
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true,
+          },
         });
         scannerRef.current = instance;
 
+        // Omit aspectRatio here: html5-qrcode calls track.applyConstraints({ aspectRatio })
+        // after opening the camera, which freezes or rejects on many mobile devices.
         const scanConfig = {
-          fps: 12,
+          fps: 10,
           qrbox: getQrBoxForMode(mode),
-          aspectRatio: mode === 'barcode' ? 1.6 : 1.0,
         };
 
         const handleDecoded = (decodedText) => {
@@ -125,7 +211,9 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
           const clean = String(decodedText || '').trim();
           if (!clean) return;
           handledRef.current = true;
-          stopInstance(instance).finally(() => {
+          const stopPromise = stopInstance(instance);
+          cleanupPromiseRef.current = stopPromise;
+          stopPromise.finally(() => {
             if (!cancelled) {
               onScanRef.current?.(clean);
             }
@@ -137,10 +225,19 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
         try {
           await instance.start(targetConstraint, scanConfig, handleDecoded, () => {});
         } catch (primaryErr) {
-          if (cancelled) return;
-          if (!manualCameraId && typeof Html5Qrcode.getCameras === 'function') {
-            const list = await Html5Qrcode.getCameras();
+          if (cancelled) {
+            await stopInstance(instance);
+            return;
+          }
+          stopLingeringRegionStreams(regionId);
+
+          if (!manualCameraId) {
+            let list = await enumerateCamerasSafely();
+            if ((!list || list.length === 0) && typeof Html5Qrcode.getCameras === 'function') {
+              list = await Html5Qrcode.getCameras();
+            }
             if (cancelled) return;
+
             if (Array.isArray(list) && list.length > 0) {
               setCameras(list);
               const rearIdx = list.findIndex((c) => /back|rear|environment/i.test(c.label || ''));
@@ -148,25 +245,78 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
               setCameraIndex(chosenIdx);
               await instance.start(list[chosenIdx].id, scanConfig, handleDecoded, () => {});
             } else {
-              throw primaryErr;
+              // Last fallback: try generic front/default camera constraint
+              await instance.start({ facingMode: 'user' }, scanConfig, handleDecoded, () => {});
             }
           } else {
             throw primaryErr;
           }
         }
 
-        if (!cancelled && typeof Html5Qrcode.getCameras === 'function') {
-          Html5Qrcode.getCameras()
-            .then((list) => {
-              if (!cancelled && Array.isArray(list)) setCameras(list);
-            })
-            .catch(() => {});
+        if (cancelled) {
+          await stopInstance(instance);
+          return;
         }
+
+        // Ensure mobile <video> plays smoothly inline and stays unfrozen
+        const videoEl = document.getElementById(regionId)?.querySelector('video');
+        if (videoEl) {
+          videoEl.setAttribute('playsinline', 'true');
+          videoEl.setAttribute('webkit-playsinline', 'true');
+          videoEl.setAttribute('autoplay', 'true');
+          videoEl.setAttribute('muted', 'true');
+          videoEl.muted = true;
+          videoEl.playsInline = true;
+          videoEl.style.width = '100%';
+          videoEl.style.height = 'auto';
+          videoEl.style.display = 'block';
+          if (videoEl.paused && typeof videoEl.play === 'function') {
+            videoEl.play().catch(() => {});
+          }
+
+          const track = videoEl.srcObject?.getVideoTracks?.()?.[0] || null;
+          if (track) {
+            activeTrack = track;
+            // Enable continuous autofocus if the camera supports it
+            try {
+              const caps = typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+              if (caps?.focusMode?.includes('continuous') && typeof track.applyConstraints === 'function') {
+                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+              }
+            } catch {
+              // Ignore unsupported autofocus constraints
+            }
+
+            handleTrackEnded = () => {
+              if (!cancelled && !handledRef.current) {
+                setErrorMsg('Camera stream stopped unexpectedly. Tap "Retry Camera" below or use photo scan.');
+                setStatus('error');
+              }
+            };
+            track.addEventListener('ended', handleTrackEnded);
+          }
+        }
+
+        // Enumerate devices safely WITHOUT calling Html5Qrcode.getCameras(),
+        // because getCameras() opens a second getUserMedia stream and stops it,
+        // which preempts and freezes the active camera on Android/iOS browsers.
+        enumerateCamerasSafely().then((list) => {
+          if (cancelled || list.length === 0) return;
+          setCameras(list);
+          const activeDeviceId = activeTrack?.getSettings?.()?.deviceId;
+          if (activeDeviceId) {
+            const activeIdx = list.findIndex((c) => c.id === activeDeviceId);
+            if (activeIdx >= 0) setCameraIndex(activeIdx);
+          }
+        });
 
         if (!cancelled) {
           setStatus('scanning');
         }
       } catch (err) {
+        if (instance) {
+          await stopInstance(instance);
+        }
         if (cancelled) return;
         const rawMsg = err?.message || String(err || '');
         const isInsecureContext = typeof window !== 'undefined' && window.isSecureContext === false;
@@ -177,6 +327,8 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
           friendly = 'Camera permission was denied. Allow camera access in your browser settings or use the photo scan option below.';
         } else if (/NotFoundError|no camera|Requested device not found/i.test(rawMsg)) {
           friendly = 'No camera was detected on this device. You can still upload or capture a photo below.';
+        } else if (/NotReadableError|TrackStartError|in use|Could not start video source/i.test(rawMsg)) {
+          friendly = 'The camera is currently busy or locked by another app. Close other camera apps and tap "Retry Camera".';
         }
         setErrorMsg(friendly);
         setStatus('error');
@@ -189,15 +341,20 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
       cancelled = true;
       const inst = scannerRef.current;
       scannerRef.current = null;
-      stopInstance(inst);
+      cleanupPromiseRef.current = stopInstance(inst);
     };
-  }, [isOpen, mode, manualCameraId, regionId]);
+  }, [isOpen, mode, manualCameraId, retryNonce, regionId]);
 
   const handleSwitchCamera = () => {
     if (cameras.length < 2) return;
     const nextIdx = (cameraIndex + 1) % cameras.length;
     setCameraIndex(nextIdx);
     setManualCameraId(cameras[nextIdx].id);
+  };
+
+  const handleRetryCamera = () => {
+    setErrorMsg(null);
+    setRetryNonce((n) => n + 1);
   };
 
   const handlePhotoCapture = async (e) => {
@@ -207,17 +364,18 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
 
     setPhotoLoading(true);
     setErrorMsg(null);
+    let tempScanner = null;
     try {
       const mod = await import('html5-qrcode');
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = mod;
       const formatsToSupport = getFormatsForMode(Html5QrcodeSupportedFormats, mode);
-      let tempScanner = scannerRef.current;
-      if (!tempScanner || tempScanner.isScanning) {
-        tempScanner = new Html5Qrcode(`${regionId}-file`, {
-          formatsToSupport,
-          verbose: false,
-        });
-      }
+      tempScanner = new Html5Qrcode(`${regionId}-file`, {
+        formatsToSupport,
+        verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true,
+        },
+      });
       const decodedText = await tempScanner.scanFile(file, false);
       const clean = String(decodedText || '').trim();
       if (clean) {
@@ -229,20 +387,28 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
     } catch {
       setErrorMsg(`Could not detect a ${mode === 'qr_code' ? 'QR code' : mode === 'barcode' ? 'barcode' : 'code'} in that image. Please hold steady and try again.`);
     } finally {
+      if (tempScanner) {
+        try {
+          tempScanner.clear();
+        } catch {
+          // Ignore clear errors
+        }
+      }
       setPhotoLoading(false);
     }
   };
 
-  return (
+  const modalContent = (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       title={meta.title}
       size="md"
       maxWidth="520px"
+      zIndex={1100}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flex: '1 1 auto' }}>
             <Button
               type="button"
               variant="secondary"
@@ -252,7 +418,12 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
             >
               📷 {meta.photoLabel}
             </Button>
-            {cameras.length > 1 && (
+            {status === 'error' && (
+              <Button type="button" variant="secondary" size="sm" onClick={handleRetryCamera}>
+                🔄 Retry Camera
+              </Button>
+            )}
+            {status !== 'error' && cameras.length > 1 && (
               <Button type="button" variant="secondary" size="sm" onClick={handleSwitchCamera}>
                 🔄 Switch Camera
               </Button>
@@ -272,7 +443,7 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
         <div
           style={{
             position: 'relative',
-            borderRadius: 12,
+            borderRadius: 0,
             overflow: 'hidden',
             border: '1.5px solid #e2e8f0',
             background: '#0f172a',
@@ -300,7 +471,7 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
         </div>
 
         {status !== 'error' && errorMsg && (
-          <div style={{ padding: '10px 14px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>
+          <div style={{ padding: '10px 14px', borderRadius: 0, background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', fontSize: 13 }}>
             {errorMsg}
           </div>
         )}
@@ -316,4 +487,9 @@ export default function CodeScannerModal({ isOpen, mode = 'barcode', onScan, onC
       </div>
     </Modal>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }

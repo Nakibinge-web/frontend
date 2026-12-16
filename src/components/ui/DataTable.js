@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { theme } from '../../styles/theme';
 import Badge from './Badge';
 import EmptyState from './EmptyState';
+import { formatDate } from '../../utils/dateFormat';
 
 export function renderDataTableCell(column, row) {
   if (column.render) return column.render(row[column.key], row);
@@ -11,7 +12,7 @@ export function renderDataTableCell(column, row) {
       UGX {parseFloat(value || 0).toLocaleString()}
     </span>
   );
-  if (column.type === 'date') return new Date(value).toLocaleDateString();
+  if (column.type === 'date') return formatDate(value, '-');
   if (column.type === 'badge') {
     const badgeProps = column.getBadgeProps ? column.getBadgeProps(value, row) : { variant: 'neutral', children: value };
     return <Badge {...badgeProps} />;
@@ -79,6 +80,7 @@ export default function DataTable({
   loading = false,
   emptyStateProps,
   onRowClick,
+  renderExpanded,
   className = '',
   pageSize = 15,
 }) {
@@ -181,23 +183,46 @@ export default function DataTable({
             <tr>{columns.map((col, i) => <th key={i} style={headerCellStyles}>{col.title}</th>)}</tr>
           </thead>
           <tbody>
-            {paged.map((row, rowIndex) => (
-              <tr
-                key={row.id || rowIndex}
-                style={{ ...rowStyles, backgroundColor: rowIndex % 2 === 0 ? 'transparent' : theme.colors.neutral[25] }}
-                onMouseEnter={(e) => handleRowHover(e, true)}
-                onMouseLeave={(e) => handleRowHover(e, false)}
-                onClick={() => onRowClick && onRowClick(row)}
-              >
-                {columns.map((col, ci) => <td key={ci} style={cellStyles}>{renderDataTableCell(col, row)}</td>)}
-              </tr>
-            ))}
+            {paged.map((row, rowIndex) => {
+              const expandedContent = renderExpanded ? renderExpanded(row, rowIndex) : null;
+              return (
+                <Fragment key={row.id || rowIndex}>
+                  <tr
+                    style={{ ...rowStyles, backgroundColor: rowIndex % 2 === 0 ? 'transparent' : theme.colors.neutral[25] }}
+                    onMouseEnter={(e) => handleRowHover(e, true)}
+                    onMouseLeave={(e) => handleRowHover(e, false)}
+                    onClick={() => onRowClick && onRowClick(row)}
+                  >
+                    {columns.map((col, ci) => <td key={ci} style={cellStyles}>{renderDataTableCell(col, row)}</td>)}
+                  </tr>
+                  {expandedContent && (
+                    <tr
+                      className="dt-expanded-row"
+                      style={{
+                        backgroundColor: '#f8fafc',
+                        borderBottom: '1px solid #e2e8f0',
+                      }}
+                    >
+                      <td
+                        colSpan={columns.length}
+                        style={{
+                          padding: '12px 18px',
+                          backgroundColor: '#f8fafc',
+                        }}
+                      >
+                        {expandedContent}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {/* Mobile card rows — hidden on desktop via CSS */}
-      <MobileCardList columns={columns} rows={paged} onRowClick={onRowClick} />
+      <MobileCardList columns={columns} rows={paged} onRowClick={onRowClick} renderExpanded={renderExpanded} />
 
       {data.length > pageSize && (
         <PaginationBar total={data.length} page={page} pageSize={pageSize} onPageChange={setPage} />

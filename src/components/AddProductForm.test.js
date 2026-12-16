@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest';
 import AddProductForm from './AddProductForm';
 import EditProductForm from './EditProductForm';
+import { getQrBoxForMode } from './CodeScannerModal';
 
 const { mockStart, mockStop, mockClear, mockScanFile, mockGetCameras, capturedConfigs } = vi.hoisted(() => ({
   mockStart: vi.fn(),
@@ -368,5 +369,56 @@ describe('AddProductForm & EditProductForm Barcode / QR Code switcher', () => {
       { id: 101, name: 'Product One', stock: 10, price: 5000 },
       { id: 102, name: 'Product Two', stock: 20, price: 9000 },
     ]);
+  });
+
+  test('does not call Html5Qrcode.getCameras() or apply aspectRatio after camera starts, enumerates cameras safely, and clamps qrbox dimensions', async () => {
+    const enumerateDevices = vi.fn().mockResolvedValue([
+      { kind: 'videoinput', deviceId: 'cam-front', label: 'Front Camera' },
+      { kind: 'videoinput', deviceId: 'cam-back', label: 'Back Camera' },
+    ]);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { enumerateDevices },
+    });
+
+    render(
+      <AddProductForm
+        token="test-token"
+        categories={[]}
+        suppliers={[]}
+        onSuccess={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan barcode with camera' }));
+
+    await waitFor(() => {
+      expect(mockStart).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Switch Camera/i })).toBeInTheDocument();
+    });
+
+    // Never calls Html5Qrcode.getCameras() after start() (which would open/stop a second stream and freeze video)
+    expect(mockGetCameras).not.toHaveBeenCalled();
+    expect(enumerateDevices).toHaveBeenCalledTimes(1);
+
+    // Omits aspectRatio constraint and enables native BarcodeDetector when available
+    const scanConfig = mockStart.mock.calls[0][1];
+    expect(scanConfig.aspectRatio).toBeUndefined();
+    expect(capturedConfigs[0].config.experimentalFeatures).toEqual({
+      useBarCodeDetectorIfSupported: true,
+    });
+
+    // Clamps qrbox strictly within small mobile viewfinders so html5-qrcode never throws on setupUi
+    const barcodeBox = getQrBoxForMode('barcode')(120, 100);
+    expect(barcodeBox.width).toBeLessThanOrEqual(120);
+    expect(barcodeBox.height).toBeLessThanOrEqual(100);
+    expect(barcodeBox.width).toBeGreaterThanOrEqual(50);
+    expect(barcodeBox.height).toBeGreaterThanOrEqual(50);
+
+    const qrBox = getQrBoxForMode('qr_code')(120, 100);
+    expect(qrBox.width).toBeLessThanOrEqual(100);
+    expect(qrBox.height).toBeLessThanOrEqual(100);
+    expect(qrBox.width).toBeGreaterThanOrEqual(50);
   });
 });

@@ -162,10 +162,16 @@ describe('Report Automation UI & Global Background Scheduler', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Automate Reports/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Automate Reports/i }));
 
-    // Select Specific Time (scheduled_once) card, then use +5 mins shortcut
+    // Select Specific Time (scheduled_once) card, then set a future date/time
     fireEvent.click(await screen.findByText('📅 Specific Time'));
-    const plusFiveBtn = await screen.findByRole('button', { name: '+5 mins' });
-    fireEvent.click(plusFiveBtn);
+
+    const future = new Date(Date.now() + 10 * 60000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const futureDateStr = `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}`;
+    const futureTimeStr = `${pad(future.getHours())}:${pad(future.getMinutes())}`;
+
+    fireEvent.change(screen.getByLabelText('Scheduled future date'), { target: { value: futureDateStr } });
+    fireEvent.change(screen.getByLabelText('Scheduled future time'), { target: { value: futureTimeStr } });
 
     expect(screen.getByLabelText('Scheduled future date').value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(screen.getByLabelText('Scheduled future time').value).toMatch(/^\d{2}:\d{2}$/);

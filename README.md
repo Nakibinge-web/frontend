@@ -1,4 +1,4 @@
-# StockPro Frontend (React + Vite)
+# Catalog Plus Frontend (React + Vite)
 
 Inventory & Sales Management System frontend built with React 19 and Vite.
 

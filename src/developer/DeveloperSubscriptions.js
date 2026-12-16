@@ -5,6 +5,7 @@ import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import developerApi from './developerApi';
 import { can, PERMISSIONS } from './developerPermissions';
+import { formatDate, formatDateTime } from '../utils/dateFormat';
 
 const PLAN_PREVIEWS = {
   Free: {
@@ -51,7 +52,7 @@ const PLAN_PREVIEWS = {
   },
 };
 
-export default function DeveloperSubscriptions({ user, token, onNotify }) {
+export default function DeveloperSubscriptions({ user, token, onNotify, onNavigate }) {
   const [subscriptions, setSubscriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState({ current_page: 1, total: 0, last_page: 1, per_page: 25 });
@@ -203,9 +204,16 @@ export default function DeveloperSubscriptions({ user, token, onNotify }) {
             Oversee tenant billing cycles, quotas, trial extensions, and module entitlement synchronizations.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={fetchSubscriptions} loading={loading}>
-          ↻ Refresh Subscriptions
-        </Button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {onNavigate && (
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('payments')}>
+              ⚠️ View Failed Payments
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" onClick={fetchSubscriptions} loading={loading}>
+            ↻ Refresh Subscriptions
+          </Button>
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -363,7 +371,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify }) {
                         )}
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '12.5px', color: isExpiringSoon ? '#b91c1c' : '#475569' }}>
-                        <div>{sub.expires_at ? new Date(sub.expires_at).toLocaleDateString() : 'Lifetime'}</div>
+                        <div>{sub.expires_at ? formatDate(sub.expires_at, 'Lifetime') : 'Lifetime'}</div>
                         {remainingDays !== null && (
                           <div style={{ fontSize: '11.5px', fontWeight: 600, color: remainingDays === 0 ? '#dc2626' : (isExpiringSoon ? '#d97706' : '#16a34a') }}>
                             {remainingDays === 0 ? 'Expired' : `${remainingDays} ${remainingDays === 1 ? 'day' : 'days'} left`}
@@ -439,7 +447,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify }) {
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Expires</span>
                 <div style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>
-                  {inspectSub.expires_at ? new Date(inspectSub.expires_at).toLocaleDateString() : 'Never'}
+                  {inspectSub.expires_at ? formatDate(inspectSub.expires_at, 'Never') : 'Never'}
                 </div>
               </div>
             </div>
@@ -479,7 +487,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify }) {
                           </span>
                         </div>
                         <span style={{ color: '#94a3b8', fontSize: '11px' }}>
-                          {new Date(item.created_at).toLocaleString()}
+                          {formatDateTime(item.created_at)}
                         </span>
                       </div>
                       <div style={{ color: '#475569' }}>
@@ -516,7 +524,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify }) {
 
             <div>
               <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '8px' }}>
-                Current Expiration Date: <strong>{extendSub.expires_at ? new Date(extendSub.expires_at).toLocaleDateString() : 'N/A'}</strong>
+                Current Expiration Date: <strong>{extendSub.expires_at ? formatDate(extendSub.expires_at, 'N/A') : 'N/A'}</strong>
               </div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
                 Days to Extend (1 to 365)

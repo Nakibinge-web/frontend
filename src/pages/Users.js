@@ -4,6 +4,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import styles, { supS } from '../styles/dashboardStyles';
+import { formatDate } from '../utils/dateFormat';
 
 
 
@@ -465,11 +466,11 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {users.length > 0 && (
-            <input style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
+            <input data-testid="users-search-input" style={{ padding: '9px 14px', borderRadius: 0, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
               placeholder="Search users…" value={search} onChange={e => setSearch(e.target.value)} />
           )}
           {canCreate && (
-            <button onClick={openAdd} style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
+            <button onClick={openAdd} style={{ padding: '9px 20px', borderRadius: 0, border: 'none', background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
               onMouseEnter={e => e.currentTarget.style.background = '#4338ca'}
               onMouseLeave={e => e.currentTarget.style.background = '#4f46e5'}>
               + Add User
@@ -534,8 +535,8 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                     </td>
                     {/* Status */}
                     <td style={{ padding: '14px 14px' }}>
-                      <span style={{
-                        padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                      <span data-testid="user-status-badge" style={{
+                        padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600,
                         background: u.is_active !== false ? '#dcfce7' : '#fee2e2',
                         color: u.is_active !== false ? '#166534' : '#991b1b',
                         border: `1px solid ${u.is_active !== false ? '#bbf7d0' : '#fecaca'}`,
@@ -547,8 +548,8 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                     <td style={{ padding: '14px 14px' }}>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {(u.roles || []).length > 0 ? u.roles.map(r => (
-                          <span key={r.id} style={{
-                            padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                          <span key={r.id} data-testid="user-role-badge" style={{
+                            padding: '3px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600,
                             background: getRoleColor(r.name) + '18', color: getRoleColor(r.name),
                             border: `1px solid ${getRoleColor(r.name)}40`,
                           }}>{r.name}</span>
@@ -557,7 +558,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                     </td>
                     {/* Joined */}
                     <td style={{ padding: '14px 14px', color: '#94a3b8', fontSize: 13 }}>
-                      {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
+                      {u.created_at ? formatDate(u.created_at) : '—'}
                     </td>
                     {/* Actions */}
                     {(canEdit || canDelete) && (
@@ -651,8 +652,8 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                           </div>
                         </td>
                         <td style={{ padding: '13px 16px' }}>
-                          <span style={{
-                            padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
+                          <span data-testid="role-type-badge" style={{
+                            padding: '2px 10px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 600,
                             background: role.is_default ? '#ede9fe' : '#f0fdf4',
                             color: role.is_default ? '#7c3aed' : '#16a34a',
                           }}>
@@ -666,7 +667,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                           ) : (
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                               {assignedUsers.map(u => (
-                                <span key={u.id} style={{ padding: '2px 9px', borderRadius: 20, fontSize: 12, fontWeight: 500, background: '#f1f5f9', color: '#475569' }}>
+                                <span key={u.id} data-testid="role-assigned-badge" style={{ padding: '2px 9px', borderRadius: 0, display: 'inline-block', fontSize: 12, fontWeight: 500, background: '#f1f5f9', color: '#475569' }}>
                                   {u.name}
                                 </span>
                               ))}

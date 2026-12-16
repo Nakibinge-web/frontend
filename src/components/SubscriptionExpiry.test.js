@@ -137,7 +137,7 @@ describe('Subscription expiration enforcement', () => {
             subscription_expired: true,
             is_owner: true,
             message:
-              'Your subscription period has ended. Please subscribe to a plan to continue using StockPro.',
+              'Your subscription period has ended. Please subscribe to a plan to continue using Catalog Plus.',
             tenant: EXPIRED_TENANT,
           },
           403
@@ -219,7 +219,7 @@ describe('Subscription expiration enforcement', () => {
             subscription_expired: true,
             is_owner: true,
             message:
-              'Your subscription period has ended. Please subscribe to continue using StockPro.',
+              'Your subscription period has ended. Please subscribe to continue using Catalog Plus.',
             tenant: EXPIRED_TENANT,
           },
           403
@@ -317,5 +317,96 @@ describe('Subscription expiration enforcement', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('switching from Starter to Business cancels previous plan days and displays plan switch notice', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+
+    try {
+      const starterTenant = {
+        id: 8,
+        name: 'Startup Shop',
+        email: 'owner@startup.ug',
+        subscription_plan: 'Starter Plan',
+        subscription_status: 'active',
+        subscription_expires_at: new Date('2026-12-05T12:00:00.000Z').toISOString(), // 20 days remaining
+      };
+
+      expect(getRemainingSubscriptionDays(starterTenant)).toBe(20);
+
+      // Switching to Business monthly cancels all 20 Starter days -> strictly 30 days left
+      const switchedIso = computeExtendedSubscriptionExpiry(starterTenant, 'business', 'monthly');
+      expect(
+        getRemainingSubscriptionDays({
+          ...starterTenant,
+          subscription_plan: 'business',
+          subscription_expires_at: switchedIso,
+        })
+      ).toBe(30);
+
+      vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ configuration: { mode: 'live' } }, 200)));
+
+      render(
+        <NexumPayCheckoutModal
+          isOpen={true}
+          isModal={true}
+          initialPlanId="business"
+          initialBillingCycle="monthly"
+          currentTenant={starterTenant}
+          onClose={vi.fn()}
+        />
+      );
+
+      expect(screen.queryByTestId('nxp-extension-summary')).toBeNull();
+      const switchNotice = screen.getByTestId('nxp-plan-switch-notice');
+      expect(switchNotice.textContent).toMatch(/cancel your remaining\s*20 days/i);
+      expect(switchNotice.textContent).toMatch(/fresh\s*30-day/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('NexumPayCheckoutModal immediately displays error telling user to try again later when payment fails', async () => {
+    const fetchMock = vi.fn((url) => {
+      if (String(url).includes('/nexumpay/config-check')) {
+        return jsonResponse({ configuration: { mode: 'live' } }, 200);
+      }
+      if (String(url).includes('/nexumpay/initiate')) {
+        return jsonResponse(
+          {
+            success: false,
+            status: 'FAILED',
+            message: 'Insufficient balance on Mobile Money account',
+          },
+          400
+        );
+      }
+      return jsonResponse({ success: true }, 200);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <NexumPayCheckoutModal
+        isOpen={true}
+        isModal={true}
+        initialPlanId="business"
+        initialBillingCycle="monthly"
+        prefillCustomer={{
+          name: 'Jane Owner',
+          email: 'jane@shop.ug',
+          businessName: 'Jane Shop',
+          phone: '0772123456',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Pay UGX/i }));
+
+    const alert = await screen.findByTestId('nxp-payment-error');
+    expect(alert.textContent).toMatch(/Payment Failed/i);
+    expect(alert.textContent).toMatch(/Insufficient balance/i);
+    expect(alert.textContent).toMatch(/try again later/i);
   });
 });
