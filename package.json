@@ -11,6 +11,7 @@
     "dev": "vite",
     "start": "vite",
     "build": "vite build",
+    "deploy": "cf deploy",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run",
@@ -27,12 +28,14 @@
     "web-vitals": "^6.2.3"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.1.0",
     "@eslint/js": "^10.0.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.10",
     "@vitejs/plugin-react": "^6.3.0",
+    "cf": "^1.1.0",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",

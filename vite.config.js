@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { defineConfig, transformWithOxc } from 'vite';
 import react from '@vitejs/plugin-react';
+import { cloudflare } from '@cloudflare/vite-plugin';
 
 // Emit precache-manifest.json after Vite build so the PWA service worker
 // precaches all hashed JS/CSS/icon bundles for instant offline app boot.
@@ -101,6 +102,7 @@ export default defineConfig({
       include: /\.(js|jsx|ts|tsx)$/,
     }),
     pwaPrecacheManifestPlugin(),
+    ...(process.env.VITEST ? [] : [cloudflare()]),
   ],
   envPrefix: ['VITE_', 'REACT_APP_'],
   optimizeDeps: {
