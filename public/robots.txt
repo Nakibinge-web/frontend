@@ -1,3 +1,53 @@
-# https://www.robotstxt.org/robotstxt.html
+# Catalog Plus — https://catalogplus.app
+# Allow search engines and AI answer engines to crawl public marketing pages.
+
 User-agent: *
-Disallow:
+Allow: /
+Allow: /how-it-works
+Allow: /pricing
+Allow: /contact
+Allow: /terms
+Allow: /privacy
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /overview
+Disallow: /pos
+Disallow: /products
+Disallow: /categories
+Disallow: /suppliers
+Disallow: /customers
+Disallow: /sales
+Disallow: /invoices
+Disallow: /quotations
+Disallow: /purchases
+Disallow: /stock-movements
+Disallow: /reports
+Disallow: /ai
+Disallow: /users
+Disallow: /settings
+Disallow: /checkout
+Disallow: /forgot-password
+
+# Explicitly welcome major AI Search & Answer Engines (AEO / GEO)
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://catalogplus.app/sitemap.xml

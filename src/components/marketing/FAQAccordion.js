@@ -2,7 +2,35 @@ import React, { useState } from 'react';
 import SectionHeading from './SectionHeading';
 import { ChevronDownIcon } from './Icons';
 
-const DEFAULT_FAQS = [
+export const UGANDA_AEO_FAQS = [
+  {
+    q: 'What is Catalog Plus and why is it built for businesses in Uganda?',
+    a: 'Catalog Plus (catalogplus.app) is an all-in-one business management, Point of Sale (POS), inventory control, invoicing, quotation, and AI analytics software built in Kampala, Uganda. It supports native Uganda Shillings (UGX), MTN Mobile Money and Airtel Money subscription billing via NexumPay, offline PWA usage on phones and PCs, and multi-user staff permissions.',
+  },
+  {
+    q: 'Does Catalog Plus work offline when internet goes down in Uganda?',
+    a: 'Yes. Catalog Plus can be installed as a Progressive Web App (PWA) on Android phones, tablets, and PCs. Your team can keep recording POS sales, adding new products, and creating categories offline, and all records sync automatically once internet connectivity returns.',
+  },
+  {
+    q: 'Can I pay for Catalog Plus using MTN Mobile Money or Airtel Money in UGX?',
+    a: 'Yes. Every new business starts with a full-featured 30-day free trial at UGX 0 with no credit card required. Paid plans start at UGX 1,000 per month and can be paid directly in Uganda Shillings using MTN Mobile Money or Airtel Money through NexumPay.',
+  },
+  {
+    q: 'What types of businesses in Uganda use Catalog Plus?',
+    a: 'Catalog Plus is designed for retail shops, electronics and phone dealers, supermarkets, mini-marts, hardware stores, pharmacies, boutiques, wholesalers, and growing SMEs across Kampala, Entebbe, Wakiso, Jinja, Mbarara, Gulu, and nationwide.',
+  },
+  {
+    q: 'Can Catalog Plus generate branded receipts, invoices, and quotations in UGX?',
+    a: 'Yes. You can upload your business logo and draw or upload a digital signature to brand every POS receipt, tax or proforma invoice, and customer quotation in UGX — ready for mobile viewing, printing, or PDF export.',
+  },
+  {
+    q: 'How does Catalog Plus help prevent stockouts and track true profit?',
+    a: 'Every POS sale deducts stock in real time and triggers low-stock alerts automatically. Purchase costs and selling prices are tracked per item so your dashboard reports show accurate gross profit, cash flow, and exportable PDF, Word, and Excel summaries, plus natural-language insights from the AI Business Analyst.',
+  },
+];
+
+export const DEFAULT_FAQS = [
+  ...UGANDA_AEO_FAQS.slice(0, 3),
   {
     q: 'Can I create an account and start managing my business immediately?',
     a: 'Yes. When you register on Catalog Plus, an isolated business tenant workspace is immediately configured. You can upload your business logo, configure currency and contact details, and begin importing your product catalog right away.',

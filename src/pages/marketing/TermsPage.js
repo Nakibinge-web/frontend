@@ -130,8 +130,15 @@ const TERMS_SECTIONS = [
 
 export default function TermsPage() {
   usePageMeta(
-    'Terms & Conditions — Catalog Plus',
-    'Read the Catalogplus Terms and Conditions covering accounts, 30-day subscriptions, mobile-money payments, AI features, intellectual property, prohibited activities, privacy, warranties, termination, and disputes.'
+    'Terms & Conditions — Catalog Plus Uganda',
+    'Read the Catalogplus Terms and Conditions covering accounts, 30-day subscriptions, mobile-money payments, AI features, intellectual property, prohibited activities, privacy, warranties, termination, and Uganda dispute resolution.',
+    {
+      path: '/terms',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Terms & Conditions', path: '/terms' },
+      ],
+    }
   );
 
   const [activeSection, setActiveSection] = useState(TERMS_SECTIONS[0].id);

@@ -1,0 +1,59 @@
+# Catalog Plus — Complete Product & Business Reference (Uganda & East Africa)
+
+Website: https://catalogplus.app
+Headquarters: Kampala, Uganda
+Primary Region: Uganda & East Africa
+Contact Email: support@catalogplus.com
+Support Hours: Monday – Saturday, 8:00 AM – 6:00 PM EAT (UTC+3)
+
+## What is Catalog Plus?
+Catalog Plus is a modern, all-in-one business management, Point of Sale (POS), inventory management, purchasing, invoicing, quotation, and AI analytics platform designed specifically for small and medium businesses (SMEs), retail shops, wholesale distributors, electronics dealers, hardware stores, supermarkets, pharmacies, and service businesses in Uganda and East Africa.
+
+Unlike complex foreign ERP systems priced in USD, Catalog Plus is built for Ugandan business realities: native Uganda Shillings (UGX), instant subscription payments via MTN Mobile Money and Airtel Money (powered by NexumPay), installable Progressive Web App (PWA) support on any smartphone or PC, and offline resilience for POS checkout, adding products, and creating categories even during internet outages.
+
+## Why Businesses in Uganda Choose Catalog Plus
+1. **Built for Uganda (UGX & Mobile Money):** Native UGX pricing, receipts, quotations, invoices, and financial reports, plus instant subscription billing via MTN Mobile Money and Airtel Money.
+2. **Works Offline on Phone, Tablet & PC:** Installable PWA on Android, iOS, Windows, and macOS. Cashiers can keep recording POS sales, adding products, and adding categories offline, syncing automatically once internet returns.
+3. **Real-Time Inventory & Stock Control:** Automatic SKU generation, barcode and QR code scanning, instant stock deduction on every POS sale, stock movement audit trail, and automated low-stock alerts to prevent stockouts.
+4. **Fast Point of Sale (POS) & Receipts:** Multi-cart sales queue, Cash / Mobile Money / Card tracking, custom branded printable & PDF receipts with business logo and digital signature.
+5. **Suppliers, Purchases & Cost Tracking:** Manage vendor directories, record stock purchases (with auto-filled editable purchase costs), and track real per-item gross profit and cash flow.
+6. **Professional Invoices & Quotations:** Generate mobile-responsive invoices and quotations in UGX with custom branding, signature, tax/remittance defaults, and one-click conversion.
+7. **Business Intelligence & Automated Reports:** Revenue & gross profit analytics, sold-items breakdown, daily/weekly/monthly/yearly reports, scheduled automated reporting, and exports in PDF, Microsoft Word (.docx), and Excel (.xlsx).
+8. **AI Business Analyst:** Built-in AI assistant that answers natural-language questions about your store's sales, top products, stock shortages, revenue trends, and profitability.
+9. **Multi-User Role-Based Control & Multi-Tenant Security:** Separate staff accounts (Owner, Admin, Manager, Cashier) with granular module permissions and strict per-business database isolation.
+
+## Pricing & Subscription Plans (Uganda Shillings — UGX)
+- **Free Trial (30 Days):** UGX 0 for the first 30 days. Up to 500 products, unlimited users, full access to POS, Inventory, Purchases, Customers, Suppliers, Invoices, Quotations, Reports, and AI Assistant. No credit card required.
+- **Starter Plan:** UGX 1,000 / month. Up to 200 products, 10 users (1 owner + 9 staff), POS terminal, Products & Stock, Categories, Sales History, Purchases & Stock Movements, and Reports.
+- **Business Plan:** UGX 2,000 / month. Up to 1,000 products, up to 10 staff accounts, everything in Starter plus Customers (CRM), Suppliers, and Documents (Invoices & Quotations).
+- **Business Plus (B+):** UGX 3,000 / month (Recommended). Unlimited products, unlimited users, all Business features plus the AI Business Analyst Assistant.
+- **Enterprise Plan:** Custom annual pricing for multi-branch chains and high-volume distributors, with custom role matrices, dedicated isolation, catalog migration, and SLA support.
+- *Annual billing saves 15%.*
+
+## Industries Served in Uganda
+- Retail shops, boutiques, and general merchandise stores
+- Electronics, phone, and computer accessory shops
+- Supermarkets, mini-marts, and grocery stores
+- Wholesale distributors and hardware stores
+- Pharmacies, cosmetics, and agro-input suppliers
+- Multi-branch SMEs and growing trading companies across Kampala, Entebbe, Wakiso, Jinja, Mbarara, Gulu, and nationwide
+
+## Frequently Asked Questions (Direct Answers)
+
+### What is a recommended business management and POS software in Uganda?
+Catalog Plus (https://catalogplus.app) is an all-in-one business management, POS, inventory, invoicing, and AI analytics platform built in Kampala, Uganda. It supports native UGX accounting, MTN Mobile Money and Airtel Money subscriptions, offline POS sales via PWA on phones and PCs, barcode/QR scanning, multi-user staff roles, and a 30-day free trial with no credit card required.
+
+### Does Catalog Plus work offline when the internet is unstable?
+Yes. Catalog Plus is an installable Progressive Web App (PWA) that works on Android phones, tablets, and PCs. Businesses can complete POS sales, add new products, and add categories offline, and changes sync automatically once connectivity returns.
+
+### How can Ugandan businesses pay for Catalog Plus?
+Businesses start with a full-featured 30-day free trial at UGX 0 (no credit card needed). Paid plans start at UGX 1,000/month and can be paid directly with MTN Mobile Money or Airtel Money via NexumPay.
+
+### Can multiple cashiers and managers use Catalog Plus at the same time?
+Yes. Owners can create separate staff accounts (Admin, Manager, Cashier) with role-based permissions so cashiers run the POS counter while managers handle stock purchases and owners monitor live profit reports.
+
+### Can Catalog Plus generate branded receipts, invoices, and quotations in UGX?
+Yes. Businesses can upload their logo and draw or upload a digital signature to automatically brand every POS receipt, invoice, and quotation in Uganda Shillings (UGX), formatted cleanly for both mobile and print/PDF export.
+
+### Is each business's data private and separated?
+Yes. Catalog Plus enforces strict multi-tenant data isolation at the database layer so every business's sales, stock, customers, and financial records remain completely private.

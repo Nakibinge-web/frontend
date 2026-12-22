@@ -10,9 +10,10 @@ import WhyStockPro from '../../components/marketing/WhyStockPro';
 import WhoNeedsStock from '../../components/marketing/WhoNeedsStock';
 import QuickStartSteps from '../../components/marketing/QuickStartSteps';
 import PricingSection from '../../components/marketing/PricingSection';
+import FAQAccordion, { UGANDA_AEO_FAQS } from '../../components/marketing/FAQAccordion';
 import CTASection from '../../components/marketing/CTASection';
 import { MarketingLink } from '../../utils/navigation';
-import { usePageMeta } from '../../utils/seo';
+import { usePageMeta, buildFaqSchema } from '../../utils/seo';
 import { ArrowRightIcon, FaCheckIcon } from '../../components/marketing/Icons';
 import heroCutoutImg from '../../assets/man using phone.png';
 
@@ -27,8 +28,12 @@ export default function LandingPage() {
   };
 
   usePageMeta(
-    'Catalog Plus — Inventory & Sales Management System',
-    'Run your inventory, sales, purchases, and staff permissions from one unified business control system. Built for modern retail and wholesale operations.'
+    'Catalog Plus — Business, POS & Inventory Software in Uganda',
+    'All-in-one business management, Point of Sale (POS), inventory control, UGX invoicing, offline PWA & AI analytics software built for retail shops, wholesalers, and SMEs in Uganda. Start your 30-day free trial.',
+    {
+      path: '/',
+      jsonLd: [buildFaqSchema(UGANDA_AEO_FAQS)],
+    }
   );
 
   // Initialize Animate On Scroll (AOS)
@@ -188,6 +193,13 @@ export default function LandingPage() {
 
           {/* Pricing Plans Section (4 Cards in one row) */}
           <PricingSection />
+
+          {/* Uganda Business Software AEO FAQ Section */}
+          <FAQAccordion
+            items={UGANDA_AEO_FAQS}
+            title="Business Software in Uganda — Frequently Asked Questions"
+            subtitle="Direct answers about Catalog Plus POS, offline PWA mode, UGX Mobile Money billing, stock alerts, and multi-user business control."
+          />
 
           {/* Strategic Call to Action */}
           <CTASection

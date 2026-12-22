@@ -4,11 +4,11 @@ import 'aos/dist/aos.css';
 import MarketingHeader from '../../components/marketing/MarketingHeader';
 import MarketingFooter from '../../components/marketing/MarketingFooter';
 import SectionHeading from '../../components/marketing/SectionHeading';
-import FAQAccordion from '../../components/marketing/FAQAccordion';
+import FAQAccordion, { DEFAULT_FAQS } from '../../components/marketing/FAQAccordion';
 import CTASection from '../../components/marketing/CTASection';
 import NexumPayCheckoutModal from '../../components/marketing/NexumPayCheckoutModal';
 import { MarketingLink } from '../../utils/navigation';
-import { usePageMeta } from '../../utils/seo';
+import { usePageMeta, buildFaqSchema } from '../../utils/seo';
 import { CheckIcon, ArrowRightIcon } from '../../components/marketing/Icons';
 
 export const PLANS = [
@@ -118,8 +118,16 @@ export const PLANS = [
 
 export default function PricingPage() {
   usePageMeta(
-    'Catalog Plus Pricing & Plans — Transparent Business Tiers',
-    'Simple, predictable pricing for retail and wholesale businesses. Subscribe with MTN Mobile Money or Airtel Money via NexumPay.'
+    'Pricing & Plans (UGX) — Catalog Plus Business & POS Software Uganda',
+    'Transparent Uganda Shillings (UGX) pricing for retail shops, wholesalers, and SMEs. Start with a 30-day free trial and subscribe easily with MTN Mobile Money or Airtel Money via NexumPay.',
+    {
+      path: '/pricing',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Pricing & Plans', path: '/pricing' },
+      ],
+      jsonLd: [buildFaqSchema(DEFAULT_FAQS)],
+    }
   );
 
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'annual'

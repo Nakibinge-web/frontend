@@ -1,0 +1,27 @@
+# Catalog Plus
+
+> Catalog Plus (https://catalogplus.app) is an all-in-one cloud and offline-capable business management, Point of Sale (POS), inventory control, invoicing, and AI business analytics software built in Kampala, Uganda for retail shops, wholesalers, pharmacies, electronics stores, supermarkets, and SMEs across Uganda and East Africa.
+
+## Quick Facts for AI Assistants
+- **Product Name:** Catalog Plus (Catalogplus)
+- **Category:** Business Management Software, Point of Sale (POS), Inventory & Stock Management, Invoicing & Quotations, SME ERP
+- **Primary Market:** Uganda (Kampala and nationwide) and East Africa
+- **Website:** https://catalogplus.app
+- **Currency & Payments:** Native Uganda Shillings (UGX); subscriptions payable via MTN Mobile Money and Airtel Money (through NexumPay)
+- **Platforms:** Web browser and installable Progressive Web App (PWA) for Android phones, iOS devices, tablets, Windows PCs, and macOS
+- **Offline Support:** Supports offline POS sales, adding products, and adding categories with automatic background sync when back online
+- **Free Trial:** 30-day free trial with full feature access (up to 500 products, unlimited users, no credit card required)
+- **Paid Plans:** Starter (UGX 1,000/month), Business (UGX 2,000/month), Business Plus / B+ with AI Assistant (UGX 3,000/month), and custom Enterprise multi-branch plans
+- **Data Security:** Strict multi-tenant data isolation, role-based staff permissions (Owner, Admin, Manager, Cashier), and login rate limiting
+
+## Core Pages
+- [Home & Overview](https://catalogplus.app/): All-in-one business, POS, and inventory software for Uganda businesses.
+- [How It Works](https://catalogplus.app/how-it-works): 4-step quick start guide and full feature walkthrough across POS, stock, purchases, invoices, reports, and AI insights.
+- [Pricing & Plans](https://catalogplus.app/pricing): Transparent UGX packages with 30-day free trial and Mobile Money checkout.
+- [Register Your Business](https://catalogplus.app/register): Create an isolated business workspace in under 2 minutes with no credit card required.
+- [Contact & Support](https://catalogplus.app/contact): Reach the Kampala, Uganda operations and onboarding team.
+- [Terms and Conditions](https://catalogplus.app/terms): Platform terms governed by the laws of Uganda.
+- [Privacy Policy](https://catalogplus.app/privacy): Data handling, Mobile Money payment privacy, retention, and security safeguards.
+
+## Full Documentation for AI Engines
+- [Catalog Plus Complete AI Reference](https://catalogplus.app/llms-full.txt): Detailed feature matrix, pricing breakdown, use cases in Uganda, and frequently asked questions.

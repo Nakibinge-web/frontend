@@ -3,6 +3,7 @@ import Dashboard from './Dashboard';
 import { API_URL as API } from '../config/api';
 import NexumPayCheckoutModal from '../components/marketing/NexumPayCheckoutModal';
 import { navigateTo } from '../utils/navigation';
+import { usePageMeta } from '../utils/seo';
 import {
   hasDeveloperRole,
   isSubscriptionExpiredResponse,
@@ -106,6 +107,21 @@ function getPathMode() {
 /* ── Main Auth Page ── */
 export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
   const [mode, setMode] = useState(() => initialMode || getPathMode());
+
+  usePageMeta(
+    mode === 'register'
+      ? 'Register Your Business Free — 30-Day Trial | Catalog Plus Uganda'
+      : mode === 'forgot-password'
+        ? 'Reset Password — Catalog Plus'
+        : 'Sign In — Catalog Plus Business & POS Software',
+    mode === 'register'
+      ? 'Create your Catalog Plus business account in under 1 minute. Start your 30-day free trial with POS, inventory, UGX invoices, offline PWA mode, and AI analytics.'
+      : 'Sign in to your Catalog Plus workspace to manage sales, POS checkout, stock levels, invoices, and reports.',
+    {
+      path: mode === 'register' ? '/register' : mode === 'forgot-password' ? '/forgot-password' : '/login',
+      robots: mode === 'forgot-password' ? 'noindex, nofollow' : undefined,
+    }
+  );
   const [form, setForm] = useState({
     name: '',
     login: '',

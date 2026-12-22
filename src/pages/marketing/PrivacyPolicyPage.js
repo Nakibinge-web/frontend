@@ -134,8 +134,15 @@ const PRIVACY_SECTIONS = [
 
 export default function PrivacyPolicyPage() {
   usePageMeta(
-    'Privacy Policy — Catalog Plus',
-    'Read the Catalogplus Privacy Policy covering information we collect, why we use it, sharing, cookies and advertising, retention, security, and child safety.'
+    'Privacy Policy — Catalog Plus Uganda',
+    'Read the Catalogplus Privacy Policy covering information we collect, Mobile Money payment handling, cookies and analytics, data retention, security safeguards, and child safety.',
+    {
+      path: '/privacy',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Privacy Policy', path: '/privacy' },
+      ],
+    }
   );
 
   const [activeSection, setActiveSection] = useState(PRIVACY_SECTIONS[0].id);

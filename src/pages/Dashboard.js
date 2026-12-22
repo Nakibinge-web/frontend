@@ -27,6 +27,7 @@ import { isDeveloper } from '../developer/developerPermissions';
 import { API_URL as API } from '../config/api';
 import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
+import { usePageMeta } from '../utils/seo';
 import { usePwa } from '../hooks/usePwa';
 import PwaInstallControl from '../components/pwa/PwaInstallControl';
 import OfflineStatusBar from '../components/pwa/OfflineStatusBar';
@@ -258,6 +259,15 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
   const canAccessDeveloperPortal = isDeveloper(user);
   const hasDevRole = hasDeveloperRole(user);
+
+  usePageMeta(
+    `${user?.tenant?.name || 'Catalog Plus'} — Workspace`,
+    'Catalog Plus private business workspace.',
+    {
+      path: `/${activeTab || 'overview'}`,
+      robots: 'noindex, nofollow',
+    }
+  );
 
   useEffect(() => {
     if (viewDevPortal && !canAccessDeveloperPortal) {

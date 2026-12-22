@@ -5,7 +5,26 @@ import CTASection from '../../components/marketing/CTASection';
 import QuickStartSteps from '../../components/marketing/QuickStartSteps';
 import TrustStrip from '../../components/marketing/TrustStrip';
 import { GUIDE_FEATURES, GuideFeatureContent } from '../../components/marketing/FeatureShowcase';
-import { usePageMeta } from '../../utils/seo';
+import { usePageMeta, buildHowToSchema } from '../../utils/seo';
+
+const HOW_TO_STEPS = [
+  {
+    title: 'Create Your Business Account',
+    desc: 'Sign up at catalogplus.app in under 1 minute with your business details. Zero setup fees or credit card required for your 30-day free trial.',
+  },
+  {
+    title: 'Add Your Products and Stock Levels',
+    desc: 'Enter items with automatic SKU generation, barcode/QR scanning, buying prices, selling prices, and reorder alerts.',
+  },
+  {
+    title: 'Start Selling Using the Catalog Plus POS',
+    desc: 'Complete sales online or offline via PWA, generate branded UGX receipts, and track Cash, Mobile Money, and Card payments.',
+  },
+  {
+    title: 'Track Your Business Growth with Reports & AI',
+    desc: 'Review daily gross profit, sold items, automated PDF/Word/Excel reports, and natural-language AI business insights.',
+  },
+];
 
 export default function HowItWorksPage() {
   // By default, 01 inventory is seen by the user
@@ -19,8 +38,22 @@ export default function HowItWorksPage() {
   const transitionTimerRef = useRef(null);
 
   usePageMeta(
-    'How Catalog Plus Works — Step-by-Step Business Guide',
-    'Follow the 4 simple start steps and explore Catalog Plus capabilities from real-time inventory and POS counter checkout to supplier procurement, customer accounts, and daily reporting.'
+    'How Catalog Plus Works — POS & Inventory Software Guide for Uganda',
+    'See how Ugandan shops and wholesalers get started in 4 simple steps with Catalog Plus POS checkout, real-time inventory, barcode scanning, UGX invoices, offline PWA mode, and AI reporting.',
+    {
+      path: '/how-it-works',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'How It Works', path: '/how-it-works' },
+      ],
+      jsonLd: [
+        buildHowToSchema({
+          name: 'How to Start Using Catalog Plus Business & POS Software in Uganda',
+          description: 'Four simple steps to register your business, add inventory, start selling on POS, and track profit in Catalog Plus.',
+          steps: HOW_TO_STEPS,
+        }),
+      ],
+    }
   );
 
   const currentFeature = GUIDE_FEATURES.find((f) => f.id === activeFeatureId) || GUIDE_FEATURES[0];

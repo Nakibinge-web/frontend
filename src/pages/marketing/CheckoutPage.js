@@ -8,7 +8,11 @@ import { usePageMeta } from '../../utils/seo';
 export default function CheckoutPage() {
   usePageMeta(
     'Subscription Checkout — NexumPay Mobile Money | Catalog Plus',
-    'Complete your Catalog Plus subscription securely with MTN Mobile Money or Airtel Money via NexumPay Uganda.'
+    'Complete your Catalog Plus subscription securely with MTN Mobile Money or Airtel Money via NexumPay Uganda.',
+    {
+      path: '/checkout',
+      robots: 'noindex, nofollow',
+    }
   );
 
   const { initialPlan, initialCycle } = useMemo(() => {

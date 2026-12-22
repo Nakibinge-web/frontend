@@ -7,8 +7,23 @@ import { CheckIcon } from '../../components/marketing/Icons';
 
 export default function ContactPage() {
   usePageMeta(
-    'Contact Catalog Plus — Business Inquiries & Support',
-    'Get in touch with the Catalog Plus team for pricing discussions, product demonstrations, onboarding assistance, and technical questions.'
+    'Contact Catalog Plus Uganda — Business Support & Demos',
+    'Contact the Catalog Plus team in Kampala, Uganda for POS and inventory demonstrations, onboarding support, Mobile Money billing help, and multi-branch enterprise inquiries.',
+    {
+      path: '/contact',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Contact', path: '/contact' },
+      ],
+      jsonLd: [
+        {
+          '@type': 'ContactPage',
+          name: 'Contact Catalog Plus Uganda',
+          url: 'https://catalogplus.app/contact',
+          description: 'Business inquiries, live product demonstrations, and customer support for Catalog Plus in Kampala, Uganda.',
+        },
+      ],
+    }
   );
 
   const [form, setForm] = useState({
