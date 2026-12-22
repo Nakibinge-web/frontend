@@ -9,9 +9,9 @@ const WELCOME_MESSAGE = {
   text: "Hi! I'm your AI business analyst. I have access to your sales, purchases, inventory, and revenue data.\n\nAsk me anything — or pick a quick question below to get started.",
 };
 
-function formatChatRow(row) {
+function formatChatRow(row, canManageAiProvider = false) {
   const text =
-    row.role === 'assistant' && row.failover_used
+    canManageAiProvider && row.role === 'assistant' && row.failover_used
       ? `${row.message}\n\n_(Automatically failed over to ${row.provider_label || row.provider} after primary API limit.)_`
       : row.message;
 
@@ -19,7 +19,7 @@ function formatChatRow(row) {
     id: row.id,
     role: row.role,
     text,
-    providerLabel: row.provider_label || null,
+    providerLabel: canManageAiProvider ? (row.provider_label || null) : null,
     createdAt: row.created_at || null,
   };
 }
@@ -45,9 +45,12 @@ function AiTab({ token, data, user }) {
   const messageRefs = useRef({});
   const cooldownRef = useRef(null);
 
-  const isPrivilegedOwner = (user?.roles || []).some(
-    (r) => r.name === 'owner' || r.name === 'admin'
-  );
+  const userRoleNames = (user?.roles || []).map((r) => (typeof r === 'string' ? r : r?.name));
+  const hasOwnerRole =
+    userRoleNames.includes('owner') || user?.role === 'owner' || Boolean(user?.is_owner);
+  const hasDeveloperRole =
+    userRoleNames.includes('developer') || user?.role === 'developer';
+  const canManageAiProvider = hasOwnerRole && hasDeveloperRole;
 
   const QUICK_PROMPTS = [
     { label: 'Sales performance', icon: '📊', text: 'How did my sales perform this month compared to last month?' },
@@ -66,21 +69,25 @@ function AiTab({ token, data, user }) {
     setMessages([WELCOME_MESSAGE]);
     setHistoryLoading(true);
 
-    fetch(`${API_URL}/ai/status`, { headers: authHeaders })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((statusJson) => {
-        if (!cancelled && statusJson?.success && statusJson.data) {
-          setAiStatus(statusJson.data);
-        }
-      })
-      .catch(() => {});
+    if (canManageAiProvider) {
+      fetch(`${API_URL}/ai/status`, { headers: authHeaders })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((statusJson) => {
+          if (!cancelled && statusJson?.success && statusJson.data) {
+            setAiStatus(statusJson.data);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setAiStatus(null);
+    }
 
     fetch(`${API_URL}/ai/chats`, { headers: authHeaders })
       .then((r) => (r.ok ? r.json() : null))
       .then((chatsJson) => {
         if (cancelled) return;
         if (chatsJson?.success && Array.isArray(chatsJson.data) && chatsJson.data.length > 0) {
-          setMessages(chatsJson.data.map(formatChatRow));
+          setMessages(chatsJson.data.map((row) => formatChatRow(row, canManageAiProvider)));
         }
       })
       .catch(() => {})
@@ -92,7 +99,7 @@ function AiTab({ token, data, user }) {
       cancelled = true;
       clearInterval(cooldownRef.current);
     };
-  }, [token, user?.id]);
+  }, [token, user?.id, canManageAiProvider]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -154,21 +161,23 @@ function AiTab({ token, data, user }) {
       const json = await res.json();
       if (!res.ok || !json.success) {
         const msg = res.status === 429
-          ? '⏳ The AI service is rate-limited right now. Please wait 30 seconds or switch providers.'
+          ? canManageAiProvider
+            ? '⏳ The AI service is rate-limited right now. Please wait 30 seconds or switch providers.'
+            : '⏳ The AI service is rate-limited right now. Please wait 30 seconds and try again.'
           : json.security_blocked
             ? `🛡️ ${json.message}`
             : json.message || 'The AI service returned an error.';
         setMessages(prev => [...prev, { id: `err-${Date.now()}`, role: 'assistant', text: msg }]);
         if (res.status === 429) startCooldown(30);
       } else {
-        if (json.provider_label) {
+        if (canManageAiProvider && json.provider_label) {
           setAiStatus((prev) =>
             prev
               ? { ...prev, active_provider: json.provider, active_label: json.provider_label }
               : prev
           );
         }
-        const answerText = json.failover_used
+        const answerText = canManageAiProvider && json.failover_used
           ? `${json.answer}\n\n_(Automatically failed over to ${json.provider_label || json.provider} after primary API limit.)_`
           : json.answer;
         setMessages(prev => {
@@ -183,7 +192,7 @@ function AiTab({ token, data, user }) {
               id: json.assistant_message?.id || `ai-${Date.now()}`,
               role: 'assistant',
               text: answerText,
-              providerLabel: json.provider_label || null,
+              providerLabel: canManageAiProvider ? (json.provider_label || null) : null,
               createdAt: json.assistant_message?.created_at || new Date().toISOString(),
             },
           ];
@@ -316,9 +325,15 @@ function AiTab({ token, data, user }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ width: 44, height: 44, borderRadius: 10, background: '#eef2ff', border: '1px solid #c7d2fe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>🤖</div>
           <div>
-            <p style={{ margin: '0 0 2px', fontSize: 11, fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              Powered by {activeProviderLabel}
-            </p>
+            {canManageAiProvider ? (
+              <p style={{ margin: '0 0 2px', fontSize: 11, fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Powered by {activeProviderLabel}
+              </p>
+            ) : (
+              <p style={{ margin: '0 0 2px', fontSize: 11, fontWeight: 700, color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Catalog Plus Intelligence
+              </p>
+            )}
             <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>AI Business Assistant</h1>
             <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
               Analyse your financial data, spot trends, and forecast business performance
@@ -326,13 +341,13 @@ function AiTab({ token, data, user }) {
           </div>
         </div>
 
-        {/* Owner/Admin Switchable AI Provider Control */}
-        {isPrivilegedOwner && (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+        {/* Switchable AI Provider Control — visible ONLY to owners with the developer role */}
+        {canManageAiProvider && (
+          <div data-testid="ai-provider-switcher" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               AI Provider {aiStatus?.auto_fallback ? '(Auto-Failover On)' : ''}
             </span>
-            <div style={{ display: 'inline-flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 10 }}>
+            <div style={{ display: 'inline-flex', gap: 6, background: '#f1f5f9', padding: 4, borderRadius: 0 }}>
               {[
                 { id: 'mistral', label: 'Mistral AI' },
                 { id: 'gemini', label: 'Google Gemini' },
@@ -350,7 +365,7 @@ function AiTab({ token, data, user }) {
                     title={!isReady ? `${opt.label} API key is not configured in backend/.env` : `Switch AI Assistant to ${opt.label}`}
                     style={{
                       border: 'none',
-                      borderRadius: 7,
+                      borderRadius: 0,
                       padding: '6px 12px',
                       fontSize: 12,
                       fontWeight: 700,

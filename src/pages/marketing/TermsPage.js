@@ -86,12 +86,52 @@ const TERMS_SECTIONS = [
       'We may remove content, restrict payments or payouts, suspend accounts, preserve evidence, and report suspected unlawful conduct.',
     ],
   },
+  {
+    id: 'communications-and-privacy',
+    number: '9',
+    title: 'Communications and privacy',
+    paragraphs: [
+      'We send transactional messages about accounts, payments, security, and subscriptions. Where permitted, we may also send product, education, or marketing messages by email, SMS, push notification, or WhatsApp. Marketing messages include an available opt-out method. Our Privacy Policy explains our data and tracking practices.',
+    ],
+  },
+  {
+    id: 'warranties',
+    number: '10',
+    title: 'Warranties',
+    paragraphs: [
+      'We do not promise uninterrupted service, error-free AI output, continuous availability, or approval of any transaction by a payment provider.',
+    ],
+  },
+  {
+    id: 'suspension-and-termination',
+    number: '11',
+    title: 'Suspension and termination',
+    paragraphs: [
+      'You may stop using Catalogplus and request account closure. We may restrict or terminate access for violations, fraud, safety risk, legal requirements, prolonged inactivity, or material harm. Termination does not automatically forfeit lawfully earned and verified funds.',
+    ],
+  },
+  {
+    id: 'disputes',
+    number: '12',
+    title: 'Disputes',
+    paragraphs: [
+      'These Terms are governed by the laws of Uganda. Please contact us first so we can try to resolve a concern. If it cannot be resolved informally, courts of competent jurisdiction in Uganda will have jurisdiction.',
+    ],
+  },
+  {
+    id: 'changes-and-contact',
+    number: '13',
+    title: 'Changes and contact',
+    paragraphs: [
+      'We may update these Terms to reflect product, legal, or operational changes. We will post the new date and provide additional notice where a change materially affects your rights.',
+    ],
+  },
 ];
 
 export default function TermsPage() {
   usePageMeta(
     'Terms & Conditions — Catalog Plus',
-    'Read the Catalogplus Terms and Conditions covering accounts, 30-day subscriptions, mobile-money payments, AI features, intellectual property, and prohibited activities.'
+    'Read the Catalogplus Terms and Conditions covering accounts, 30-day subscriptions, mobile-money payments, AI features, intellectual property, prohibited activities, privacy, warranties, termination, and disputes.'
   );
 
   const [activeSection, setActiveSection] = useState(TERMS_SECTIONS[0].id);
@@ -127,7 +167,7 @@ export default function TermsPage() {
                 </span>
                 <span className="sp-terms-meta-badge">
                   <i className="fa-solid fa-file-contract" aria-hidden="true" />
-                  <span>8 Sections</span>
+                  <span>{TERMS_SECTIONS.length} Sections</span>
                 </span>
               </div>
             </div>

@@ -2,7 +2,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import AiTab from './Ai';
 
-const ownerUser = { id: 1, name: 'Owner', roles: [{ name: 'owner' }] };
+const developerOwnerUser = {
+  id: 1,
+  name: 'Dev Owner',
+  roles: [{ name: 'owner' }, { name: 'developer' }],
+};
+const ownerUser = { id: 3, name: 'Normal Owner', roles: [{ name: 'owner' }] };
+const adminUser = { id: 4, name: 'Admin', roles: [{ name: 'admin' }] };
 const cashierUser = { id: 2, name: 'Cashier', roles: [{ name: 'cashier' }] };
 const baseData = {
   stats: { totalSales: 120000, totalPurchases: 60000, totalProducts: 5, lowStockCount: 1 },
@@ -24,7 +30,7 @@ describe('AiTab switchable providers and prompt-injection handling', () => {
     vi.restoreAllMocks();
   });
 
-  test('owner sees active provider and can switch between Mistral AI and Google Gemini', async () => {
+  test('owner with developer role sees active provider and can switch between Mistral AI and Google Gemini', async () => {
     globalThis.fetch.mockImplementation((url, opts = {}) => {
       const u = String(url);
       if (u.endsWith('/ai/status')) {
@@ -61,9 +67,10 @@ describe('AiTab switchable providers and prompt-injection handling', () => {
       return mockJson({ success: true });
     });
 
-    render(<AiTab token="tok" data={baseData} user={ownerUser} />);
+    render(<AiTab token="tok" data={baseData} user={developerOwnerUser} />);
 
     expect(await screen.findByText(/Powered by Mistral AI/i)).toBeInTheDocument();
+    expect(screen.getByTestId('ai-provider-switcher')).toBeInTheDocument();
     const geminiBtn = screen.getByRole('button', { name: 'Google Gemini' });
     fireEvent.click(geminiBtn);
 
@@ -71,24 +78,9 @@ describe('AiTab switchable providers and prompt-injection handling', () => {
     expect(screen.getByText(/AI Assistant switched to Google Gemini/i)).toBeInTheDocument();
   });
 
-  test('non-owner does not see provider switcher controls and blocked prompt shows security warning', async () => {
+  test('normal tenant owner, admin, and cashier do not see AI provider or switcher controls, and blocked prompt shows security warning', async () => {
     globalThis.fetch.mockImplementation((url) => {
       const u = String(url);
-      if (u.endsWith('/ai/status')) {
-        return mockJson({
-          success: true,
-          data: {
-            active_provider: 'gemini',
-            active_label: 'Google Gemini',
-            tenant_override: 'gemini',
-            auto_fallback: true,
-            providers: {
-              mistral: { name: 'mistral', label: 'Mistral AI', configured: true },
-              gemini: { name: 'gemini', label: 'Google Gemini', configured: true },
-            },
-          },
-        });
-      }
       if (u.endsWith('/ai/chat')) {
         return mockJson(
           {
@@ -100,12 +92,27 @@ describe('AiTab switchable providers and prompt-injection handling', () => {
           422
         );
       }
-      return mockJson({ success: true });
+      return mockJson({ success: true, data: [] });
     });
 
-    render(<AiTab token="tok" data={baseData} user={cashierUser} />);
+    const { rerender } = render(<AiTab token="tok" data={baseData} user={ownerUser} />);
 
-    expect(await screen.findByText(/Powered by Google Gemini/i)).toBeInTheDocument();
+    expect(screen.getByText(/Catalog Plus Intelligence/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-provider-switcher')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Powered by/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/AI Provider/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mistral AI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Google Gemini' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Auto (.env)' })).not.toBeInTheDocument();
+
+    // Admin also does not see provider controls
+    rerender(<AiTab token="tok" data={baseData} user={adminUser} />);
+    expect(screen.queryByTestId('ai-provider-switcher')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Powered by/i)).not.toBeInTheDocument();
+
+    // Cashier also does not see provider controls and blocked prompt shows security warning
+    rerender(<AiTab token="tok" data={baseData} user={cashierUser} />);
+    expect(screen.queryByTestId('ai-provider-switcher')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mistral AI' })).not.toBeInTheDocument();
 
     const input = screen.getByPlaceholderText(/Ask anything about your business/i);

@@ -11,10 +11,11 @@ describe('TermsPage', () => {
     window.scrollTo = () => {};
   });
 
-  test('renders all 8 Terms sections and required content accurately', () => {
+  test('renders all 13 Terms sections and required content accurately', () => {
     render(<TermsPage />);
 
     expect(screen.getByRole('heading', { level: 1, name: /Terms and Conditions/i })).toBeTruthy();
+    expect(screen.getByText('13 Sections')).toBeTruthy();
 
     expect(screen.getByTestId('terms-section-1')).toHaveTextContent(
       'Catalogplus is a full business platform. By creating an account, using the application or the website, you agree to these terms and privacy policy.'
@@ -66,6 +67,30 @@ describe('TermsPage', () => {
     expect(sec8).toHaveTextContent('Spam, harassment, scraping, malware, account interference, or bypassing platform safeguards.');
     expect(sec8).toHaveTextContent('We may remove content, restrict payments or payouts, suspend accounts, preserve evidence, and report suspected unlawful conduct.');
 
+    const sec9 = screen.getByTestId('terms-section-9');
+    expect(sec9).toHaveTextContent('9. Communications and privacy');
+    expect(sec9).toHaveTextContent('We send transactional messages about accounts, payments, security, and subscriptions.');
+    expect(sec9).toHaveTextContent('Marketing messages include an available opt-out method. Our Privacy Policy explains our data and tracking practices.');
+
+    const sec10 = screen.getByTestId('terms-section-10');
+    expect(sec10).toHaveTextContent('10. Warranties');
+    expect(sec10).toHaveTextContent('We do not promise uninterrupted service, error-free AI output, continuous availability, or approval of any transaction by a payment provider.');
+
+    const sec11 = screen.getByTestId('terms-section-11');
+    expect(sec11).toHaveTextContent('11. Suspension and termination');
+    expect(sec11).toHaveTextContent('You may stop using Catalogplus and request account closure.');
+    expect(sec11).toHaveTextContent('Termination does not automatically forfeit lawfully earned and verified funds.');
+
+    const sec12 = screen.getByTestId('terms-section-12');
+    expect(sec12).toHaveTextContent('12. Disputes');
+    expect(sec12).toHaveTextContent('These Terms are governed by the laws of Uganda.');
+    expect(sec12).toHaveTextContent('courts of competent jurisdiction in Uganda will have jurisdiction.');
+
+    const sec13 = screen.getByTestId('terms-section-13');
+    expect(sec13).toHaveTextContent('13. Changes and contact');
+    expect(sec13).toHaveTextContent('We may update these Terms to reflect product, legal, or operational changes.');
+    expect(sec13).toHaveTextContent('provide additional notice where a change materially affects your rights.');
+
     // Footer links to /terms
     const termsLinks = screen.getAllByRole('link', { name: /Terms/i });
     expect(termsLinks.some((a) => a.getAttribute('href') === '/terms')).toBe(true);
@@ -77,5 +102,6 @@ describe('TermsPage', () => {
     expect(screen.getByTestId('terms-page')).toBeTruthy();
     expect(screen.getByTestId('terms-section-1')).toBeTruthy();
     expect(screen.getByTestId('terms-section-8')).toBeTruthy();
+    expect(screen.getByTestId('terms-section-13')).toBeTruthy();
   });
 });
