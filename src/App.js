@@ -9,12 +9,17 @@ import HowItWorksPage from './pages/marketing/HowItWorksPage';
 import PricingPage from './pages/marketing/PricingPage';
 import CheckoutPage from './pages/marketing/CheckoutPage';
 import ContactPage from './pages/marketing/ContactPage';
+import TermsPage from './pages/marketing/TermsPage';
 
 
 // Authentication & Dashboard
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
-import { installSubscriptionInterceptor } from './utils/subscription';
+import {
+  hasDeveloperRole,
+  installSubscriptionInterceptor,
+  isTenantSubscriptionExpired,
+} from './utils/subscription';
 
 installSubscriptionInterceptor();
 
@@ -87,7 +92,10 @@ export default function App() {
     localStorage.setItem('user', JSON.stringify(newUser));
     localStorage.setItem('token', newToken);
 
-    const target = sessionStorage.getItem('redirect_after_login') || '/overview';
+    const isExpired = !hasDeveloperRole(newUser) && isTenantSubscriptionExpired(newUser?.tenant);
+    const target = isExpired
+      ? '/settings'
+      : (sessionStorage.getItem('redirect_after_login') || '/overview');
     sessionStorage.removeItem('redirect_after_login');
 
     if (window.location.pathname !== target) {
@@ -221,8 +229,9 @@ export default function App() {
   // 2. Authentication Routes
   if (currentPath === '/login' || currentPath.startsWith('/login/')) {
     if (user && token) {
-      // Already authenticated: redirect to dashboard
-      const target = sessionStorage.getItem('redirect_after_login') || '/overview';
+      // Already authenticated: redirect to dashboard (or settings if subscription expired)
+      const isExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
+      const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
       return (
@@ -245,8 +254,9 @@ export default function App() {
 
   if (currentPath === '/register' || currentPath.startsWith('/register/')) {
     if (user && token) {
-      // Already authenticated: redirect to dashboard
-      const target = sessionStorage.getItem('redirect_after_login') || '/overview';
+      // Already authenticated: redirect to dashboard (or settings if subscription expired)
+      const isExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
+      const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
       return (
@@ -269,7 +279,8 @@ export default function App() {
 
   if (currentPath === '/forgot-password' || currentPath.startsWith('/forgot-password/')) {
     if (user && token) {
-      const target = sessionStorage.getItem('redirect_after_login') || '/overview';
+      const isExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
+      const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
       return (
@@ -308,6 +319,15 @@ export default function App() {
     return <ContactPage />;
   }
 
+  if (
+    currentPath === '/terms' ||
+    currentPath.startsWith('/terms/') ||
+    currentPath === '/terms-and-conditions' ||
+    currentPath.startsWith('/terms-and-conditions/')
+  ) {
+    return <TermsPage />;
+  }
+
   // Default: Landing / Home Page
   if (currentPath === '/' || currentPath === '') {
     return <LandingPage />;
@@ -315,7 +335,8 @@ export default function App() {
 
   // 4. Fallback for unmapped routes
   if (user && token) {
-    window.history.replaceState(null, '', '/overview');
+    const isExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
+    window.history.replaceState(null, '', isExpired ? '/settings' : '/overview');
     return (
       <Dashboard
         user={user}

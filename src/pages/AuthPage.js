@@ -3,7 +3,11 @@ import Dashboard from './Dashboard';
 import { API_URL as API } from '../config/api';
 import NexumPayCheckoutModal from '../components/marketing/NexumPayCheckoutModal';
 import { navigateTo } from '../utils/navigation';
-import { isSubscriptionExpiredResponse } from '../utils/subscription';
+import {
+  hasDeveloperRole,
+  isSubscriptionExpiredResponse,
+  isTenantSubscriptionExpired,
+} from '../utils/subscription';
 import PwaInstallControl from '../components/pwa/PwaInstallControl';
 import { DEFAULT_APP_LOGO } from '../utils/branding';
 
@@ -305,7 +309,12 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
         if (onAuthSuccess) {
           onAuthSuccess(data.user, data.token);
         }
-        const savedRedirect = sessionStorage.getItem('redirect_after_login') || '/overview';
+        const isExpired =
+          !hasDeveloperRole(data.user) &&
+          (data.subscription_expired === true || isTenantSubscriptionExpired(data.user?.tenant));
+        const savedRedirect = isExpired
+          ? '/settings'
+          : (sessionStorage.getItem('redirect_after_login') || '/overview');
         sessionStorage.removeItem('redirect_after_login');
         window.history.pushState(null, '', savedRedirect);
         window.dispatchEvent(new Event('popstate'));
@@ -1220,6 +1229,32 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                       ? `Try again in ${formatLockoutCountdown(loginLockoutSeconds)}`
                       : (isLogin ? 'Sign in' : 'Create business account'))}
                 </button>
+
+                {!isLogin && (
+                  <p
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: '0.78rem',
+                      color: '#64748b',
+                      textAlign: 'center',
+                      lineHeight: 1.5,
+                      fontFamily: "'Poppins', sans-serif",
+                    }}
+                  >
+                    By creating an account, you agree to the{' '}
+                    <a
+                      href="/terms"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('/terms');
+                      }}
+                      style={{ color: '#800020', fontWeight: 600, textDecoration: 'underline' }}
+                    >
+                      Terms and Conditions
+                    </a>
+                    .
+                  </p>
+                )}
               </form>
 
               {/* Toggle helper */}

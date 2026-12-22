@@ -60,6 +60,11 @@ export default function MarketingFooter() {
                   FAQs
                 </MarketingLink>
               </li>
+              <li>
+                <MarketingLink href="/terms" className="sp-footer-link">
+                  Terms &amp; Conditions
+                </MarketingLink>
+              </li>
             </ul>
           </div>
 
@@ -84,7 +89,7 @@ export default function MarketingFooter() {
             &copy; 2026 Catalog Plus. All rights reserved.
           </p>
           <div className="sp-footer-bottom-links">
-            <MarketingLink href="/pricing#faq" className="sp-footer-bottom-link">
+            <MarketingLink href="/terms" className="sp-footer-bottom-link">
               Terms and Conditions
             </MarketingLink>
             <MarketingLink href="/login" className="sp-footer-bottom-link">

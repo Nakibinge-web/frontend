@@ -27,7 +27,6 @@ import { isDeveloper } from '../developer/developerPermissions';
 import { API_URL as API } from '../config/api';
 import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
 import { formatDate, formatDateTime } from '../utils/dateFormat';
-import SubscriptionExpiredScreen from '../components/SubscriptionExpiredScreen';
 import { usePwa } from '../hooks/usePwa';
 import PwaInstallControl from '../components/pwa/PwaInstallControl';
 import OfflineStatusBar from '../components/pwa/OfflineStatusBar';
@@ -44,14 +43,12 @@ import {
 } from '../utils/offlineStore';
 import { syncOfflineQueue } from '../utils/offlineSync';
 import {
-  computeExtendedSubscriptionExpiry,
   isTenantSubscriptionExpired,
   isSubscriptionExpiredResponse,
   dispatchSubscriptionExpired,
   hasDeveloperRole,
   isModuleAllowedForUser,
   getProductLimitViolation,
-  getPlanEntitlements,
 } from '../utils/subscription';
 
 const VALID_TABS = [
@@ -246,7 +243,8 @@ function getPillColors(variant) {
 }
 
 export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
-  const [activeTab, setActiveTabState] = useState(getTabFromPath);
+  const initialExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
+  const [activeTab, setActiveTabState] = useState(() => (initialExpired ? 'settings' : getTabFromPath()));
   const [settingsInitialTab, setSettingsInitialTab] = useState('hub');
   const [settingsResetKey, setSettingsResetKey] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -361,6 +359,19 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   }, [onUserUpdate]);
 
   const setActiveTab = useCallback((tabId, replace = false) => {
+    if (isSubscriptionBlocked && tabId !== 'settings') {
+      toast.warning(
+        'Module Locked',
+        'Your subscription has expired. Subscribe to a plan in System Settings to unlock this module.'
+      );
+      setSettingsInitialTab('subscription');
+      setActiveTabState('settings');
+      if (window.location.pathname !== '/settings') {
+        window.history.replaceState(null, '', '/settings');
+      }
+      return;
+    }
+
     setActiveTabState(tabId);
     const targetPath = tabId === 'overview' ? '/overview' : `/${tabId}`;
     if (window.location.pathname !== targetPath) {
@@ -370,20 +381,44 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         window.history.pushState(null, '', targetPath);
       }
     }
-  }, []);
+  }, [isSubscriptionBlocked, toast]);
+
+  // Keep user on System Settings whenever subscription is expired
+  useEffect(() => {
+    if (isSubscriptionBlocked) {
+      setActiveTabState('settings');
+      setLoading(false);
+      if (window.location.pathname !== '/settings') {
+        window.history.replaceState(null, '', '/settings');
+      }
+    }
+  }, [isSubscriptionBlocked]);
 
   // Sync route on popstate (browser back/forward)
   useEffect(() => {
     const handlePopState = () => {
+      if (isSubscriptionBlocked) {
+        setActiveTabState('settings');
+        if (window.location.pathname !== '/settings') {
+          window.history.replaceState(null, '', '/settings');
+        }
+        return;
+      }
       const tab = getTabFromPath();
       setActiveTabState(tab);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [isSubscriptionBlocked]);
 
   // Sync initial URL on mount
   useEffect(() => {
+    if (isSubscriptionBlocked) {
+      if (window.location.pathname !== '/settings') {
+        window.history.replaceState(null, '', '/settings');
+      }
+      return;
+    }
     const raw = window.location.pathname.replace(/[\\/]+/g, '/').toLowerCase();
     if (raw === '/' || raw === '' || raw === '/dashboard') {
       window.history.replaceState(null, '', '/overview');
@@ -394,7 +429,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         window.history.replaceState(null, '', target);
       }
     }
-  }, []);
+  }, [isSubscriptionBlocked]);
 
   // Lock body scroll when mobile nav drawer is open
   useEffect(() => {
@@ -421,7 +456,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       lowStockCount: 0
     }
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialExpired);
   const [error, setError] = useState(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [limitModal, setLimitModal] = useState(null);
@@ -738,49 +773,6 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     setShowAddProduct(false);
   };
 
-  const handleSubscriptionRestored = useCallback(
-    (tx) => {
-      setSubscriptionBlock(null);
-      if (onUserUpdate) {
-        const subMeta = tx?.tenant_subscription || {};
-        const nextPlan =
-          subMeta.subscription_plan ||
-          subMeta.plan ||
-          tx?.plan_id ||
-          tx?.plan ||
-          user?.tenant?.subscription_plan ||
-          'starter';
-        const serverExpiry = subMeta.subscription_expires_at || subMeta.expires_at || null;
-        onUserUpdate((prevUser) => {
-          if (!prevUser) return prevUser;
-          const entitlement = getPlanEntitlements({ subscription_plan: nextPlan });
-          return {
-            ...prevUser,
-            tenant: {
-              ...(prevUser.tenant || {}),
-              subscription_plan: nextPlan,
-              subscription_status: subMeta.subscription_status || subMeta.status || 'active',
-              subscription_expires_at: computeExtendedSubscriptionExpiry(
-                prevUser.tenant,
-                nextPlan,
-                tx?.billing_cycle || 'monthly',
-                serverExpiry
-              ),
-              is_subscription_expired: false,
-              ...(subMeta.enabled_modules
-                ? { enabled_modules: subMeta.enabled_modules }
-                : entitlement?.allowedModules
-                  ? { enabled_modules: entitlement.allowedModules }
-                  : {}),
-              ...(subMeta.plan_limits ? { plan_limits: subMeta.plan_limits } : {}),
-            },
-          };
-        });
-      }
-    },
-    [onUserUpdate, user?.tenant?.subscription_plan]
-  );
-
   useEffect(() => {
     if (isSubscriptionBlocked) {
       setLoading(false);
@@ -800,6 +792,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
   // ── Global search ──────────────────────────────────────────────────────────
   const handleSearch = (q) => {
+    if (isSubscriptionBlocked) return;
     setSearchQuery(q);
     if (!q.trim()) { setSearchResults([]); setSearchOpen(false); return; }
     const lower = q.toLowerCase();
@@ -830,6 +823,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   };
 
   const goToResult = (result) => {
+    if (isSubscriptionBlocked) return;
     setActiveTab(result.tab);
     setSearchQuery('');
     setSearchResults([]);
@@ -851,12 +845,18 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     return isModuleAllowedForUser(tenantProfile, modId, user);
   }, [tenantProfile, user, hasDevRole]);
 
-  // Redirect to overview if current tab is toggled off or excluded from plan
+  // Redirect to overview if current tab is toggled off or excluded from plan (when active)
   useEffect(() => {
+    if (isSubscriptionBlocked) {
+      if (activeTab !== 'settings') {
+        setActiveTabState('settings');
+      }
+      return;
+    }
     if (!isModuleEnabled(activeTab)) {
       setActiveTab('overview');
     }
-  }, [activeTab, isModuleEnabled, setActiveTab]);
+  }, [activeTab, isModuleEnabled, isSubscriptionBlocked, setActiveTab]);
 
   // Returns true if the user has a given permission (via any role), is owner/admin, or has the 'developer' role
   const hasPermission = (perm) => {
@@ -1008,38 +1008,42 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, isOnline, isSubscriptionBlocked, reportsModuleEnabled, canRunReportAutomation]);
 
+  // While subscription is expired, display all role-permitted modules in the sidebar
+  // with lock icons; once subscribed, show only the modules included in the paid plan.
+  const canShowModule = (modId) => (isSubscriptionBlocked ? true : isModuleEnabled(modId));
+
   const menuGroups = [
     {
       title: 'Operations',
       items: [
         { id: 'overview', label: 'Overview', icon: '📊' },
-        ...(isModuleEnabled('pos') && hasPermission('sales.create') ? [{ id: 'pos', label: 'POS Terminal', icon: '🖥️' }] : []),
-        ...(isModuleEnabled('sales') && hasPermission('sales.view') ? [{ id: 'sales', label: 'Sales History', icon: '💰' }] : []),
-        ...(isModuleEnabled('invoices') && hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄' }] : []),
-        ...(isModuleEnabled('quotations') && hasPermission('sales.view') ? [{ id: 'quotations', label: 'Quotations', icon: '📋' }] : []),
-        ...(isModuleEnabled('purchases') && hasPermission('purchases.view') ? [{ id: 'purchases', label: 'Purchases', icon: '🛒' }] : []),
-        ...(isModuleEnabled('stock-movements') && hasPermission('stock.view') ? [{ id: 'stock-movements', label: 'Stock Movements', icon: '🔄' }] : []),
-        ...(isModuleEnabled('reports') && (hasPermission('sales.report') || hasPermission('purchases.report')) ? [{ id: 'reports', label: 'Analytics & Reports', icon: '📈' }] : []),
+        ...(canShowModule('pos') && hasPermission('sales.create') ? [{ id: 'pos', label: 'POS Terminal', icon: '🖥️' }] : []),
+        ...(canShowModule('sales') && hasPermission('sales.view') ? [{ id: 'sales', label: 'Sales History', icon: '💰' }] : []),
+        ...(canShowModule('invoices') && hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄' }] : []),
+        ...(canShowModule('quotations') && hasPermission('sales.view') ? [{ id: 'quotations', label: 'Quotations', icon: '📋' }] : []),
+        ...(canShowModule('purchases') && hasPermission('purchases.view') ? [{ id: 'purchases', label: 'Purchases', icon: '🛒' }] : []),
+        ...(canShowModule('stock-movements') && hasPermission('stock.view') ? [{ id: 'stock-movements', label: 'Stock Movements', icon: '🔄' }] : []),
+        ...(canShowModule('reports') && (hasPermission('sales.report') || hasPermission('purchases.report')) ? [{ id: 'reports', label: 'Analytics & Reports', icon: '📈' }] : []),
       ]
     },
     {
       title: 'Catalog & Inventory',
       items: [
-        ...(isModuleEnabled('products') && hasPermission('products.view') ? [{ id: 'products', label: 'Products & Stock', icon: '📦' }] : []),
-        ...(isModuleEnabled('categories') && hasPermission('categories.view') ? [{ id: 'categories', label: 'Categories', icon: '🏷️' }] : []),
-        ...(isModuleEnabled('suppliers') && hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭' }] : []),
+        ...(canShowModule('products') && hasPermission('products.view') ? [{ id: 'products', label: 'Products & Stock', icon: '📦' }] : []),
+        ...(canShowModule('categories') && hasPermission('categories.view') ? [{ id: 'categories', label: 'Categories', icon: '🏷️' }] : []),
+        ...(canShowModule('suppliers') && hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭' }] : []),
       ]
     },
     {
       title: 'CRM & Relations',
       items: [
-        ...(isModuleEnabled('customers') && hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers (CRM)', icon: '👥' }] : []),
+        ...(canShowModule('customers') && hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers (CRM)', icon: '👥' }] : []),
       ]
     },
     {
       title: 'System & Intelligence',
       items: [
-        ...(isModuleEnabled('ai') ? [{ id: 'ai', label: 'AI Assistant', icon: '🤖' }] : []),
+        ...(canShowModule('ai') ? [{ id: 'ai', label: 'AI Assistant', icon: '🤖' }] : []),
         ...(isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view') ? [{ id: 'users', label: 'User Control', icon: '🔑' }] : []),
         { id: 'settings', label: 'System Settings', icon: '⚙️' }
       ]
@@ -1077,18 +1081,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     );
   }
 
-  if (isSubscriptionBlocked) {
-    return (
-      <SubscriptionExpiredScreen
-        user={user}
-        blockedInfo={subscriptionBlock}
-        onLogout={onLogout}
-        onSubscriptionRestored={handleSubscriptionRestored}
-      />
-    );
-  }
-
-  if (loading) {
+  if (loading && !isSubscriptionBlocked) {
     return (
       <div style={styles.loadingContainer}>
         <div style={styles.spinner}></div>
@@ -1188,13 +1181,21 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               </svg>
             </span>
             <input
-              style={styles.searchInput}
+              style={{
+                ...styles.searchInput,
+                ...(isSubscriptionBlocked ? { opacity: 0.6, cursor: 'not-allowed', backgroundColor: '#f8fafc' } : {}),
+              }}
               type="text"
-              placeholder="Search products, suppliers, customers... (/)"
+              disabled={isSubscriptionBlocked}
+              placeholder={
+                isSubscriptionBlocked
+                  ? 'Subscription expired — subscribe in System Settings'
+                  : 'Search products, suppliers, customers... (/)'
+              }
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
               onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
-              onFocus={() => searchResults.length > 0 && setSearchOpen(true)}
+              onFocus={() => !isSubscriptionBlocked && searchResults.length > 0 && setSearchOpen(true)}
             />
             <span className="header-search-shortcut" style={{
               position: 'absolute',
@@ -1601,21 +1602,53 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                       {group.title}
                     </p>
                     {validItems.map(item => {
-                      const isItemActive = activeTab === item.id;
+                      const isModuleLocked = isSubscriptionBlocked && item.id !== 'settings';
+                      const isItemActive = !isModuleLocked && activeTab === item.id;
 
                       const isOnlineOnlyNav = !OFFLINE_ALLOWED_TABS.has(item.id);
-                      const isDimmedOffline = !isOnline && isOnlineOnlyNav;
+                      const isDimmedOffline = !isOnline && isOnlineOnlyNav && !isModuleLocked;
 
                       return (
                         <button
                           key={item.id}
+                          data-testid={`sidebar-item-${item.id}`}
+                          data-locked={isModuleLocked ? 'true' : 'false'}
+                          aria-disabled={isModuleLocked ? 'true' : undefined}
                           style={{
                             ...styles.menuItem,
                             ...(isItemActive ? styles.menuItemActive : {}),
-                            ...(isDimmedOffline ? { opacity: 0.65 } : {}),
+                            ...(isModuleLocked
+                              ? {
+                                  opacity: 0.62,
+                                  cursor: 'not-allowed',
+                                  color: '#94a3b8',
+                                  backgroundColor: '#f8fafc',
+                                }
+                              : isDimmedOffline
+                                ? { opacity: 0.65 }
+                                : {}),
                           }}
-                          title={isDimmedOffline ? `${item.label} requires an internet connection` : undefined}
+                          title={
+                            isModuleLocked
+                              ? `${item.label} is locked — subscribe to a plan in System Settings to unlock`
+                              : isDimmedOffline
+                                ? `${item.label} requires an internet connection`
+                                : undefined
+                          }
                           onClick={() => {
+                            if (isModuleLocked) {
+                              toast.warning(
+                                'Module Locked',
+                                `Your subscription has expired. Subscribe to a plan in System Settings to unlock ${item.label}.`
+                              );
+                              setSettingsInitialTab('subscription');
+                              setActiveTabState('settings');
+                              if (window.location.pathname !== '/settings') {
+                                window.history.replaceState(null, '', '/settings');
+                              }
+                              setMobileNavOpen(false);
+                              return;
+                            }
                             if (item.id === 'settings') {
                               setSettingsInitialTab('hub');
                               setSettingsResetKey(k => k + 1);
@@ -1626,13 +1659,13 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                             setMobileNavOpen(false);
                           }}
                           onMouseEnter={e => {
-                            if (!isItemActive) {
+                            if (!isItemActive && !isModuleLocked) {
                               e.currentTarget.style.background = '#f8fafc';
                               e.currentTarget.style.color = '#0f172a';
                             }
                           }}
                           onMouseLeave={e => {
-                            if (!isItemActive) {
+                            if (!isItemActive && !isModuleLocked) {
                               e.currentTarget.style.background = 'transparent';
                               e.currentTarget.style.color = '#475569';
                             }
@@ -1640,6 +1673,27 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                         >
                           <span style={styles.menuIcon}>{item.icon}</span>
                           <span style={styles.menuLabel}>{item.label}</span>
+                          {isModuleLocked && (
+                            <span
+                              data-testid={`sidebar-lock-${item.id}`}
+                              aria-label={`${item.label} locked`}
+                              style={{
+                                marginLeft: 'auto',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 22,
+                                height: 22,
+                                background: '#fee2e2',
+                                border: '1px solid #fecaca',
+                                color: '#b91c1c',
+                                fontSize: 11,
+                                flexShrink: 0,
+                              }}
+                            >
+                              <i className="fa-solid fa-lock" aria-hidden="true" />
+                            </span>
+                          )}
                           {isDimmedOffline && (
                             <span
                               style={{
@@ -1700,7 +1754,19 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           )}
 
                     <ErrorBoundary fallbackTitle={`Error Loading ${activeTab.toUpperCase()}`}>
-          {!isOnline && !OFFLINE_ALLOWED_TABS.has(activeTab) ? (
+          {isSubscriptionBlocked ? (
+            <Settings
+              user={user}
+              token={token}
+              toast={toast}
+              onBusinessInfoUpdate={onUserUpdate}
+              initialTab={settingsInitialTab}
+              onTabChange={setSettingsInitialTab}
+              resetKey={settingsResetKey}
+              isOwner={isOwner || hasDevRole}
+              subscriptionExpired={true}
+            />
+          ) : !isOnline && !OFFLINE_ALLOWED_TABS.has(activeTab) ? (
             <OnlineOnlyGate
               featureName={ONLINE_ONLY_TAB_LABELS[activeTab] || 'This feature'}
               onNavigate={setActiveTab}
@@ -1994,7 +2060,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               canDelete={isOwnerOrAdmin || hasPermission('users.delete')}
               canViewRoles={isOwnerOrAdmin || hasPermission('roles.view')} />
           )}
-          {activeTab === 'settings' && (isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view')) && (
+          {activeTab === 'settings' && (
             <Settings
               user={user}
               token={token}
@@ -2004,6 +2070,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
               onTabChange={setSettingsInitialTab}
               resetKey={settingsResetKey}
               isOwner={isOwner || hasDevRole}
+              subscriptionExpired={false}
             />
           )}
             </>
@@ -2097,53 +2164,109 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       {/* Mobile Bottom Navigation */}
       <nav className="mob-bottom-nav" aria-label="Mobile navigation">
         <div className="mob-bottom-nav-inner">
-          {/* Always show: Overview, POS (if allowed), Products, Sales, more via sidebar */}
-          <button
-            className={`mob-bottom-nav-item${activeTab === 'overview' ? ' active' : ''}`}
-            onClick={() => setActiveTab('overview')}
-            aria-label="Overview"
-          >
-            <span>📊</span>
-            <span>Home</span>
-          </button>
-          {isModuleEnabled('pos') && hasPermission('sales.create') && (
-            <button
-              className={`mob-bottom-nav-item${activeTab === 'pos' ? ' active' : ''}`}
-              onClick={() => setActiveTab('pos')}
-              aria-label="Point of Sale"
-            >
-              <span>🖥️</span>
-              <span>POS</span>
-            </button>
+          {isSubscriptionBlocked ? (
+            <>
+              <button
+                className="mob-bottom-nav-item"
+                data-locked="true"
+                aria-disabled="true"
+                onClick={() => setActiveTab('overview')}
+                aria-label="Overview (Locked)"
+                style={{ opacity: 0.55 }}
+              >
+                <i className="fa-solid fa-lock" aria-hidden="true" style={{ fontSize: 13, color: '#b91c1c' }} />
+                <span>Home</span>
+              </button>
+              <button
+                className="mob-bottom-nav-item"
+                data-locked="true"
+                aria-disabled="true"
+                onClick={() => setActiveTab('pos')}
+                aria-label="Point of Sale (Locked)"
+                style={{ opacity: 0.55 }}
+              >
+                <i className="fa-solid fa-lock" aria-hidden="true" style={{ fontSize: 13, color: '#b91c1c' }} />
+                <span>POS</span>
+              </button>
+              <button
+                className="mob-bottom-nav-item"
+                data-locked="true"
+                aria-disabled="true"
+                onClick={() => setActiveTab('products')}
+                aria-label="Products (Locked)"
+                style={{ opacity: 0.55 }}
+              >
+                <i className="fa-solid fa-lock" aria-hidden="true" style={{ fontSize: 13, color: '#b91c1c' }} />
+                <span>Products</span>
+              </button>
+              <button
+                className={`mob-bottom-nav-item${activeTab === 'settings' ? ' active' : ''}`}
+                onClick={() => setActiveTab('settings')}
+                aria-label="System Settings"
+              >
+                <span>⚙️</span>
+                <span>Settings</span>
+              </button>
+              <button
+                className="mob-bottom-nav-item"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="More menu"
+              >
+                <span>☰</span>
+                <span>More</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Always show: Overview, POS (if allowed), Products, Sales, more via sidebar */}
+              <button
+                className={`mob-bottom-nav-item${activeTab === 'overview' ? ' active' : ''}`}
+                onClick={() => setActiveTab('overview')}
+                aria-label="Overview"
+              >
+                <span>📊</span>
+                <span>Home</span>
+              </button>
+              {isModuleEnabled('pos') && hasPermission('sales.create') && (
+                <button
+                  className={`mob-bottom-nav-item${activeTab === 'pos' ? ' active' : ''}`}
+                  onClick={() => setActiveTab('pos')}
+                  aria-label="Point of Sale"
+                >
+                  <span>🖥️</span>
+                  <span>POS</span>
+                </button>
+              )}
+              {isModuleEnabled('products') && hasPermission('products.view') && (
+                <button
+                  className={`mob-bottom-nav-item${activeTab === 'products' ? ' active' : ''}`}
+                  onClick={() => setActiveTab('products')}
+                  aria-label="Products"
+                >
+                  <span>📦</span>
+                  <span>Products</span>
+                </button>
+              )}
+              {isModuleEnabled('sales') && hasPermission('sales.view') && (
+                <button
+                  className={`mob-bottom-nav-item${activeTab === 'sales' ? ' active' : ''}`}
+                  onClick={() => setActiveTab('sales')}
+                  aria-label="Sales"
+                >
+                  <span>💰</span>
+                  <span>Sales</span>
+                </button>
+              )}
+              <button
+                className="mob-bottom-nav-item"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="More menu"
+              >
+                <span>☰</span>
+                <span>More</span>
+              </button>
+            </>
           )}
-          {isModuleEnabled('products') && hasPermission('products.view') && (
-            <button
-              className={`mob-bottom-nav-item${activeTab === 'products' ? ' active' : ''}`}
-              onClick={() => setActiveTab('products')}
-              aria-label="Products"
-            >
-              <span>📦</span>
-              <span>Products</span>
-            </button>
-          )}
-          {isModuleEnabled('sales') && hasPermission('sales.view') && (
-            <button
-              className={`mob-bottom-nav-item${activeTab === 'sales' ? ' active' : ''}`}
-              onClick={() => setActiveTab('sales')}
-              aria-label="Sales"
-            >
-              <span>💰</span>
-              <span>Sales</span>
-            </button>
-          )}
-          <button
-            className="mob-bottom-nav-item"
-            onClick={() => setMobileNavOpen(true)}
-            aria-label="More menu"
-          >
-            <span>☰</span>
-            <span>More</span>
-          </button>
         </div>
       </nav>
     </div>

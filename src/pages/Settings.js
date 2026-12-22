@@ -4,9 +4,11 @@ import NexumPayCheckoutModal, { NEXUMPAY_PLANS, formatUgx } from '../components/
 import { API_URL as API } from '../config/api';
 import {
   computeExtendedSubscriptionExpiry,
+  getPlanEntitlements,
   getRemainingSubscriptionDays,
   hasDeveloperRole,
   isModuleIncludedInPlan,
+  isTenantSubscriptionExpired,
   normalizePlanKey,
 } from '../utils/subscription';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes.js';
@@ -108,7 +110,8 @@ export default function Settings({
   initialTab = 'hub',
   onTabChange,
   resetKey = 0,
-  isOwner = true
+  isOwner = true,
+  subscriptionExpired = false,
 }) {
   const [businessInfo, setBusinessInfo] = useState({
     name: '',
@@ -119,6 +122,7 @@ export default function Settings({
     subscription_plan: user?.tenant?.subscription_plan || 'trial',
     subscription_status: user?.tenant?.subscription_status || 'trial',
     subscription_expires_at: user?.tenant?.subscription_expires_at || null,
+    is_subscription_expired: Boolean(user?.tenant?.is_subscription_expired),
     tagline: '',
     tin: '',
     website: '',
@@ -237,6 +241,8 @@ export default function Settings({
           subscription_plan: data.subscription_plan ?? prev.subscription_plan,
           subscription_status: data.subscription_status ?? prev.subscription_status,
           subscription_expires_at: data.subscription_expires_at ?? prev.subscription_expires_at,
+          is_subscription_expired: data.is_subscription_expired ?? prev.is_subscription_expired,
+          ...(data.plan_limits ? { plan_limits: data.plan_limits } : {}),
         }));
         setFormData({
           ...data,
@@ -488,15 +494,34 @@ export default function Settings({
       serverExpiresAt
     );
 
+    const entitlement = getPlanEntitlements({ subscription_plan: newPlan });
+    const resolvedModules =
+      tx?.tenant_subscription?.enabled_modules ||
+      entitlement?.allowedModules ||
+      undefined;
+    const resolvedLimits =
+      tx?.tenant_subscription?.plan_limits ||
+      (entitlement
+        ? {
+            plan_key: entitlement.key,
+            plan_name: entitlement.name,
+            max_products: entitlement.maxProducts,
+            max_users: entitlement.maxUsers,
+            allowed_modules: entitlement.allowedModules,
+            product_limit_message: entitlement.productLimitMessage,
+          }
+        : undefined);
+
     setBusinessInfo((prev) => ({
       ...prev,
       subscription_plan: newPlan,
       subscription_status: 'active',
       subscription_expires_at: nextExpiresAt,
-      ...(tx?.tenant_subscription?.enabled_modules
-        ? { enabled_modules: tx.tenant_subscription.enabled_modules }
-        : {}),
+      is_subscription_expired: false,
+      ...(resolvedModules ? { enabled_modules: resolvedModules } : {}),
+      ...(resolvedLimits ? { plan_limits: resolvedLimits } : {}),
     }));
+    setCheckoutPlan(null);
     if (onBusinessInfoUpdate) {
       onBusinessInfoUpdate((prevUser) => {
         const updated = {
@@ -507,12 +532,8 @@ export default function Settings({
             subscription_status: 'active',
             subscription_expires_at: nextExpiresAt,
             is_subscription_expired: false,
-            ...(tx?.tenant_subscription?.enabled_modules
-              ? { enabled_modules: tx.tenant_subscription.enabled_modules }
-              : {}),
-            ...(tx?.tenant_subscription?.plan_limits
-              ? { plan_limits: tx.tenant_subscription.plan_limits }
-              : {}),
+            ...(resolvedModules ? { enabled_modules: resolvedModules } : {}),
+            ...(resolvedLimits ? { plan_limits: resolvedLimits } : {}),
           },
         };
         try {
@@ -857,9 +878,10 @@ export default function Settings({
     ...(user?.tenant || {}),
     ...businessInfo,
   };
+  const isExpired = !hasDevRole && (subscriptionExpired || isTenantSubscriptionExpired(effectiveTenant));
   const remainingSubscriptionDays = getRemainingSubscriptionDays(effectiveTenant);
   const activePlanKey = normalizePlanKey(businessInfo.subscription_plan) || (businessInfo.subscription_plan || 'free').toLowerCase();
-  const activeStatus = (businessInfo.subscription_status || 'trial').toUpperCase();
+  const activeStatus = isExpired ? 'EXPIRED' : (businessInfo.subscription_status || 'trial').toUpperCase();
   const activeModulesCount = SYSTEM_MODULES.filter(m => isModuleActive(m.id)).length;
 
   const settingsCards = [
@@ -901,9 +923,11 @@ export default function Settings({
       iconClass: 'fa-solid fa-crown',
       accent: '#d97706',
       iconBg: '#fffbeb',
-      meta: remainingSubscriptionDays > 0
-        ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays}d left`
-        : `${activePlanKey.toUpperCase()} (${activeStatus})`,
+      meta: isExpired
+        ? `${activePlanKey.toUpperCase()} • EXPIRED`
+        : remainingSubscriptionDays > 0
+          ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays}d left`
+          : `${activePlanKey.toUpperCase()} (${activeStatus})`,
     },
     ...(isOwner ? [{
       id: 'modules',
@@ -921,6 +945,61 @@ export default function Settings({
 
   return (
     <div className="settings-page-container" style={styles.container}>
+      {isExpired && (
+        <div
+          data-testid="settings-expired-banner"
+          role="alert"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '14px 18px',
+            marginBottom: 18,
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderLeft: '4px solid #b91c1c',
+            borderRadius: 0,
+            color: '#991b1b',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0, flex: '1 1 260px' }}>
+            <i className="fa-solid fa-lock" aria-hidden="true" style={{ fontSize: 15, marginTop: 2, color: '#b91c1c', flexShrink: 0 }} />
+            <div style={{ fontSize: 13.5, lineHeight: 1.45 }}>
+              <strong style={{ display: 'block', marginBottom: 2, color: '#7f1d1d' }}>
+                Subscription Expired — Modules Locked
+              </strong>
+              <span>
+                Your subscription has expired. All workspace modules are locked until you subscribe to a plan below. Only System Settings remains active.
+              </span>
+            </div>
+          </div>
+          {activeTab !== 'subscription' && (
+            <button
+              type="button"
+              data-testid="settings-expired-subscribe-btn"
+              onClick={() => handleTabClick('subscription')}
+              style={{
+                padding: '9px 16px',
+                background: '#800020',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 0,
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <i className="fa-solid fa-crown" aria-hidden="true" style={{ marginRight: 7 }} />
+              Subscribe / Renew Plan
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ── TOP HEADER / HERO ── */}
       {activeTab === 'hub' ? (
         <>
@@ -2253,12 +2332,16 @@ export default function Settings({
                   className="settings-sub-status-badge"
                   style={{
                     borderRadius: 0,
-                    background: activeStatus === 'ACTIVE' ? '#ecfdf5' : '#fef3c7',
-                    color: activeStatus === 'ACTIVE' ? '#047857' : '#92400e',
-                    border: activeStatus === 'ACTIVE' ? '1px solid #a7f3d0' : '1px solid #fde68a',
+                    background: isExpired ? '#fef2f2' : activeStatus === 'ACTIVE' ? '#ecfdf5' : '#fef3c7',
+                    color: isExpired ? '#b91c1c' : activeStatus === 'ACTIVE' ? '#047857' : '#92400e',
+                    border: isExpired ? '1px solid #fecaca' : activeStatus === 'ACTIVE' ? '1px solid #a7f3d0' : '1px solid #fde68a',
                   }}
                 >
-                  <i className="fa-solid fa-circle-check" aria-hidden="true" style={{ fontSize: 11 }} />
+                  <i
+                    className={isExpired ? 'fa-solid fa-lock' : 'fa-solid fa-circle-check'}
+                    aria-hidden="true"
+                    style={{ fontSize: 11 }}
+                  />
                   <span>Current Tier: {activePlanKey.toUpperCase()} ({activeStatus})</span>
                 </span>
                 {remainingSubscriptionDays > 0 && (
@@ -2310,7 +2393,7 @@ export default function Settings({
 
             <div className="settings-sub-plans-grid" data-testid="settings-sub-plans-grid">
               {Object.values(NEXUMPAY_PLANS).map((plan) => {
-                const isCurrent = activePlanKey === plan.id && activeStatus === 'ACTIVE';
+                const isCurrent = !isExpired && activePlanKey === plan.id && activeStatus === 'ACTIVE';
                 const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
                 const topAccent = isCurrent
                   ? '#059669'

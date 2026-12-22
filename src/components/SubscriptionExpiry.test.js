@@ -88,110 +88,160 @@ describe('Subscription expiration enforcement', () => {
     vi.restoreAllMocks();
   });
 
-  test('AuthPage displays subscribe error and checkout option when login returns 403 SUBSCRIPTION_EXPIRED', async () => {
-    const expiredPayload = {
-      success: false,
-      code: 'SUBSCRIPTION_EXPIRED',
-      subscription_expired: true,
-      is_owner: false,
-      message:
-        'Your business subscription period has ended. Please subscribe to a plan or ask your business owner to subscribe to continue using the application.',
-      renewal_token: 'encrypted-renewal-token',
-      tenant: EXPIRED_TENANT,
-    };
+  test('AuthPage allows expired user to log in and redirects directly to /settings', async () => {
+    const expiredOwner = makeOwner(EXPIRED_TENANT);
+    const onAuthSuccess = vi.fn();
 
-    const fetchMock = vi.fn(() => jsonResponse(expiredPayload, 403));
-    vi.stubGlobal('fetch', fetchMock);
-
-    const { container } = render(<AuthPage />);
-
-    const form = container.querySelector('form');
-    const textInput = form.querySelector('input:not([type="password"]):not([type="checkbox"])');
-    const passwordInput = form.querySelector('input[type="password"]');
-
-    fireEvent.change(textInput, { target: { value: 'cashier@acmemart.test' } });
-    fireEvent.change(passwordInput, { target: { value: 'secret123' } });
-    fireEvent.submit(form);
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('subscription period has ended');
-    expect(alert.textContent).toContain('subscribe');
-
-    const actionsBox = screen.getByTestId('auth-subscription-expired-actions');
-    expect(actionsBox.textContent).toContain('Acme Mart');
-
-    const subscribeButton = screen.getByRole('button', { name: /Subscribe Now/i });
-    fireEvent.click(subscribeButton);
-
-    expect(screen.queryByTestId('subscription-expired-screen')).toBeNull();
-    expect(screen.getAllByText(/Choose Your Plan|Starter|Business/i).length).toBeGreaterThan(0);
-  });
-
-  test('Dashboard locks expired tenant owner out of operational workspace', async () => {
     const fetchMock = vi.fn((url) => {
-      if (String(url).includes('/users/me')) {
+      if (String(url).includes('/login')) {
         return jsonResponse(
           {
-            success: false,
-            code: 'SUBSCRIPTION_EXPIRED',
+            success: true,
+            user: expiredOwner,
+            token: 'expired-user-token',
             subscription_expired: true,
-            is_owner: true,
-            message:
-              'Your subscription period has ended. Please subscribe to a plan to continue using Catalog Plus.',
-            tenant: EXPIRED_TENANT,
+            renewal_token: 'encrypted-renewal-token',
+            message: 'Login successful. Your subscription has expired; please subscribe to a plan in System Settings to unlock your modules.',
           },
-          403
+          200
         );
+      }
+      if (String(url).includes('/settings/business')) {
+        return jsonResponse({ success: true, data: EXPIRED_TENANT }, 200);
+      }
+      if (String(url).includes('/users/me')) {
+        return jsonResponse({ success: true, data: expiredOwner }, 200);
       }
       return jsonResponse({ success: true, data: [] }, 200);
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const owner = makeOwner({
-      ...ACTIVE_TENANT,
-      subscription_expires_at: '2025-01-01T00:00:00.000Z',
-      is_subscription_expired: false,
+    const { container } = render(<AuthPage onAuthSuccess={onAuthSuccess} />);
+
+    const form = container.querySelector('form');
+    const textInput = form.querySelector('input:not([type="password"]):not([type="checkbox"])');
+    const passwordInput = form.querySelector('input[type="password"]');
+
+    fireEvent.change(textInput, { target: { value: 'owner@acmemart.test' } });
+    fireEvent.change(passwordInput, { target: { value: 'secret123' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(onAuthSuccess).toHaveBeenCalledWith(expiredOwner, 'expired-user-token');
     });
-
-    render(<StatefulDashboardHarness initialUser={owner} />);
-
-    const lockScreen = await screen.findByTestId('subscription-expired-screen');
-    expect(lockScreen.textContent).toContain('subscription period has ended');
-    expect(lockScreen.textContent).toContain('subscribe');
-    expect(screen.getByRole('button', { name: /Subscribe Now/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /View Plans/i })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /Sign Out/i }).length).toBeGreaterThan(0);
-
-    expect(screen.queryByText(/Point of Sale/i)).toBeNull();
-    // Should not fire the 8 dashboard data fetches while already expired
-    const productCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/products'));
-    expect(productCalls).toHaveLength(0);
+    expect(window.location.pathname).toBe('/settings');
   });
 
-  test('Dashboard locks created staff user when business subscription status is expired', async () => {
+  test('Dashboard locks all non-Settings modules with lock icons when expired and unlocks paid-plan modules after subscribing', async () => {
+    const expiredOwner = makeOwner({
+      ...EXPIRED_TENANT,
+      subscription_plan: 'free',
+    });
+
+    const fetchMock = vi.fn((url) => {
+      const target = String(url);
+      if (target.includes('/users/me')) {
+        return jsonResponse({ success: true, data: expiredOwner }, 200);
+      }
+      if (target.includes('/settings/business')) {
+        return jsonResponse({ success: true, data: expiredOwner.tenant }, 200);
+      }
+      return jsonResponse({ success: true, data: [] }, 200);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    window.history.pushState(null, '', '/overview');
+    render(<StatefulDashboardHarness initialUser={expiredOwner} />);
+
+    // System Settings loads as the only active module with the expired banner
+    const expiredBanner = await screen.findByTestId('settings-expired-banner');
+    expect(expiredBanner.textContent).toMatch(/Subscription Expired/i);
+    expect(window.location.pathname).toBe('/settings');
+
+    // Every other module in the sidebar is locked and has a lock icon; System Settings is unlocked
+    for (const lockedMod of ['overview', 'pos', 'products', 'sales', 'invoices', 'suppliers', 'ai', 'users']) {
+      const btn = screen.getByTestId(`sidebar-item-${lockedMod}`);
+      expect(btn.getAttribute('data-locked')).toBe('true');
+      expect(screen.getByTestId(`sidebar-lock-${lockedMod}`)).toBeTruthy();
+    }
+
+    const settingsBtn = screen.getByTestId('sidebar-item-settings');
+    expect(settingsBtn.getAttribute('data-locked')).toBe('false');
+    expect(screen.queryByTestId('sidebar-lock-settings')).toBeNull();
+
+    // Clicking a locked module keeps the user in System Settings and opens Subscription & Billing
+    fireEvent.click(screen.getByTestId('sidebar-item-products'));
+    expect(window.location.pathname).toBe('/settings');
+    expect(await screen.findByTestId('settings-subscription-view')).toBeTruthy();
+
+    // Should not fire operational dashboard data fetches while expired
+    const productCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/products'));
+    expect(productCalls).toHaveLength(0);
+
+    // User subscribes to Starter Plan -> locks disappear and ONLY Starter-plan modules are accessible
+    const starterTenant = {
+      ...ACTIVE_TENANT,
+      subscription_plan: 'starter',
+      subscription_status: 'active',
+      is_subscription_expired: false,
+      enabled_modules: {
+        pos: true,
+        products: true,
+        categories: true,
+        suppliers: false,
+        customers: false,
+        sales: true,
+        invoices: false,
+        quotations: false,
+        purchases: true,
+        'stock-movements': true,
+        reports: true,
+        ai: false,
+      },
+    };
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('subscription_updated', {
+          detail: makeOwner(starterTenant),
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('settings-expired-banner')).toBeNull();
+    });
+
+    // Lock icons removed and Starter plan modules are unlocked
+    expect(screen.queryByTestId('sidebar-lock-overview')).toBeNull();
+    expect(screen.queryByTestId('sidebar-lock-pos')).toBeNull();
+    expect(screen.queryByTestId('sidebar-lock-products')).toBeNull();
+    expect(screen.getByTestId('sidebar-item-products').getAttribute('data-locked')).toBe('false');
+
+    // Modules NOT in Starter plan (e.g., invoices, suppliers, ai) are not accessible
+    expect(screen.queryByTestId('sidebar-item-invoices')).toBeNull();
+    expect(screen.queryByTestId('sidebar-item-suppliers')).toBeNull();
+    expect(screen.queryByTestId('sidebar-item-ai')).toBeNull();
+  });
+
+  test('Dashboard locks created staff user modules with lock icons while keeping System Settings active', async () => {
     const staffTenant = {
       id: 7,
       name: 'Acme Mart',
       subscription_plan: 'starter',
       subscription_status: 'expired',
       subscription_expires_at: null,
+      is_subscription_expired: true,
     };
     const staff = makeStaff(staffTenant);
 
     const fetchMock = vi.fn((url) => {
-      if (String(url).includes('/users/me')) {
-        return jsonResponse(
-          {
-            success: false,
-            code: 'SUBSCRIPTION_EXPIRED',
-            subscription_expired: true,
-            is_owner: false,
-            message:
-              'Your business subscription period has ended. Please subscribe to a plan or ask your business owner to subscribe to continue using the application.',
-            tenant: staffTenant,
-          },
-          403
-        );
+      const target = String(url);
+      if (target.includes('/users/me')) {
+        return jsonResponse({ success: true, data: staff }, 200);
+      }
+      if (target.includes('/settings/business')) {
+        return jsonResponse({ success: true, data: staffTenant }, 200);
       }
       return jsonResponse({ success: true, data: [] }, 200);
     });
@@ -199,18 +249,25 @@ describe('Subscription expiration enforcement', () => {
 
     render(<StatefulDashboardHarness initialUser={staff} />);
 
-    const lockScreen = await screen.findByTestId('subscription-expired-screen');
-    expect(lockScreen.textContent).toContain('subscription period has ended');
-    expect(lockScreen.textContent).toContain('Acme Mart');
-    expect(lockScreen.textContent).toContain('All accounts created under');
-    expect(screen.queryByText(/Point of Sale/i)).toBeNull();
+    const expiredBanner = await screen.findByTestId('settings-expired-banner');
+    expect(expiredBanner.textContent).toMatch(/Subscription Expired/i);
+    expect(screen.getByTestId('sidebar-item-overview').getAttribute('data-locked')).toBe('true');
+    expect(screen.getByTestId('sidebar-lock-overview')).toBeTruthy();
+    expect(screen.getByTestId('sidebar-item-settings').getAttribute('data-locked')).toBe('false');
+    expect(screen.queryByTestId('sidebar-lock-settings')).toBeNull();
   });
 
-  test('Dashboard locks an initially active session when API responds 403 SUBSCRIPTION_EXPIRED and unlocks on renewal', async () => {
+  test('Dashboard locks an initially active session when API responds 403 SUBSCRIPTION_EXPIRED and unlocks on Business plan renewal', async () => {
     let blockedOnServer = true;
 
     const fetchMock = vi.fn((url) => {
       const target = String(url);
+      if (target.includes('/settings/business')) {
+        return jsonResponse(
+          { success: true, data: blockedOnServer ? EXPIRED_TENANT : ACTIVE_TENANT },
+          200
+        );
+      }
       if (blockedOnServer) {
         return jsonResponse(
           {
@@ -237,9 +294,12 @@ describe('Subscription expiration enforcement', () => {
     window.history.pushState(null, '', '/overview');
     render(<StatefulDashboardHarness initialUser={makeOwner(ACTIVE_TENANT)} />);
 
-    const lockScreen = await screen.findByTestId('subscription-expired-screen');
-    expect(lockScreen.textContent).toContain('Your subscription period has ended');
+    // Session transitions into locked state with System Settings active and lock icons shown
+    const expiredBanner = await screen.findByTestId('settings-expired-banner');
+    expect(expiredBanner.textContent).toMatch(/Subscription Expired/i);
+    expect(screen.getByTestId('sidebar-lock-overview')).toBeTruthy();
 
+    // Business plan renewal unlocks Business modules (including Invoices & Suppliers, excluding AI)
     blockedOnServer = false;
     act(() => {
       window.dispatchEvent(
@@ -250,8 +310,12 @@ describe('Subscription expiration enforcement', () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByTestId('subscription-expired-screen')).toBeNull();
+      expect(screen.queryByTestId('settings-expired-banner')).toBeNull();
+      expect(screen.queryByTestId('sidebar-lock-overview')).toBeNull();
     });
+    expect(screen.getByTestId('sidebar-item-invoices').getAttribute('data-locked')).toBe('false');
+    expect(screen.getByTestId('sidebar-item-suppliers').getAttribute('data-locked')).toBe('false');
+    expect(screen.queryByTestId('sidebar-item-ai')).toBeNull();
   });
 
   test('subscribing again on same active package adds 30 days to remaining 20 days', () => {
