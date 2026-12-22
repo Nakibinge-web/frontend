@@ -119,9 +119,10 @@ export default function Settings({
     phone: '',
     contacts: [],
     address: '',
-    subscription_plan: user?.tenant?.subscription_plan || 'trial',
+    subscription_plan: normalizePlanKey(user?.tenant?.subscription_plan) || 'free',
     subscription_status: user?.tenant?.subscription_status || 'trial',
     subscription_expires_at: user?.tenant?.subscription_expires_at || null,
+    remaining_subscription_days: user?.tenant?.remaining_subscription_days ?? null,
     is_subscription_expired: Boolean(user?.tenant?.is_subscription_expired),
     tagline: '',
     tin: '',
@@ -238,9 +239,10 @@ export default function Settings({
         setBusinessInfo(prev => ({
           ...prev,
           ...data,
-          subscription_plan: data.subscription_plan ?? prev.subscription_plan,
+          subscription_plan: normalizePlanKey(data.subscription_plan) || prev.subscription_plan || 'free',
           subscription_status: data.subscription_status ?? prev.subscription_status,
           subscription_expires_at: data.subscription_expires_at ?? prev.subscription_expires_at,
+          remaining_subscription_days: data.remaining_subscription_days ?? prev.remaining_subscription_days,
           is_subscription_expired: data.is_subscription_expired ?? prev.is_subscription_expired,
           ...(data.plan_limits ? { plan_limits: data.plan_limits } : {}),
         }));
@@ -880,7 +882,7 @@ export default function Settings({
   };
   const isExpired = !hasDevRole && (subscriptionExpired || isTenantSubscriptionExpired(effectiveTenant));
   const remainingSubscriptionDays = getRemainingSubscriptionDays(effectiveTenant);
-  const activePlanKey = normalizePlanKey(businessInfo.subscription_plan) || (businessInfo.subscription_plan || 'free').toLowerCase();
+  const activePlanKey = normalizePlanKey(businessInfo.subscription_plan) || 'free';
   const activeStatus = isExpired ? 'EXPIRED' : (businessInfo.subscription_status || 'trial').toUpperCase();
   const activeModulesCount = SYSTEM_MODULES.filter(m => isModuleActive(m.id)).length;
 
@@ -926,7 +928,7 @@ export default function Settings({
       meta: isExpired
         ? `${activePlanKey.toUpperCase()} • EXPIRED`
         : remainingSubscriptionDays > 0
-          ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays}d left`
+          ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays} ${remainingSubscriptionDays === 1 ? 'day' : 'days'} left`
           : `${activePlanKey.toUpperCase()} (${activeStatus})`,
     },
     ...(isOwner ? [{

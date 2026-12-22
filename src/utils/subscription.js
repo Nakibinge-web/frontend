@@ -29,10 +29,10 @@ export const PLAN_ENTITLEMENTS = {
     productLimitMessage: 'Free version only accepts 500 products, upgrade to add more products',
   },
   trial: {
-    key: 'trial',
-    name: 'Free Trial',
+    key: 'free',
+    name: 'Free',
     maxProducts: 500,
-    maxUsers: 5,
+    maxUsers: null,
     allowedModules: {
       pos: true,
       products: true,
@@ -47,7 +47,7 @@ export const PLAN_ENTITLEMENTS = {
       reports: true,
       ai: true,
     },
-    productLimitMessage: 'Free Trial version only accepts 500 products, upgrade to add more products',
+    productLimitMessage: 'Free version only accepts 500 products, upgrade to add more products',
   },
   starter: {
     key: 'starter',
@@ -164,12 +164,27 @@ export function normalizePlanKey(rawPlan) {
   const clean = String(rawPlan || '').trim().toLowerCase().replace(/\s+plan$/, '');
   if (!clean) return null;
   const spaced = clean.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (spaced === 'free' || spaced === 'trial' || spaced === 'free trial' || spaced === 'trialing') {
+    return 'free';
+  }
   if (spaced === 'business plus' || spaced === 'business plus (b+)' || spaced === 'b+' || spaced === 'business+') {
     return 'business_plus';
   }
   if (PLAN_ENTITLEMENTS[clean]) return clean;
   if (PLAN_ENTITLEMENTS[spaced]) return spaced;
   return clean;
+}
+
+export function getPlanDisplayName(tenant) {
+  const key = normalizePlanKey(tenant?.plan_limits?.plan_key || tenant?.subscription_plan);
+  const status = String(tenant?.subscription_status || '').toLowerCase();
+  if (key === 'business_plus') return 'Business Plus';
+  if (key === 'business') return 'Business';
+  if (key === 'enterprise') return 'Enterprise';
+  if (key === 'professional') return 'Professional';
+  if (key === 'starter') return 'Starter';
+  if (key === 'free' || (!key && (status === 'trial' || status === 'trialing'))) return 'Free';
+  return 'Free';
 }
 
 export function getPlanEntitlements(tenant) {
@@ -275,17 +290,24 @@ export function isTenantSubscriptionExpired(tenant, blockedInfo = null) {
 }
 
 export function getRemainingSubscriptionDays(tenant) {
-  if (!tenant || isTenantSubscriptionExpired(tenant) || !tenant.subscription_expires_at) {
+  if (!tenant || isTenantSubscriptionExpired(tenant)) {
     return 0;
   }
 
-  const expiry = new Date(tenant.subscription_expires_at);
-  if (Number.isNaN(expiry.getTime())) return 0;
+  if (tenant.subscription_expires_at) {
+    const expiry = new Date(tenant.subscription_expires_at);
+    if (!Number.isNaN(expiry.getTime())) {
+      const diffMs = expiry.getTime() - Date.now();
+      return diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0;
+    }
+  }
 
-  const diffMs = expiry.getTime() - Date.now();
-  if (diffMs <= 0) return 0;
+  const serverDays = Number(tenant.remaining_subscription_days);
+  if (Number.isFinite(serverDays) && serverDays > 0) {
+    return Math.ceil(serverDays);
+  }
 
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  return 0;
 }
 
 export function computeExtendedSubscriptionExpiry(

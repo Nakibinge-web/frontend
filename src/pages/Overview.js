@@ -3,11 +3,20 @@ import DashboardCard from '../components/ui/DashboardCard';
 import DataTable from '../components/ui/DataTable';
 import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
 import { formatLongOrdinalDate } from '../utils/dateFormat';
+import {
+  getPlanDisplayName,
+  getRemainingSubscriptionDays,
+  isTenantSubscriptionExpired,
+} from '../utils/subscription';
 
-function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, canAddProduct = true, canAddSupplier = true, canRecordPurchase = true, user = {}, isOnline = true }) {
+function OverviewTab({ data, loading, onNavigate, onAddProduct, onOpenSubscription, canSell = true, canAddProduct = true, canAddSupplier = true, canRecordPurchase = true, user = {}, isOnline = true }) {
   const today = formatLongOrdinalDate(new Date());
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const tenant = user?.tenant || null;
+  const planName = tenant ? getPlanDisplayName(tenant) : null;
+  const subExpired = tenant ? isTenantSubscriptionExpired(tenant) : false;
+  const daysRemaining = tenant ? getRemainingSubscriptionDays(tenant) : 0;
 
   const recentSalesColumns = [
     { key: 'sale_date', title: 'Date', type: 'date' },
@@ -83,6 +92,41 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
             <p style={{ margin: 0, fontSize: 13.5, color: '#64748b', maxWidth: 460, lineHeight: 1.5 }}>
               Here's a live snapshot of your business. Use the quick actions below to get things done fast.
             </p>
+            {tenant && planName && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  data-testid="overview-subscription-badge"
+                  onClick={() => (onOpenSubscription ? onOpenSubscription() : onNavigate?.('settings'))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '5px 12px',
+                    borderRadius: 0,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: subExpired ? '#fef2f2' : daysRemaining > 0 && daysRemaining <= 7 ? '#fffbeb' : '#f0fdf4',
+                    color: subExpired ? '#991b1b' : daysRemaining > 0 && daysRemaining <= 7 ? '#92400e' : '#166534',
+                    border: subExpired ? '1px solid #fecaca' : daysRemaining > 0 && daysRemaining <= 7 ? '1px solid #fde68a' : '1px solid #bbf7d0',
+                  }}
+                >
+                  <i
+                    className={subExpired ? 'fa-solid fa-lock' : 'fa-regular fa-clock'}
+                    aria-hidden="true"
+                    style={{ fontSize: 12 }}
+                  />
+                  <span>
+                    {subExpired
+                      ? `${planName} Tier • Expired`
+                      : daysRemaining > 0
+                        ? `${planName} Tier • ${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'} remaining`
+                        : `${planName} Tier • Active`}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
         <div

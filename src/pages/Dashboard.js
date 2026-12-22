@@ -100,8 +100,8 @@ function getTabFromPath() {
 function getSubscriptionBadge(tenant) {
   if (!tenant) return null;
 
-  const plan = (tenant.subscription_plan || '').toLowerCase();
-  const status = (tenant.subscription_status || '').toLowerCase();
+  const plan = (tenant.subscription_plan || '').toLowerCase().trim();
+  const status = (tenant.subscription_status || '').toLowerCase().trim();
   const expiresAt = tenant.subscription_expires_at;
 
   const planTitle =
@@ -113,27 +113,36 @@ function getSubscriptionBadge(tenant) {
       ? 'Enterprise'
       : plan === 'starter'
       ? 'Starter'
-      : plan === 'free'
+      : plan === 'free' || plan === 'trial' || plan === 'free_trial' || plan === 'free trial' || status === 'trial' || status === 'trialing'
       ? 'Free'
-      : status === 'trial'
-      ? 'Trial'
-      : 'Subscription';
+      : 'Free';
+
+  if (['expired', 'cancelled', 'canceled', 'suspended', 'past_due'].includes(status)) {
+    return {
+      variant: 'expired',
+      text: `${planTitle}>>Expired`,
+      shortText: `${planTitle}>>Expired`,
+      subText: 'Subscription expired. Click to renew.',
+    };
+  }
 
   if (!expiresAt) {
-    if (['expired', 'cancelled', 'canceled', 'suspended', 'past_due'].includes(status)) {
+    const fallbackDays = Number(tenant.remaining_subscription_days);
+    if (Number.isFinite(fallbackDays) && fallbackDays > 0) {
+      const d = Math.ceil(fallbackDays);
       return {
-        variant: 'expired',
-        text: `${planTitle}>>Expired`,
-        shortText: `${planTitle}>>Expired`,
-        subText: 'Subscription expired. Click to renew.',
+        variant: d <= 7 ? 'warning' : 'active',
+        text: `${planTitle}>>${d} ${d === 1 ? 'day' : 'days'} left`,
+        shortText: `${planTitle}>>${d}d left`,
+        subText: `${planTitle} tier — ${d} ${d === 1 ? 'day' : 'days'} remaining. Click to manage.`,
       };
     }
-    if (status === 'trial') {
+    if (status === 'trial' || status === 'trialing' || planTitle === 'Free') {
       return {
         variant: 'trial',
-        text: 'Free Trial>>Active',
-        shortText: 'Trial>>Active',
-        subText: 'Free trial active. Click to choose a plan.',
+        text: 'Free>>Active',
+        shortText: 'Free>>Active',
+        subText: 'Free tier active. Click to choose a plan.',
       };
     }
     if (status === 'active') {
@@ -1788,6 +1797,10 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           ) : (
             <>
 {activeTab === 'overview' && <OverviewTab data={data} loading={loading} onNavigate={setActiveTab} onAddProduct={openAddProductModal}
+            onOpenSubscription={() => {
+              setSettingsInitialTab('subscription');
+              setActiveTab('settings');
+            }}
             canSell={hasPermission('sales.create')}
             canAddProduct={hasPermission('products.create')}
             canAddSupplier={hasPermission('suppliers.create')}
