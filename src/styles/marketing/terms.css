@@ -265,6 +265,24 @@
   flex-shrink: 0;
 }
 
+.sp-terms-item-label {
+  color: var(--sp-navy-900);
+  font-weight: 700;
+}
+
+.sp-terms-note-box {
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  background: var(--sp-surface-subtle);
+  border: 1px solid var(--sp-border);
+  border-left: 3px solid var(--sp-navy-900);
+  border-radius: 0;
+  font-family: var(--sp-font-content);
+  font-size: 14px;
+  line-height: 1.65;
+  color: #1e293b;
+}
+
 .sp-terms-card-prohibited .sp-terms-list-item {
   background: #fffafb;
   border-color: var(--sp-accent-border);

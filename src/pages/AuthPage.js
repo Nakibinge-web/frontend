@@ -1252,6 +1252,17 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                     >
                       Terms and Conditions
                     </a>
+                    {' '}and{' '}
+                    <a
+                      href="/privacy"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateTo('/privacy');
+                      }}
+                      style={{ color: '#800020', fontWeight: 600, textDecoration: 'underline' }}
+                    >
+                      Privacy Policy
+                    </a>
                     .
                   </p>
                 )}

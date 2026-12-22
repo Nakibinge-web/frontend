@@ -65,6 +65,11 @@ export default function MarketingFooter() {
                   Terms &amp; Conditions
                 </MarketingLink>
               </li>
+              <li>
+                <MarketingLink href="/privacy" className="sp-footer-link">
+                  Privacy Policy
+                </MarketingLink>
+              </li>
             </ul>
           </div>
 
@@ -92,7 +97,7 @@ export default function MarketingFooter() {
             <MarketingLink href="/terms" className="sp-footer-bottom-link">
               Terms and Conditions
             </MarketingLink>
-            <MarketingLink href="/login" className="sp-footer-bottom-link">
+            <MarketingLink href="/privacy" className="sp-footer-bottom-link">
               Privacy Policy
             </MarketingLink>
           </div>

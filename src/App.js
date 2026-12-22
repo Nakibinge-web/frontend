@@ -10,6 +10,7 @@ import PricingPage from './pages/marketing/PricingPage';
 import CheckoutPage from './pages/marketing/CheckoutPage';
 import ContactPage from './pages/marketing/ContactPage';
 import TermsPage from './pages/marketing/TermsPage';
+import PrivacyPolicyPage from './pages/marketing/PrivacyPolicyPage';
 
 
 // Authentication & Dashboard
@@ -326,6 +327,15 @@ export default function App() {
     currentPath.startsWith('/terms-and-conditions/')
   ) {
     return <TermsPage />;
+  }
+
+  if (
+    currentPath === '/privacy' ||
+    currentPath.startsWith('/privacy/') ||
+    currentPath === '/privacy-policy' ||
+    currentPath.startsWith('/privacy-policy/')
+  ) {
+    return <PrivacyPolicyPage />;
   }
 
   // Default: Landing / Home Page
