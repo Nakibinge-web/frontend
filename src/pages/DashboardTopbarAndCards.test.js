@@ -332,37 +332,11 @@ describe('Dashboard topbar and flat card corners', () => {
     );
     const overviewHero = overviewRender.container.querySelector('.section-hero');
     expectFlatCorners(overviewHero);
-    const overviewSubBadge = overviewRender.getByTestId('overview-subscription-badge');
-    expectFlatCorners(overviewSubBadge);
-    expect(overviewSubBadge.textContent).toMatch(/Free Tier • \d+ days? remaining/);
+    expect(overviewRender.queryByTestId('overview-subscription-badge')).toBeNull();
     expectFlatCorners(overviewRender.getByAltText('Acme Pharmacy Logo'));
     const todaySalesCard = overviewRender.container.querySelector('.overview-today-sales-card');
     expectFlatCorners(todaySalesCard);
     expect(todaySalesCard.querySelectorAll('.overview-today-sales-row')).toHaveLength(2);
-
-    cleanup();
-
-    // Trial tier is also treated and displayed as the Free tier with days remaining
-    const trialOverviewRender = render(
-      <OverviewTab
-        user={makeUser({
-          subscription_plan: 'trial',
-          subscription_status: 'trial',
-          subscription_expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        })}
-        data={{
-          products: [],
-          sales: [],
-          purchases: [],
-          lowStock: [],
-          stats: { totalProducts: 0, totalSales: 0, totalPurchases: 0, lowStockCount: 0 },
-        }}
-        loading={false}
-        onNavigate={vi.fn()}
-      />
-    );
-    const trialBadge = trialOverviewRender.getByTestId('overview-subscription-badge');
-    expect(trialBadge.textContent).toMatch(/Free Tier • 30 days remaining/);
 
     const expiredScreenRender = render(
       <SubscriptionExpiredScreen

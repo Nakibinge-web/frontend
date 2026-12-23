@@ -1771,10 +1771,6 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           ) : (
             <>
 {activeTab === 'overview' && <OverviewTab data={data} loading={loading} onNavigate={setActiveTab} onAddProduct={openAddProductModal}
-            onOpenSubscription={() => {
-              setSettingsInitialTab('subscription');
-              setActiveTab('settings');
-            }}
             canSell={hasPermission('sales.create')}
             canAddProduct={hasPermission('products.create')}
             canAddSupplier={hasPermission('suppliers.create')}

@@ -222,8 +222,21 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
                   subscription_status: 'inactive',
                   subscription_expires_at: null,
                   remaining_days: null,
+                  created_at: new Date().toISOString(),
                   users_count: 1,
                   products_count: 0,
+                },
+                {
+                  id: 3,
+                  name: 'KAMPALA TECH HUB',
+                  email: 'tech@kampala.ug',
+                  status: 'active',
+                  plan_name: 'Business Plus',
+                  subscription_status: 'active',
+                  subscription_expires_at: '2099-01-01T00:00:00.000Z',
+                  remaining_days: 28,
+                  users_count: 4,
+                  products_count: 45,
                 },
               ],
               pagination: { current_page: 1, per_page: 25, total: 2, last_page: 1 },
@@ -253,8 +266,22 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     render(<DeveloperTenants user={devUser} token="tok" onNotify={vi.fn()} />);
     expect(await screen.findByText('NK phones')).toBeInTheDocument();
     expect(screen.getByText('13 days left')).toBeInTheDocument();
-    expect(screen.getByText('No Plan')).toBeInTheDocument();
-    expect(screen.getByText('No active plan')).toBeInTheDocument();
+
+    // Every tenant must be attached to one of the 4 plans with remaining days (never No Plan / No active plan)
+    expect(screen.queryByText('No Plan')).not.toBeInTheDocument();
+    expect(screen.queryByText('No active plan')).not.toBeInTheDocument();
+    const mirembeRow = screen.getByTestId('dev-tenant-row-2');
+    expect(mirembeRow.textContent).toContain('Free');
+    expect(mirembeRow.textContent).toContain('30 days left');
+
+    const techRow = screen.getByTestId('dev-tenant-row-3');
+    expect(techRow.textContent).toContain('Business Plus');
+    expect(techRow.textContent).toContain('28 days left');
+
+    // Plan filter exposes the 4 canonical plans
+    const planSelect = screen.getByLabelText('Filter by plan');
+    const optionLabels = Array.from(planSelect.querySelectorAll('option')).map((o) => o.textContent);
+    expect(optionLabels).toEqual(['All Plans', 'Free', 'Starter', 'Business', 'Business Plus']);
   });
 
   test('DeveloperDashboard and DeveloperPayments display failed customer payment attempts with failure reasons', async () => {

@@ -14,12 +14,6 @@ const PLAN_PREVIEWS = {
     price: '0.00 UGX (30 Days)',
     modules: 'All Modules enabled for first 30 days',
   },
-  Trial: {
-    max_users: 5,
-    max_products: 500,
-    price: '0.00 UGX',
-    modules: 'All Modules (Trial period)',
-  },
   Starter: {
     max_users: 10,
     max_products: 200,
@@ -37,18 +31,6 @@ const PLAN_PREVIEWS = {
     max_products: 'Unlimited',
     price: '3,000 UGX / mo',
     modules: 'All Business modules + AI Assistant enabled',
-  },
-  Professional: {
-    max_users: 10,
-    max_products: 2500,
-    price: '120,000 UGX / mo',
-    modules: 'Full Inventory & Sales Suite (AI Assistant disabled)',
-  },
-  Enterprise: {
-    max_users: 100,
-    max_products: 50000,
-    price: '300,000 UGX / mo',
-    modules: 'Unrestricted Access (All Modules + AI Assistant enabled)',
   },
 };
 
@@ -76,7 +58,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
 
   // Change Plan State
   const [planSub, setPlanSub] = useState(null);
-  const [selectedPlan, setSelectedPlan] = useState('Professional');
+  const [selectedPlan, setSelectedPlan] = useState('Business');
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [isComplimentary, setIsComplimentary] = useState(false);
   const [planReason, setPlanReason] = useState('');
@@ -246,18 +228,17 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         </div>
 
         {/* Plan Filter */}
-        <div style={{ width: '160px' }}>
+        <div style={{ width: '165px' }}>
           <select
             value={planFilter}
             onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Plans</option>
-            <option value="Trial">Trial</option>
+            <option value="Free">Free</option>
             <option value="Starter">Starter</option>
             <option value="Business">Business</option>
-            <option value="Professional">Professional</option>
-            <option value="Enterprise">Enterprise</option>
+            <option value="Business Plus">Business Plus</option>
           </select>
         </div>
 

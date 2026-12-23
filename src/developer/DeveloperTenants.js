@@ -7,6 +7,95 @@ import developerApi from './developerApi';
 import { can, PERMISSIONS } from './developerPermissions';
 import { formatDate } from '../utils/dateFormat';
 
+const FOUR_PLANS = [
+  {
+    name: 'Free',
+    price: 'UGX 0 (30 Days)',
+    summary: 'Up to 500 products • Unlimited users • All modules',
+  },
+  {
+    name: 'Starter',
+    price: 'UGX 1,000 / mo',
+    summary: 'Up to 200 products • 10 users • Core POS & Stock',
+  },
+  {
+    name: 'Business',
+    price: 'UGX 2,000 / mo',
+    summary: 'Up to 1,000 products • 10 users • CRM, Suppliers & Documents',
+  },
+  {
+    name: 'Business Plus',
+    price: 'UGX 3,000 / mo',
+    summary: 'Unlimited products & users • All modules + AI Assistant',
+  },
+];
+
+function resolveTenantPlanName(tenant) {
+  const raw = String(
+    tenant?.plan_name || tenant?.subscription?.plan_name || tenant?.subscription_plan || ''
+  )
+    .trim()
+    .toLowerCase()
+    .replace(/\s+plan$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  if (!raw || raw === 'free' || raw === 'trial' || raw === 'free trial' || raw === 'trialing') {
+    return 'Free';
+  }
+  if (raw === 'starter') return 'Starter';
+  if (raw === 'business' || raw === 'professional') return 'Business';
+  if (raw === 'business plus' || raw === 'business plus (b+)' || raw === 'b+' || raw === 'business+' || raw === 'enterprise') {
+    return 'Business Plus';
+  }
+  return 'Free';
+}
+
+function resolveTenantExpiry(tenant) {
+  const explicit = tenant?.subscription_expires_at || tenant?.subscription?.expires_at || null;
+  if (explicit) {
+    const parsed = new Date(explicit);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  const status = String(tenant?.subscription_status || tenant?.subscription?.status || '').toLowerCase();
+  if (['expired', 'canceled', 'cancelled', 'suspended', 'past_due'].includes(status)) {
+    return null;
+  }
+  if (tenant?.created_at) {
+    const created = new Date(tenant.created_at);
+    if (!Number.isNaN(created.getTime())) {
+      return new Date(created.getTime() + 30 * 24 * 60 * 60 * 1000);
+    }
+  }
+  return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+}
+
+function resolveTenantRemainingDays(tenant) {
+  const status = String(tenant?.subscription_status || tenant?.subscription?.status || '').toLowerCase();
+  if (['expired', 'canceled', 'cancelled', 'suspended', 'past_due'].includes(status)) {
+    return 0;
+  }
+  if (tenant?.remaining_days !== undefined && tenant?.remaining_days !== null) {
+    const n = Number(tenant.remaining_days);
+    if (Number.isFinite(n)) return Math.max(0, Math.ceil(n));
+  }
+  if (tenant?.remaining_subscription_days !== undefined && tenant?.remaining_subscription_days !== null) {
+    const n = Number(tenant.remaining_subscription_days);
+    if (Number.isFinite(n)) return Math.max(0, Math.ceil(n));
+  }
+  const expiry = resolveTenantExpiry(tenant);
+  if (!expiry) return 0;
+  const diffMs = expiry.getTime() - Date.now();
+  return diffMs > 0 ? Math.ceil(diffMs / 86400000) : 0;
+}
+
+function getPlanBadgeVariant(planName) {
+  if (planName === 'Business Plus') return 'success';
+  if (planName === 'Business') return 'primary';
+  if (planName === 'Starter') return 'info';
+  return 'neutral';
+}
+
 export default function DeveloperTenants({ user, token, onNotify }) {
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,6 +117,14 @@ export default function DeveloperTenants({ user, token, onNotify }) {
   const [statusReason, setStatusReason] = useState('');
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [statusError, setStatusError] = useState(null);
+
+  // Assign / Change Plan Modal
+  const [planModalTenant, setPlanModalTenant] = useState(null);
+  const [selectedPlanName, setSelectedPlanName] = useState('Free');
+  const [planCycle, setPlanCycle] = useState('monthly');
+  const [planReason, setPlanReason] = useState('');
+  const [planSaving, setPlanSaving] = useState(false);
+  const [planError, setPlanError] = useState(null);
 
   const fetchTenants = useCallback(async () => {
     try {
@@ -116,7 +213,43 @@ export default function DeveloperTenants({ user, token, onNotify }) {
     }
   };
 
+  const handleOpenPlanModal = (tenant) => {
+    setPlanModalTenant(tenant);
+    setSelectedPlanName(resolveTenantPlanName(tenant));
+    setPlanCycle(tenant.subscription?.billing_cycle === 'yearly' ? 'yearly' : 'monthly');
+    setPlanReason('');
+    setPlanError(null);
+  };
+
+  const handleSavePlan = async () => {
+    if (!planModalTenant) return;
+    try {
+      setPlanSaving(true);
+      setPlanError(null);
+      const res = await developerApi.changePlan(token, planModalTenant.id, {
+        plan_name: selectedPlanName,
+        billing_cycle: planCycle,
+        reason: planReason || `Attached tenant to ${selectedPlanName} plan from Tenant Directory`,
+      });
+      if (res.success) {
+        onNotify(`Tenant ${planModalTenant.name} is now on the ${selectedPlanName} plan.`, 'success');
+        setPlanModalTenant(null);
+        fetchTenants();
+        if (selectedTenant && selectedTenant.id === planModalTenant.id) {
+          handleViewDetails(planModalTenant.id);
+        }
+      } else {
+        setPlanError(res.message || 'Failed to update tenant plan.');
+      }
+    } catch (err) {
+      setPlanError(err.message || 'Failed to update tenant plan.');
+    } finally {
+      setPlanSaving(false);
+    }
+  };
+
   const canManage = can(user, PERMISSIONS.TENANTS_MANAGE);
+  const canManageSubscriptions = can(user, PERMISSIONS.SUBSCRIPTIONS_MANAGE);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -186,25 +319,24 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         </div>
 
         {/* Plan Filter */}
-        <div style={{ width: '150px' }}>
+        <div style={{ width: '165px' }}>
           <select
+            aria-label="Filter by plan"
             value={planFilter}
             onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
             style={{
               width: '100%',
               padding: '8px 10px',
-              borderRadius: '6px',
+              borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
               backgroundColor: '#fff',
             }}
           >
             <option value="">All Plans</option>
-            <option value="Trial">Trial</option>
-            <option value="Starter">Starter</option>
-            <option value="Business">Business</option>
-            <option value="Professional">Professional</option>
-            <option value="Enterprise">Enterprise</option>
+            {FOUR_PLANS.map((p) => (
+              <option key={p.name} value={p.name}>{p.name}</option>
+            ))}
           </select>
         </div>
 
@@ -285,22 +417,14 @@ export default function DeveloperTenants({ user, token, onNotify }) {
               <tbody>
                 {tenants.map((t, idx) => {
                   const statusVariant = t.status === 'active' ? 'success' : (t.status === 'suspended' ? 'warning' : 'danger');
-                  const planName = t.plan_name || t.subscription?.plan_name || (t.subscription_plan ? t.subscription_plan.charAt(0).toUpperCase() + t.subscription_plan.slice(1) : null);
-                  const expiresAt = t.subscription_expires_at || t.subscription?.expires_at || null;
-                  const subStatus = (t.subscription_status || t.subscription?.status || '').toLowerCase();
-                  let remainingDays = null;
-                  if (t.remaining_days !== undefined && t.remaining_days !== null) {
-                    remainingDays = Number(t.remaining_days);
-                  } else if (expiresAt) {
-                    const diffMs = new Date(expiresAt).getTime() - Date.now();
-                    remainingDays = diffMs > 0 ? Math.ceil(diffMs / 86400000) : 0;
-                  } else if (subStatus === 'expired') {
-                    remainingDays = 0;
-                  }
+                  const planName = resolveTenantPlanName(t);
+                  const expiryDate = resolveTenantExpiry(t);
+                  const remainingDays = resolveTenantRemainingDays(t);
 
                   return (
                     <tr
                       key={t.id}
+                      data-testid={`dev-tenant-row-${t.id}`}
                       style={{
                         borderBottom: '1px solid #f1f5f9',
                         backgroundColor: idx % 2 === 0 ? '#ffffff' : '#fafafa',
@@ -319,23 +443,21 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                         <Badge variant={statusVariant}>{t.status || 'active'}</Badge>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={planName ? 'primary' : 'neutral'}>
-                          {planName || 'No Plan'}
+                        <Badge variant={getPlanBadgeVariant(planName)}>
+                          {planName}
                         </Badge>
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '12.5px' }}>
-                        {remainingDays === null ? (
-                          <span style={{ color: '#94a3b8' }}>No active plan</span>
-                        ) : remainingDays <= 0 ? (
+                        {remainingDays <= 0 ? (
                           <Badge variant="danger">Expired (0 days)</Badge>
                         ) : (
                           <div>
                             <Badge variant={remainingDays <= 7 ? 'warning' : 'success'}>
                               {remainingDays} {remainingDays === 1 ? 'day' : 'days'} left
                             </Badge>
-                            {expiresAt && (
+                            {expiryDate && (
                               <div style={{ fontSize: '11px', color: '#64748b', marginTop: '3px' }}>
-                                Exp: {formatDate(expiresAt)}
+                                Exp: {formatDate(expiryDate)}
                               </div>
                             )}
                           </div>
@@ -352,6 +474,11 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                           <Button variant="secondary" size="sm" onClick={() => handleViewDetails(t.id)}>
                             Inspect
                           </Button>
+                          {canManageSubscriptions && (
+                            <Button variant="primary" size="sm" onClick={() => handleOpenPlanModal(t)}>
+                              Plan
+                            </Button>
+                          )}
                           {canManage && (
                             <Button
                               variant={t.status === 'suspended' ? 'success' : 'danger'}
@@ -476,30 +603,48 @@ export default function DeveloperTenants({ user, token, onNotify }) {
               </div>
 
               {/* Subscription Summary */}
-              <div style={{ padding: '14px', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#334155', margin: '0 0 8px 0' }}>
-                  Current Subscription
-                </h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', fontSize: '13px' }}>
-                  <div>Plan: <strong>{selectedTenant.plan_name || selectedTenant.subscription?.plan_name || 'No Plan'}</strong></div>
-                  <div>
-                    Status:{' '}
-                    <Badge variant={(selectedTenant.subscription_status || selectedTenant.subscription?.status) === 'active' ? 'success' : 'warning'}>
-                      {selectedTenant.subscription_status || selectedTenant.subscription?.status || 'inactive'}
-                    </Badge>
+              {(() => {
+                const detailPlan = resolveTenantPlanName(selectedTenant);
+                const detailDays = resolveTenantRemainingDays(selectedTenant);
+                const detailExpiry = resolveTenantExpiry(selectedTenant);
+                const detailStatus =
+                  selectedTenant.subscription_status ||
+                  selectedTenant.subscription?.status ||
+                  (detailDays <= 0 ? 'expired' : detailPlan === 'Free' ? 'trialing' : 'active');
+                return (
+                  <div style={{ padding: '14px', borderRadius: 0, border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                      <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#334155', margin: 0 }}>
+                        Current Subscription
+                      </h3>
+                      {canManageSubscriptions && (
+                        <Button variant="primary" size="sm" onClick={() => handleOpenPlanModal(selectedTenant)}>
+                          Change Plan
+                        </Button>
+                      )}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', fontSize: '13px' }}>
+                      <div>Plan: <strong>{detailPlan}</strong></div>
+                      <div>
+                        Status:{' '}
+                        <Badge variant={detailStatus === 'active' ? 'success' : (detailStatus === 'expired' ? 'danger' : 'warning')}>
+                          {detailStatus}
+                        </Badge>
+                      </div>
+                      <div>
+                        Remaining Days:{' '}
+                        <strong>
+                          {detailDays <= 0
+                            ? 'Expired (0 days)'
+                            : `${detailDays} ${detailDays === 1 ? 'day' : 'days'} left`}
+                        </strong>
+                      </div>
+                      <div>Cycle: <strong>{selectedTenant.subscription?.billing_cycle || 'monthly'}</strong></div>
+                      <div>Expires: <strong>{detailExpiry ? formatDate(detailExpiry, 'N/A') : 'N/A'}</strong></div>
+                    </div>
                   </div>
-                  <div>
-                    Remaining Days:{' '}
-                    <strong>
-                      {selectedTenant.remaining_days !== undefined && selectedTenant.remaining_days !== null
-                        ? (selectedTenant.remaining_days <= 0 ? 'Expired (0 days)' : `${selectedTenant.remaining_days} days left`)
-                        : 'No active plan'}
-                    </strong>
-                  </div>
-                  <div>Cycle: <strong>{selectedTenant.subscription?.billing_cycle || 'monthly'}</strong></div>
-                  <div>Expires: <strong>{(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at) ? formatDate(selectedTenant.subscription_expires_at || selectedTenant.subscription?.expires_at, 'N/A') : 'N/A'}</strong></div>
-                </div>
-              </div>
+                );
+              })()}
             </div>
           )}
         </Modal>
@@ -579,6 +724,109 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                 loading={statusUpdating}
               >
                 Confirm Status Change
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Assign / Change Plan Modal */}
+      {planModalTenant && (
+        <Modal
+          isOpen={true}
+          onClose={() => setPlanModalTenant(null)}
+          title={`Assign Plan: ${planModalTenant.name}`}
+          size="md"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {planError && (
+              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: '13px' }}>
+                {planError}
+              </div>
+            )}
+
+            <div>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
+                Select Plan (Free, Starter, Business, Business Plus)
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
+                {FOUR_PLANS.map((plan) => (
+                  <button
+                    key={plan.name}
+                    type="button"
+                    onClick={() => setSelectedPlanName(plan.name)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '12px',
+                      borderRadius: 0,
+                      border: `2px solid ${selectedPlanName === plan.name ? '#4f46e5' : '#e2e8f0'}`,
+                      backgroundColor: selectedPlanName === plan.name ? '#eef2ff' : '#ffffff',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '14px', color: selectedPlanName === plan.name ? '#4338ca' : '#0f172a' }}>
+                      {plan.name}
+                    </div>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginTop: '2px' }}>
+                      {plan.price}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', lineHeight: 1.4 }}>
+                      {plan.summary}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {selectedPlanName !== 'Free' && (
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                  Billing Cycle
+                </label>
+                <select
+                  value={planCycle}
+                  onChange={(e) => setPlanCycle(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: 0,
+                    border: '1px solid #cbd5e1',
+                    fontSize: '13.5px',
+                    backgroundColor: '#fff',
+                  }}
+                >
+                  <option value="monthly">Monthly (30 days)</option>
+                  <option value="yearly">Yearly (365 days)</option>
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+                Reason (Optional Audit Note)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Assigned Business tier after manual verification"
+                value={planReason}
+                onChange={(e) => setPlanReason(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: 0,
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+              <Button variant="secondary" size="md" onClick={() => setPlanModalTenant(null)} disabled={planSaving}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="md" onClick={handleSavePlan} loading={planSaving}>
+                Attach {selectedPlanName} Plan
               </Button>
             </div>
           </div>
