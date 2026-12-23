@@ -262,6 +262,29 @@ describe('Dashboard topbar and flat card corners', () => {
     const expiredPill = expiredRender.container.querySelector('.sub-topbar-pill');
     expectFlatCorners(expiredPill);
     expect(expiredPill.textContent).toContain('Business>>Expired');
+
+    cleanup();
+
+    // Free/trial tenant with null subscription_expires_at derives 30-day countdown instead of showing "Free>>Active"
+    const nullExpiryFreeRender = render(
+      <Dashboard
+        user={makeUser({
+          subscription_status: 'trial',
+          subscription_plan: 'free',
+          subscription_expires_at: null,
+          created_at: new Date().toISOString(),
+        })}
+        token="test-token"
+        onLogout={vi.fn()}
+        onUserUpdate={vi.fn()}
+      />
+    );
+
+    await within(nullExpiryFreeRender.container).findByPlaceholderText(/Search products, suppliers, customers/i);
+    const freeNullPill = nullExpiryFreeRender.container.querySelector('.sub-topbar-pill');
+    expectFlatCorners(freeNullPill);
+    expect(freeNullPill.textContent).toContain('Free>>30 days left');
+    expect(freeNullPill.textContent).not.toContain('Free>>Active');
   });
 
   test('renders shared UI cards, OverviewTab cards, and SubscriptionExpiredScreen card with flat corners', () => {

@@ -50,6 +50,7 @@ import {
   hasDeveloperRole,
   isModuleAllowedForUser,
   getProductLimitViolation,
+  getEffectiveSubscriptionExpiry,
 } from '../utils/subscription';
 
 const VALID_TABS = [
@@ -102,7 +103,6 @@ function getSubscriptionBadge(tenant) {
 
   const plan = (tenant.subscription_plan || '').toLowerCase().trim();
   const status = (tenant.subscription_status || '').toLowerCase().trim();
-  const expiresAt = tenant.subscription_expires_at;
 
   const planTitle =
     plan === 'business_plus' || plan === 'business plus' || plan === 'b+'
@@ -126,25 +126,9 @@ function getSubscriptionBadge(tenant) {
     };
   }
 
-  if (!expiresAt) {
-    const fallbackDays = Number(tenant.remaining_subscription_days);
-    if (Number.isFinite(fallbackDays) && fallbackDays > 0) {
-      const d = Math.ceil(fallbackDays);
-      return {
-        variant: d <= 7 ? 'warning' : 'active',
-        text: `${planTitle}>>${d} ${d === 1 ? 'day' : 'days'} left`,
-        shortText: `${planTitle}>>${d}d left`,
-        subText: `${planTitle} tier — ${d} ${d === 1 ? 'day' : 'days'} remaining. Click to manage.`,
-      };
-    }
-    if (status === 'trial' || status === 'trialing' || planTitle === 'Free') {
-      return {
-        variant: 'trial',
-        text: 'Free>>Active',
-        shortText: 'Free>>Active',
-        subText: 'Free tier active. Click to choose a plan.',
-      };
-    }
+  const expiryDate = getEffectiveSubscriptionExpiry(tenant);
+
+  if (!expiryDate) {
     if (status === 'active') {
       return {
         variant: 'active',
@@ -154,16 +138,6 @@ function getSubscriptionBadge(tenant) {
       };
     }
     return null;
-  }
-
-  const expiryDate = new Date(expiresAt);
-  if (isNaN(expiryDate.getTime())) {
-    return {
-      variant: 'active',
-      text: `${planTitle}>>Active`,
-      shortText: `${planTitle}>>Active`,
-      subText: 'Subscription active. Click to manage.',
-    };
   }
 
   const now = new Date();

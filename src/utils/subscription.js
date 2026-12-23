@@ -289,6 +289,40 @@ export function isTenantSubscriptionExpired(tenant, blockedInfo = null) {
   return false;
 }
 
+export function getEffectiveSubscriptionExpiry(tenant) {
+  if (!tenant || isTenantSubscriptionExpired(tenant)) {
+    return null;
+  }
+
+  if (tenant.subscription_expires_at) {
+    const expiry = new Date(tenant.subscription_expires_at);
+    if (!Number.isNaN(expiry.getTime())) {
+      return expiry;
+    }
+  }
+
+  const serverDays = Number(tenant.remaining_subscription_days);
+  if (Number.isFinite(serverDays) && serverDays > 0) {
+    return new Date(Date.now() + Math.ceil(serverDays) * 24 * 60 * 60 * 1000);
+  }
+
+  const planKey = normalizePlanKey(tenant?.plan_limits?.plan_key || tenant?.subscription_plan);
+  const status = String(tenant?.subscription_status || '').toLowerCase().trim();
+  const isFreeOrTrial = !planKey || planKey === 'free' || status === 'trial' || status === 'trialing';
+
+  if (isFreeOrTrial) {
+    if (tenant.created_at) {
+      const created = new Date(tenant.created_at);
+      if (!Number.isNaN(created.getTime())) {
+        return new Date(created.getTime() + MONTHLY_DURATION_DAYS * 24 * 60 * 60 * 1000);
+      }
+    }
+    return new Date(Date.now() + MONTHLY_DURATION_DAYS * 24 * 60 * 60 * 1000);
+  }
+
+  return null;
+}
+
 export function getRemainingSubscriptionDays(tenant) {
   if (!tenant || isTenantSubscriptionExpired(tenant)) {
     return 0;
@@ -305,6 +339,12 @@ export function getRemainingSubscriptionDays(tenant) {
   const serverDays = Number(tenant.remaining_subscription_days);
   if (Number.isFinite(serverDays) && serverDays > 0) {
     return Math.ceil(serverDays);
+  }
+
+  const derivedExpiry = getEffectiveSubscriptionExpiry(tenant);
+  if (derivedExpiry) {
+    const diffMs = derivedExpiry.getTime() - Date.now();
+    return diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0;
   }
 
   return 0;
