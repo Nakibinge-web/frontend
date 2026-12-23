@@ -473,4 +473,35 @@ describe('Subscription expiration enforcement', () => {
     expect(alert.textContent).toMatch(/Insufficient balance/i);
     expect(alert.textContent).toMatch(/try again later/i);
   });
+
+  test('NexumPayCheckoutModal top bar shows CATALOGPLUS SUBSCRIPTION PAYMENT on the left and only the X close button on the right', () => {
+    vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ configuration: { mode: 'live' } }, 200)));
+
+    render(
+      <NexumPayCheckoutModal
+        isOpen={true}
+        isModal={true}
+        initialPlanId="business"
+        initialBillingCycle="monthly"
+        onClose={vi.fn()}
+      />
+    );
+
+    const topbar = screen.getByTestId('nxp-shell-topbar');
+    expect(topbar.textContent).toContain('CATALOGPLUS SUBSCRIPTION PAYMENT');
+    expect(topbar.textContent).not.toContain('NexumPay Checkout');
+    expect(topbar.textContent).not.toContain('Live Gateway Active');
+    expect(topbar.textContent).not.toContain('Instant Mobile Money Push');
+    expect(topbar.textContent).not.toContain('Full Page View');
+    expect(topbar.textContent).not.toContain('Araknerd');
+
+    const topbarButtons = topbar.querySelectorAll('button');
+    expect(topbarButtons).toHaveLength(1);
+    expect(topbarButtons[0]).toHaveAttribute('aria-label', 'Close checkout');
+    expect(['0', '0px']).toContain(topbarButtons[0].style.borderRadius);
+
+    // Footer shows only "Powered by NexumPay Uganda" without "Encrypted API Token Exchange"
+    expect(screen.getByText('Powered by NexumPay Uganda')).toBeInTheDocument();
+    expect(screen.queryByText(/Encrypted API Token Exchange/i)).toBeNull();
+  });
 });

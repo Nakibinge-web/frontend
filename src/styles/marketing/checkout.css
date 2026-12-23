@@ -137,10 +137,11 @@
 
 .nxp-brand-name {
   font-family: 'Montserrat', sans-serif;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
   color: #ffffff;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .nxp-verified-pill {
@@ -194,6 +195,7 @@
 .nxp-close-btn {
   width: 34px;
   height: 34px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #ffffff;
@@ -202,6 +204,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 
@@ -1232,12 +1235,12 @@
 
   .nxp-shell-topbar {
     padding: 12px 14px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 10px;
   }
 
   .nxp-brand-name {
-    font-size: 15px;
+    font-size: 13px;
   }
 
   .nxp-plan-tabs {

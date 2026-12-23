@@ -620,46 +620,18 @@ export default function NexumPayCheckoutModal({
       className={`nxp-checkout-shell ${isModal ? 'nxp-is-modal' : 'nxp-is-page'}`}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Top Gateway Header Bar */}
-      <div className="nxp-shell-topbar">
+      {/* Top Header Bar */}
+      <div className="nxp-shell-topbar" data-testid="nxp-shell-topbar">
         <div className="nxp-brand-cluster">
-          <div className="nxp-logo-mark" aria-hidden="true">
-            <span>NX</span>
-          </div>
-          <div>
-            <div className="nxp-brand-title-row">
-              <span className="nxp-brand-name">NexumPay Checkout</span>
-              <span className="nxp-verified-pill">
-                <span className="nxp-dot" />
-                {configStatus?.mode === 'live'
-                  ? 'Live Gateway Active'
-                  : 'Instant Mobile Money Push'}
-              </span>
-            </div>
-            <p className="nxp-brand-sub">
-              Powered by Araknerd Uganda &bull; MTN Mobile Money &amp; Airtel Money Collections
-            </p>
-          </div>
+          <span className="nxp-brand-name">CATALOGPLUS SUBSCRIPTION PAYMENT</span>
         </div>
 
         <div className="nxp-topbar-actions">
-          {isModal && (
-            <button
-              type="button"
-              className="nxp-open-page-link"
-              onClick={() => {
-                if (onClose) onClose();
-                navigateTo(`/checkout?plan=${selectedPlanId}&cycle=${billingCycle}`);
-              }}
-              title="Open in full checkout page"
-            >
-              Full Page View &nearr;
-            </button>
-          )}
           {isModal && onClose && (
             <button
               type="button"
               className="nxp-close-btn"
+              style={{ borderRadius: 0 }}
               onClick={onClose}
               aria-label="Close checkout"
             >
@@ -1015,7 +987,7 @@ export default function NexumPayCheckoutModal({
                 </button>
 
                 <div className="nxp-security-foot">
-                  <span>&#128274; Encrypted API Token Exchange &bull; Powered by NexumPay Uganda</span>
+                  <span>Powered by NexumPay Uganda</span>
                 </div>
               </div>
             </form>
