@@ -29,17 +29,17 @@ const PRICING_PLANS = [
     ],
   },
   {
-    id: 'starter',
-    name: 'Starter',
+    id: 'business',
+    name: 'Business',
     badge: 'Essential Suite',
     badgeType: 'neutral',
     tagline: 'Core POS and stock control for small shops and startups.',
-    monthlyPrice: 'UGX 1,000',
-    annualPrice: 'UGX 1,000',
+    monthlyPrice: 'UGX 30,000',
+    annualPrice: 'UGX 300,000',
     period: '/ month',
     featured: false,
     ctaText: 'Subscribe with NexumPay',
-    ctaHref: '/checkout?plan=starter',
+    ctaHref: '/checkout?plan=business',
     btnVariant: 'sp-btn-secondary',
     features: [
       'Up to 200 products',
@@ -53,43 +53,43 @@ const PRICING_PLANS = [
     ],
   },
   {
-    id: 'business',
-    name: 'Business',
+    id: 'business_plus',
+    name: 'Business Plus',
     badge: 'Growing Teams',
     badgeType: 'neutral',
     tagline: 'For growing stores managing customers, suppliers, and documents.',
-    monthlyPrice: 'UGX 2,000',
-    annualPrice: 'UGX 2,000',
+    monthlyPrice: 'UGX 50,000',
+    annualPrice: 'UGX 500,000',
     period: '/ month',
     featured: false,
-    ctaText: 'Start Business Plan',
-    ctaHref: '/checkout?plan=business',
+    ctaText: 'Start Business Plus',
+    ctaHref: '/checkout?plan=business_plus',
     btnVariant: 'sp-btn-secondary',
     features: [
       'Up to 1,000 products',
-      'All features in Starter',
+      'All features in Business',
       'Customers',
       'Suppliers',
       'Documents (Invoices & Quotations)',
     ],
   },
   {
-    id: 'business_plus',
-    name: 'Business Plus (B+)',
+    id: 'business_max',
+    name: 'Business Max',
     badge: 'Most Popular',
     badgeType: 'popular',
     tagline: 'Unlimited catalog and users plus complete AI-powered insights.',
-    monthlyPrice: 'UGX 3,000',
-    annualPrice: 'UGX 3,000',
+    monthlyPrice: 'UGX 100,000',
+    annualPrice: 'UGX 1,000,000',
     period: '/ month',
     featured: true,
-    ctaText: 'Start Business Plus',
-    ctaHref: '/checkout?plan=business_plus',
+    ctaText: 'Start Business Max',
+    ctaHref: '/checkout?plan=business_max',
     btnVariant: 'sp-btn-primary',
     features: [
       'Unlimited products',
       'Unlimited users',
-      'All features in Business',
+      'All features in Business Plus',
       'AI Assistant',
     ],
   },
@@ -125,7 +125,7 @@ export default function PricingSection() {
   const topPlans = PRICING_PLANS.filter((plan) => plan.id !== 'enterprise');
 
   const handleSelectPlan = (plan) => {
-    if (plan.id === 'starter' || plan.id === 'business' || plan.id === 'business_plus') {
+    if (plan.id === 'business' || plan.id === 'business_plus' || plan.id === 'business_max') {
       setCheckoutPlan(plan.id);
     }
   };
@@ -163,17 +163,18 @@ export default function PricingSection() {
                 onClick={() => setBillingCycle('annual')}
               >
                 <span>Annual Billing</span>
-                <span className="sp-save-badge">Save 18%</span>
+                <span className="sp-save-badge">Save 16%</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* 4 Cards in 1 Row (swipeable sideways on mobile): Free | Starter | Business | Business Plus (B+) */}
+        {/* 4 Cards in 1 Row (swipeable sideways on mobile): Free | Business | Business Plus | Business Max */}
         <div className="sp-landing-pricing-grid" role="list" aria-label="Subscription Plans">
           {topPlans.map((plan, index) => {
             const displayPrice = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
-            const isPayable = plan.id === 'starter' || plan.id === 'business' || plan.id === 'business_plus';
+            const isPayable = plan.id === 'business' || plan.id === 'business_plus' || plan.id === 'business_max';
+            const displayPeriod = plan.id === 'free' ? plan.period : billingCycle === 'annual' ? '/ year' : '/ month';
 
             return (
               <div
@@ -196,7 +197,7 @@ export default function PricingSection() {
                 <div className="sp-plan-price-wrap">
                   <div className="sp-plan-price-row">
                     <span className="sp-plan-price">{displayPrice}</span>
-                    <span className="sp-plan-period">{plan.period}</span>
+                    <span className="sp-plan-period">{displayPeriod}</span>
                   </div>
                   {billingCycle === 'annual' && plan.id !== 'free' && (
                     <div className="sp-plan-billing-note">Billed annually via NexumPay</div>
@@ -321,7 +322,7 @@ export default function PricingSection() {
       <NexumPayCheckoutModal
         isOpen={Boolean(checkoutPlan)}
         isModal={true}
-        initialPlanId={checkoutPlan || 'starter'}
+        initialPlanId={checkoutPlan || 'business'}
         initialBillingCycle={billingCycle}
         onClose={() => setCheckoutPlan(null)}
       />

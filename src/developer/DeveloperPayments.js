@@ -267,7 +267,7 @@ export default function DeveloperPayments({ token, onNotify, initialStatus = 'fa
                       <div style={{ fontSize: '11px', color: '#94a3b8', fontFamily: 'monospace' }}>{tx.client_ref || tx.reference_id}</div>
                     </td>
                     <td style={{ padding: '12px 14px' }}>
-                      <Badge variant={statusBadgeVariant(tx.status_category)}>
+                      <Badge variant={statusBadgeVariant(tx.status_category)} style={{ borderRadius: 0 }}>
                         {tx.status}
                       </Badge>
                     </td>
@@ -332,7 +332,7 @@ export default function DeveloperPayments({ token, onNotify, initialStatus = 'fa
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px', color: '#1e293b' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '10px', borderBottom: '1px solid #e2e8f0' }}>
               <span style={{ fontWeight: 700 }}>{inspectPayment.gateway_label} ({inspectPayment.network})</span>
-              <Badge variant={statusBadgeVariant(inspectPayment.status_category)}>{inspectPayment.status}</Badge>
+              <Badge variant={statusBadgeVariant(inspectPayment.status_category)} style={{ borderRadius: 0 }}>{inspectPayment.status}</Badge>
             </div>
             <div><strong>Customer:</strong> {inspectPayment.customer_name} ({inspectPayment.customer_email || '—'})</div>
             <div><strong>Business / Tenant:</strong> {inspectPayment.business_name || inspectPayment.tenant_name || '—'}</div>

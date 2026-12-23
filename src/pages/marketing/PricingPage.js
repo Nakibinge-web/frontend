@@ -35,16 +35,16 @@ export const PLANS = [
     ],
   },
   {
-    id: 'starter',
-    name: 'Starter',
+    id: 'business',
+    name: 'Business',
     badge: 'Essential Suite',
     tagline: 'Core inventory and point-of-sale operations for small shops and startups.',
-    monthlyPrice: 'UGX 1,000',
-    annualPrice: 'UGX 1,000',
+    monthlyPrice: 'UGX 30,000',
+    annualPrice: 'UGX 300,000',
     period: '/ month',
     featured: false,
-    ctaText: 'Start with Starter',
-    ctaHref: '/checkout?plan=starter',
+    ctaText: 'Start with Business',
+    ctaHref: '/checkout?plan=business',
     features: [
       'Up to 200 products',
       '10 users (1 owner and 9 other users)',
@@ -57,40 +57,40 @@ export const PLANS = [
     ],
   },
   {
-    id: 'business',
-    name: 'Business',
+    id: 'business_plus',
+    name: 'Business Plus',
     badge: 'Growing Teams',
     tagline: 'For growing retail stores managing customers, suppliers, and official documents.',
-    monthlyPrice: 'UGX 2,000',
-    annualPrice: 'UGX 2,000',
+    monthlyPrice: 'UGX 50,000',
+    annualPrice: 'UGX 500,000',
     period: '/ month',
     featured: false,
-    ctaText: 'Get Started with Business',
-    ctaHref: '/checkout?plan=business',
+    ctaText: 'Get Business Plus',
+    ctaHref: '/checkout?plan=business_plus',
     features: [
       'Up to 1,000 products',
       'Up to 10 staff accounts',
-      'All features in Starter',
+      'All features in Business',
       'Customers',
       'Suppliers',
       'Documents (Invoices and Quotations)',
     ],
   },
   {
-    id: 'business_plus',
-    name: 'Business Plus (B+)',
+    id: 'business_max',
+    name: 'Business Max',
     badge: 'Recommended',
     tagline: 'Unrestricted products, users, and complete AI-powered store intelligence.',
-    monthlyPrice: 'UGX 3,000',
-    annualPrice: 'UGX 3,000',
+    monthlyPrice: 'UGX 100,000',
+    annualPrice: 'UGX 1,000,000',
     period: '/ month',
     featured: true,
-    ctaText: 'Get Business Plus (B+)',
-    ctaHref: '/checkout?plan=business_plus',
+    ctaText: 'Get Business Max',
+    ctaHref: '/checkout?plan=business_max',
     features: [
       'Unlimited products',
       'Unlimited users',
-      'All features in Business',
+      'All features in Business Plus',
       'AI Assistant',
     ],
   },
@@ -192,7 +192,7 @@ export default function PricingPage() {
             <div className="sp-pricing-billing-wrap" data-aos="fade-up" data-aos-delay="100">
               <div className="sp-pricing-billing-box" role="group" aria-label="Billing frequency selection">
                 <div className="sp-pricing-billing-banner">
-                  Save 15% on Annual Billing
+                  Save 16% on Annual Billing
                 </div>
                 <div className="sp-pricing-billing-options">
                   <button
@@ -220,9 +220,17 @@ export default function PricingPage() {
               {topPlans.map((plan, index) => {
                 const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
                 const isPayablePlan =
-                  plan.id === 'starter' ||
                   plan.id === 'business' ||
-                  plan.id === 'business_plus';
+                  plan.id === 'business_plus' ||
+                  plan.id === 'business_max';
+                const displayPeriod =
+                  price === 'Custom'
+                    ? ''
+                    : plan.id === 'free'
+                      ? plan.period
+                      : billingCycle === 'annual'
+                        ? '/ year'
+                        : '/ month';
 
                 return (
                   <div
@@ -246,7 +254,7 @@ export default function PricingPage() {
 
                     <div className="sp-doc-pricing-box">
                       <span className="sp-doc-price">{price}</span>
-                      <span className="sp-doc-period">{price === 'Custom' ? '' : plan.period}</span>
+                      <span className="sp-doc-period">{displayPeriod}</span>
                     </div>
 
                     <div className="sp-doc-specs-label">Includes System Capabilities</div>
@@ -367,7 +375,7 @@ export default function PricingPage() {
       <NexumPayCheckoutModal
         isOpen={Boolean(checkoutPlan)}
         isModal={true}
-        initialPlanId={checkoutPlan || 'starter'}
+        initialPlanId={checkoutPlan || 'business'}
         initialBillingCycle={billingCycle}
         onClose={() => setCheckoutPlan(null)}
       />

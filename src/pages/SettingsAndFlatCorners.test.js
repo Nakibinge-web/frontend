@@ -577,15 +577,22 @@ describe('Flat corners across Categories, Suppliers, User Control, and 5-Card Sy
 
     expectFlat(screen.getByTestId('settings-current-tier-badge'));
     expectFlat(screen.getByTestId('settings-remaining-days'));
-    expectFlat(screen.getByTestId('settings-plan-card-starter'));
     expectFlat(screen.getByTestId('settings-plan-card-business'));
     expectFlat(screen.getByTestId('settings-plan-card-business_plus'));
+    expectFlat(screen.getByTestId('settings-plan-card-business_max'));
 
     const cycleButtons = screen.getByTestId('settings-billing-cycle-toggle').querySelectorAll('button');
     expect(cycleButtons).toHaveLength(2);
     cycleButtons.forEach((btn) => expectFlat(btn));
+    expect(cycleButtons[1].textContent).toContain('Save 16%');
+    expect(subView).toHaveTextContent('UGX 30,000');
+    expect(subView).toHaveTextContent('UGX 50,000');
+    expect(subView).toHaveTextContent('UGX 100,000');
     fireEvent.click(cycleButtons[1]);
     expect(subView).toHaveTextContent('/ year');
+    expect(subView).toHaveTextContent('UGX 300,000');
+    expect(subView).toHaveTextContent('UGX 500,000');
+    expect(subView).toHaveTextContent('UGX 1,000,000');
 
     // 6. Verify mobile responsive media query rules exist in index.css
     const currentDir = path.dirname(fileURLToPath(import.meta.url));

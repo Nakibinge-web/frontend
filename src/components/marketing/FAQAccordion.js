@@ -13,7 +13,7 @@ export const UGANDA_AEO_FAQS = [
   },
   {
     q: 'Can I pay for Catalog Plus using MTN Mobile Money or Airtel Money in UGX?',
-    a: 'Yes. Every new business starts with a full-featured 30-day free trial at UGX 0 with no credit card required. Paid plans start at UGX 1,000 per month and can be paid directly in Uganda Shillings using MTN Mobile Money or Airtel Money through NexumPay.',
+    a: 'Yes. Every new business starts with a full-featured 30-day free trial at UGX 0 with no credit card required. Paid plans start at UGX 30,000 per month (or UGX 300,000 annually — save 16%) and can be paid directly in Uganda Shillings using MTN Mobile Money or Airtel Money through NexumPay.',
   },
   {
     q: 'What types of businesses in Uganda use Catalog Plus?',
@@ -65,7 +65,7 @@ export const DEFAULT_FAQS = [
   },
   {
     q: 'Can I change my subscription plan as my business expands?',
-    a: 'Yes. You can switch between Starter and Business tiers or upgrade to custom Enterprise setups anytime as your item catalog and team size grow.',
+    a: 'Yes. You can switch between Business, Business Plus, and Business Max tiers or upgrade to custom Enterprise setups anytime as your item catalog and team size grow.',
   },
 ];
 

@@ -11,26 +11,26 @@ const PLAN_PREVIEWS = {
   Free: {
     max_users: 'Unlimited',
     max_products: 500,
-    price: '0.00 UGX (30 Days)',
+    price: 'UGX 0 (30 Days)',
     modules: 'All Modules enabled for first 30 days',
-  },
-  Starter: {
-    max_users: 10,
-    max_products: 200,
-    price: '1,000 UGX / mo',
-    modules: 'POS, Products, Categories, Sales, Purchases, Stock Movements & Reports (Customers, Suppliers, Documents & AI disabled)',
   },
   Business: {
     max_users: 10,
-    max_products: 1000,
-    price: '2,000 UGX / mo',
-    modules: 'All Starter modules + Customers, Suppliers, Invoices & Quotations (AI Assistant disabled)',
+    max_products: 200,
+    price: 'UGX 30,000 / mo • UGX 300,000 / yr',
+    modules: 'POS, Products, Categories, Sales, Purchases, Stock Movements & Reports (Customers, Suppliers, Documents & AI disabled)',
   },
   'Business Plus': {
+    max_users: 10,
+    max_products: 1000,
+    price: 'UGX 50,000 / mo • UGX 500,000 / yr',
+    modules: 'All Business modules + Customers, Suppliers, Invoices & Quotations (AI Assistant disabled)',
+  },
+  'Business Max': {
     max_users: 'Unlimited',
     max_products: 'Unlimited',
-    price: '3,000 UGX / mo',
-    modules: 'All Business modules + AI Assistant enabled',
+    price: 'UGX 100,000 / mo • UGX 1,000,000 / yr',
+    modules: 'All Business Plus modules + AI Assistant enabled',
   },
 };
 
@@ -139,7 +139,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
 
   const handleOpenPlanChange = (sub) => {
     setPlanSub(sub);
-    setSelectedPlan(sub.plan_name || 'Professional');
+    setSelectedPlan(PLAN_PREVIEWS[sub.plan_name] ? sub.plan_name : 'Business');
     setBillingCycle(sub.billing_cycle || 'monthly');
     setIsComplimentary(!!sub.is_complimentary);
     setPlanReason('');
@@ -213,13 +213,14 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         <div style={{ flex: '1 1 240px', minWidth: '200px' }}>
           <input
             type="text"
+            data-testid="dev-subs-search"
             placeholder="Search by tenant name or notes..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{
               width: '100%',
               padding: '8px 12px',
-              borderRadius: '6px',
+              borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
               boxSizing: 'border-box',
@@ -230,24 +231,28 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         {/* Plan Filter */}
         <div style={{ width: '165px' }}>
           <select
+            aria-label="Filter subscriptions by plan"
+            data-testid="dev-subs-plan-filter"
             value={planFilter}
             onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
             style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Plans</option>
             <option value="Free">Free</option>
-            <option value="Starter">Starter</option>
             <option value="Business">Business</option>
             <option value="Business Plus">Business Plus</option>
+            <option value="Business Max">Business Max</option>
           </select>
         </div>
 
         {/* Status Filter */}
         <div style={{ width: '160px' }}>
           <select
+            aria-label="Filter subscriptions by status"
+            data-testid="dev-subs-status-filter"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Statuses</option>
             <option value="active">Active</option>
@@ -332,13 +337,25 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                         <div style={{ fontSize: '12px', color: '#64748b' }}>{sub.tenant?.email || `ID: ${sub.tenant_id}`}</div>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant="primary">{sub.plan_name}</Badge>
+                        <Badge
+                          variant={sub.plan_name === 'Business Max' ? 'success' : sub.plan_name === 'Business Plus' ? 'primary' : sub.plan_name === 'Business' ? 'info' : 'neutral'}
+                          data-testid={`dev-sub-plan-${sub.id}`}
+                          style={{ borderRadius: 0 }}
+                        >
+                          {sub.plan_name}
+                        </Badge>
                         {sub.is_complimentary && (
                           <span style={{ marginLeft: '6px', fontSize: '11px', color: '#10b981', fontWeight: 600 }}>[Complimentary]</span>
                         )}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={statusVariant}>{displayStatus}</Badge>
+                        <Badge
+                          variant={statusVariant}
+                          data-testid={`dev-sub-status-${sub.id}`}
+                          style={{ borderRadius: 0 }}
+                        >
+                          {displayStatus}
+                        </Badge>
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '12.5px', color: '#475569' }}>
                         <span>{sub.max_users ? `${sub.max_users} users` : 'Unlimited users'}</span> • <span>{sub.max_products ? `${sub.max_products.toLocaleString()} products` : 'Unlimited products'}</span>
@@ -354,8 +371,14 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                       <td style={{ padding: '12px 16px', fontSize: '12.5px', color: isExpiringSoon ? '#b91c1c' : '#475569' }}>
                         <div>{sub.expires_at ? formatDate(sub.expires_at, 'Lifetime') : 'Lifetime'}</div>
                         {remainingDays !== null && (
-                          <div style={{ fontSize: '11.5px', fontWeight: 600, color: remainingDays === 0 ? '#dc2626' : (isExpiringSoon ? '#d97706' : '#16a34a') }}>
-                            {remainingDays === 0 ? 'Expired' : `${remainingDays} ${remainingDays === 1 ? 'day' : 'days'} left`}
+                          <div style={{ marginTop: '4px' }}>
+                            <Badge
+                              variant={remainingDays === 0 ? 'danger' : (isExpiringSoon ? 'warning' : 'success')}
+                              data-testid={`dev-sub-days-${sub.id}`}
+                              style={{ borderRadius: 0 }}
+                            >
+                              {remainingDays === 0 ? 'Expired' : `${remainingDays} ${remainingDays === 1 ? 'day' : 'days'} left`}
+                            </Badge>
                           </div>
                         )}
                       </td>
@@ -412,14 +435,14 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
             {/* Summary Banner */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', padding: '14px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', padding: '14px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Plan</span>
                 <div style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>{inspectSub.plan_name}</div>
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Status</span>
-                <div><Badge variant={inspectSub.status === 'active' ? 'success' : 'warning'}>{inspectSub.status}</Badge></div>
+                <div><Badge variant={inspectSub.status === 'active' ? 'success' : 'warning'} style={{ borderRadius: 0 }}>{inspectSub.status}</Badge></div>
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Users Quota</span>
@@ -451,7 +474,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                       key={item.id}
                       style={{
                         padding: '10px 14px',
-                        borderRadius: '6px',
+                        borderRadius: 0,
                         border: '1px solid #f1f5f9',
                         backgroundColor: '#ffffff',
                         fontSize: '12.5px',
@@ -462,7 +485,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <Badge variant="primary">{item.event_type}</Badge>
+                          <Badge variant="primary" style={{ borderRadius: 0 }}>{item.event_type}</Badge>
                           <span style={{ fontWeight: 600, color: '#0f172a' }}>
                             {item.from_plan && item.to_plan ? `${item.from_plan} → ${item.to_plan}` : item.to_plan}
                           </span>
@@ -498,7 +521,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {extendError && (
-              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '13px' }}>
+              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: '13px' }}>
                 {extendError}
               </div>
             )}
@@ -528,7 +551,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                 max="365"
                 value={extendDays}
                 onChange={(e) => setExtendDays(parseInt(e.target.value, 10) || 1)}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
               />
             </div>
 
@@ -541,7 +564,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                 placeholder="Reason for extension (e.g. Sales onboarding assistance, customer request)..."
                 value={extendReason}
                 onChange={(e) => setExtendReason(e.target.value)}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
               />
             </div>
 
@@ -567,7 +590,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {planError && (
-              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '13px' }}>
+              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: '13px' }}>
                 {planError}
               </div>
             )}
@@ -583,7 +606,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                     onClick={() => setSelectedPlan(pName)}
                     style={{
                       padding: '12px',
-                      borderRadius: '8px',
+                      borderRadius: 0,
                       border: `2px solid ${selectedPlan === pName ? '#4f46e5' : '#e2e8f0'}`,
                       backgroundColor: selectedPlan === pName ? '#eef2ff' : '#ffffff',
                       cursor: 'pointer',
@@ -602,7 +625,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
             </div>
 
             {/* Plan Preview & Entitlement Details */}
-            <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12.5px' }}>
+            <div style={{ padding: '12px', borderRadius: 0, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '12.5px' }}>
               <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: '4px' }}>
                 Target Entitlements: {selectedPlan}
               </div>
@@ -621,10 +644,10 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                 <select
                   value={billingCycle}
                   onChange={(e) => setBillingCycle(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
                 >
                   <option value="monthly">Monthly</option>
-                  <option value="yearly">Yearly</option>
+                  <option value="yearly">Yearly (Save 16%)</option>
                 </select>
               </div>
 
@@ -649,7 +672,7 @@ export default function DeveloperSubscriptions({ user, token, onNotify, onNaviga
                 placeholder="Reason for change..."
                 value={planReason}
                 onChange={(e) => setPlanReason(e.target.value)}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
               />
             </div>
 

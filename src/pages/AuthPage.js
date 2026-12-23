@@ -882,11 +882,11 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
               isOpen={renewalCheckoutOpen}
               isModal={true}
               initialPlanId={
-                (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business_plus'
-                  ? 'business_plus'
-                  : (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business'
-                    ? 'business'
-                    : 'starter'
+                (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business_max'
+                  ? 'business_max'
+                  : (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business_plus'
+                    ? 'business_plus'
+                    : 'business'
               }
               prefillCustomer={{
                 name: (expiredSubscription || renewalPrefill)?.tenant?.name || '',

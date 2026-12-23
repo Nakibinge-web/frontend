@@ -105,14 +105,14 @@ function getSubscriptionBadge(tenant) {
   const status = (tenant.subscription_status || '').toLowerCase().trim();
 
   const planTitle =
-    plan === 'business_plus' || plan === 'business plus' || plan === 'b+'
+    plan === 'business_max' || plan === 'business max' || plan === 'bmax'
+      ? 'Business Max'
+      : plan === 'business_plus' || plan === 'business plus' || plan === 'b+'
       ? 'Business Plus'
-      : plan === 'business'
+      : plan === 'business' || plan === 'starter'
       ? 'Business'
       : plan === 'enterprise'
       ? 'Enterprise'
-      : plan === 'starter'
-      ? 'Starter'
       : plan === 'free' || plan === 'trial' || plan === 'free_trial' || plan === 'free trial' || status === 'trial' || status === 'trialing'
       ? 'Free'
       : 'Free';

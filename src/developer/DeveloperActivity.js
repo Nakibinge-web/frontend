@@ -95,19 +95,21 @@ export default function DeveloperActivity({ user, token, onNotify }) {
         <div style={{ flex: '1 1 220px', minWidth: '180px' }}>
           <input
             type="text"
+            data-testid="dev-activity-search"
             placeholder="Search description, event, or correlation ID..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box' }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box' }}
           />
         </div>
 
         {/* Severity Filter */}
         <div style={{ width: '130px' }}>
           <select
+            data-testid="dev-activity-severity-filter"
             value={severityFilter}
             onChange={(e) => { setSeverityFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Severities</option>
             <option value="info">Info</option>
@@ -120,9 +122,10 @@ export default function DeveloperActivity({ user, token, onNotify }) {
         {/* Outcome Filter */}
         <div style={{ width: '130px' }}>
           <select
+            data-testid="dev-activity-outcome-filter"
             value={outcomeFilter}
             onChange={(e) => { setOutcomeFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Outcomes</option>
             <option value="success">Success</option>
@@ -183,7 +186,7 @@ export default function DeveloperActivity({ user, token, onNotify }) {
                     }}
                   >
                     <td style={{ padding: '12px 16px' }}>
-                      <Badge variant={getSeverityBadge(a.severity)}>{a.severity}</Badge>
+                      <Badge variant={getSeverityBadge(a.severity)} style={{ borderRadius: 0 }}>{a.severity}</Badge>
                     </td>
                     <td style={{ padding: '12px 16px', fontWeight: 600, color: '#0f172a' }}>
                       {a.event}
@@ -252,10 +255,10 @@ export default function DeveloperActivity({ user, token, onNotify }) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Header banner */}
-            <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ padding: '14px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{selectedItem.description}</span>
-                <Badge variant={getSeverityBadge(selectedItem.severity)}>{selectedItem.severity}</Badge>
+                <Badge variant={getSeverityBadge(selectedItem.severity)} style={{ borderRadius: 0 }}>{selectedItem.severity}</Badge>
               </div>
               <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>
                 Outcome: <strong style={{ color: selectedItem.outcome === 'success' ? '#16a34a' : '#dc2626' }}>{selectedItem.outcome}</strong> • Logged {formatDateTime(selectedItem.created_at)}
@@ -271,7 +274,7 @@ export default function DeveloperActivity({ user, token, onNotify }) {
                 backgroundColor: '#0f172a',
                 color: '#f8fafc',
                 padding: '14px',
-                borderRadius: '8px',
+                borderRadius: 0,
                 fontSize: '12px',
                 fontFamily: "'DM Mono', monospace",
                 overflowX: 'auto',
@@ -284,11 +287,11 @@ export default function DeveloperActivity({ user, token, onNotify }) {
 
             {/* Association Details */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', fontSize: '12.5px' }}>
-              <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+              <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                 <span style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>Actor</span>
                 <div style={{ fontWeight: 600, color: '#0f172a' }}>{selectedItem.actor?.name || 'System'}</div>
               </div>
-              <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+              <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                 <span style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>Tenant</span>
                 <div style={{ fontWeight: 600, color: '#0f172a' }}>{selectedItem.tenant?.name || 'Platform-wide'}</div>
               </div>

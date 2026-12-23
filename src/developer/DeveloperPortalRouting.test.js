@@ -7,7 +7,14 @@ import DeveloperDashboard from './DeveloperDashboard';
 import DeveloperSubscriptions from './DeveloperSubscriptions';
 import DeveloperPayments from './DeveloperPayments';
 import DeveloperTenants from './DeveloperTenants';
+import DeveloperTelemetry from './DeveloperTelemetry';
+import DeveloperActivity from './DeveloperActivity';
 import { can, isDeveloper, PERMISSIONS } from './developerPermissions';
+
+function expectFlatCorners(el) {
+  expect(el).toBeTruthy();
+  expect(['0', '0px']).toContain(el.style.borderRadius);
+}
 
 const ACTIVE_TENANT = {
   id: 1,
@@ -176,12 +183,12 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
                 {
                   id: 1,
                   tenant_id: 5,
-                  plan_name: 'Business',
+                  plan_name: 'Business Plus',
                   status: 'active',
                   effective_status: 'active',
                   max_users: 10,
-                  max_products: 10000,
-                  price: '2000.00',
+                  max_products: 1000,
+                  price: '50000.00',
                   currency: 'UGX',
                   billing_cycle: 'monthly',
                   expires_at: '2099-01-01T00:00:00.000Z',
@@ -206,7 +213,7 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
                   name: 'NK phones',
                   email: 'nakibingecollins1@gmail.com',
                   status: 'active',
-                  plan_name: 'Starter',
+                  plan_name: 'Business',
                   subscription_status: 'active',
                   subscription_expires_at: '2099-01-01T00:00:00.000Z',
                   remaining_days: 13,
@@ -231,7 +238,7 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
                   name: 'KAMPALA TECH HUB',
                   email: 'tech@kampala.ug',
                   status: 'active',
-                  plan_name: 'Business Plus',
+                  plan_name: 'Business Max',
                   subscription_status: 'active',
                   subscription_expires_at: '2099-01-01T00:00:00.000Z',
                   remaining_days: 28,
@@ -261,9 +268,18 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     );
     expect(await screen.findByText('ZZIWA AND SONS BEDDINGS')).toBeInTheDocument();
     expect(screen.getByText('23 days left')).toBeInTheDocument();
+    // Flat corners on subscription search, filters, plan, status, and remaining days
+    expectFlatCorners(screen.getByTestId('dev-subs-search'));
+    expectFlatCorners(screen.getByTestId('dev-subs-plan-filter'));
+    expectFlatCorners(screen.getByTestId('dev-subs-status-filter'));
+    expectFlatCorners(screen.getByTestId('dev-sub-plan-1'));
+    expectFlatCorners(screen.getByTestId('dev-sub-status-1'));
+    expectFlatCorners(screen.getByTestId('dev-sub-days-1'));
+    const subPlanOptions = Array.from(screen.getByTestId('dev-subs-plan-filter').querySelectorAll('option')).map((o) => o.textContent);
+    expect(subPlanOptions).toEqual(['All Plans', 'Free', 'Business', 'Business Plus', 'Business Max']);
     subView.unmount();
 
-    render(<DeveloperTenants user={devUser} token="tok" onNotify={vi.fn()} />);
+    const tenantsView = render(<DeveloperTenants user={devUser} token="tok" onNotify={vi.fn()} />);
     expect(await screen.findByText('NK phones')).toBeInTheDocument();
     expect(screen.getByText('13 days left')).toBeInTheDocument();
 
@@ -275,13 +291,37 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     expect(mirembeRow.textContent).toContain('30 days left');
 
     const techRow = screen.getByTestId('dev-tenant-row-3');
-    expect(techRow.textContent).toContain('Business Plus');
+    expect(techRow.textContent).toContain('Business Max');
     expect(techRow.textContent).toContain('28 days left');
 
     // Plan filter exposes the 4 canonical plans
     const planSelect = screen.getByLabelText('Filter by plan');
     const optionLabels = Array.from(planSelect.querySelectorAll('option')).map((o) => o.textContent);
-    expect(optionLabels).toEqual(['All Plans', 'Free', 'Starter', 'Business', 'Business Plus']);
+    expect(optionLabels).toEqual(['All Plans', 'Free', 'Business', 'Business Plus', 'Business Max']);
+
+    // Flat corners on tenant search, filters, status, plan, and remaining days columns
+    expectFlatCorners(screen.getByTestId('dev-tenants-search'));
+    expectFlatCorners(screen.getByTestId('dev-tenants-status-filter'));
+    expectFlatCorners(planSelect);
+    expectFlatCorners(screen.getByTestId('dev-tenants-date-from'));
+    expectFlatCorners(screen.getByTestId('dev-tenants-date-to'));
+    expectFlatCorners(screen.getByTestId('dev-tenant-status-1'));
+    expectFlatCorners(screen.getByTestId('dev-tenant-plan-1'));
+    expectFlatCorners(screen.getByTestId('dev-tenant-days-1'));
+    tenantsView.unmount();
+
+    // Flat corners on Telemetry & Activity search and filters
+    const telemetryView = render(<DeveloperTelemetry user={devUser} token="tok" onNotify={vi.fn()} />);
+    expectFlatCorners(screen.getByTestId('dev-telemetry-search'));
+    expectFlatCorners(screen.getByTestId('dev-telemetry-method-filter'));
+    expectFlatCorners(screen.getByTestId('dev-telemetry-status-filter'));
+    telemetryView.unmount();
+
+    const activityView = render(<DeveloperActivity user={devUser} token="tok" onNotify={vi.fn()} />);
+    expectFlatCorners(screen.getByTestId('dev-activity-search'));
+    expectFlatCorners(screen.getByTestId('dev-activity-severity-filter'));
+    expectFlatCorners(screen.getByTestId('dev-activity-outcome-filter'));
+    activityView.unmount();
   });
 
   test('DeveloperDashboard and DeveloperPayments display failed customer payment attempts with failure reasons', async () => {

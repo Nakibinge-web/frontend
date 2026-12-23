@@ -83,7 +83,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
       </div>
 
       {error && (
-        <div style={{ padding: '14px 18px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', color: '#991b1b', fontSize: '13.5px' }}>
+        <div style={{ padding: '14px 18px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#991b1b', fontSize: '13.5px' }}>
           <strong>Error loading dashboard:</strong> {error}
         </div>
       )}
@@ -94,7 +94,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={statLabelStyle}>Total Tenants</span>
-            <Badge variant="primary">Platform</Badge>
+            <Badge variant="primary" style={{ borderRadius: 0 }}>Platform</Badge>
           </div>
           <div style={statNumberStyle}>{loading ? '...' : (stats?.tenants?.total ?? 0)}</div>
           <div style={{ display: 'flex', gap: '12px', marginTop: '12px', fontSize: '12px', color: '#475569' }}>
@@ -120,7 +120,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={statLabelStyle}>Active Subscriptions</span>
-            <Badge variant="success">Billing</Badge>
+            <Badge variant="success" style={{ borderRadius: 0 }}>Billing</Badge>
           </div>
           <div style={statNumberStyle}>{loading ? '...' : (stats?.subscriptions?.active ?? 0)}</div>
           <div style={{ display: 'flex', gap: '10px', marginTop: '12px', fontSize: '12px', color: '#475569', flexWrap: 'wrap' }}>
@@ -150,7 +150,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={statLabelStyle}>Failed Payments</span>
-            <Badge variant={(stats?.payments?.failed ?? 0) > 0 ? 'danger' : 'success'}>
+            <Badge variant={(stats?.payments?.failed ?? 0) > 0 ? 'danger' : 'success'} style={{ borderRadius: 0 }}>
               {(stats?.payments?.failed ?? 0) > 0 ? 'Failed Attempts' : 'None'}
             </Badge>
           </div>
@@ -168,7 +168,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={statLabelStyle}>API Requests (24h)</span>
-            <Badge variant="neutral">Traffic</Badge>
+            <Badge variant="neutral" style={{ borderRadius: 0 }}>Traffic</Badge>
           </div>
           <div style={statNumberStyle}>{loading ? '...' : (stats?.telemetry_24h?.total_requests?.toLocaleString() ?? 0)}</div>
           <div style={{ display: 'flex', gap: '12px', marginTop: '12px', fontSize: '12px', color: '#475569' }}>
@@ -184,7 +184,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <span style={statLabelStyle}>Failed Requests (24h)</span>
-            <Badge variant={stats?.telemetry_24h?.errors > 0 ? 'danger' : 'success'}>
+            <Badge variant={stats?.telemetry_24h?.errors > 0 ? 'danger' : 'success'} style={{ borderRadius: 0 }}>
               {stats?.telemetry_24h?.errors > 0 ? 'Attention' : 'Healthy'}
             </Badge>
           </div>
@@ -313,7 +313,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <Badge variant="danger">{fp.status}</Badge>
+                      <Badge variant="danger" style={{ borderRadius: 0 }}>{fp.status}</Badge>
                       <span style={{ fontWeight: 700, color: '#0f172a' }}>
                         {fp.customer_name || 'Customer'}
                         {fp.business_name ? ` (${fp.business_name})` : ''}
@@ -372,14 +372,14 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     padding: '10px 12px',
-                    borderRadius: '8px',
+                    borderRadius: 0,
                     backgroundColor: '#f8fafc',
                     border: '1px solid #f1f5f9',
                     fontSize: '13px',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', overflow: 'hidden' }}>
-                    <Badge variant={err.status_code >= 500 ? 'danger' : 'warning'}>
+                    <Badge variant={err.status_code >= 500 ? 'danger' : 'warning'} style={{ borderRadius: 0 }}>
                       {err.status_code}
                     </Badge>
                     <span style={{ fontWeight: 600, color: '#334155' }}>{err.method}</span>
@@ -427,7 +427,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
                     display: 'flex',
                     flexDirection: 'column',
                     padding: '10px 12px',
-                    borderRadius: '8px',
+                    borderRadius: 0,
                     backgroundColor: '#f8fafc',
                     border: '1px solid #f1f5f9',
                     fontSize: '13px',
@@ -436,7 +436,7 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Badge variant={act.severity === 'critical' ? 'danger' : act.severity === 'warning' ? 'warning' : 'neutral'}>
+                      <Badge variant={act.severity === 'critical' ? 'danger' : act.severity === 'warning' ? 'warning' : 'neutral'} style={{ borderRadius: 0 }}>
                         {act.severity}
                       </Badge>
                       <span style={{ fontWeight: 600, color: '#0f172a' }}>{act.event}</span>

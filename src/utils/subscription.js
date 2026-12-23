@@ -50,8 +50,8 @@ export const PLAN_ENTITLEMENTS = {
     productLimitMessage: 'Free version only accepts 500 products, upgrade to add more products',
   },
   starter: {
-    key: 'starter',
-    name: 'Starter',
+    key: 'business',
+    name: 'Business',
     maxProducts: 200,
     maxUsers: 10,
     allowedModules: {
@@ -68,11 +68,32 @@ export const PLAN_ENTITLEMENTS = {
       reports: true,
       ai: false,
     },
-    productLimitMessage: 'Starter package only accepts 200 products, upgrade to add more products',
+    productLimitMessage: 'Business package only accepts 200 products, upgrade to add more products',
   },
   business: {
     key: 'business',
     name: 'Business',
+    maxProducts: 200,
+    maxUsers: 10,
+    allowedModules: {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: false,
+      customers: false,
+      sales: true,
+      invoices: false,
+      quotations: false,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: false,
+    },
+    productLimitMessage: 'Business package only accepts 200 products, upgrade to add more products',
+  },
+  business_plus: {
+    key: 'business_plus',
+    name: 'Business Plus',
     maxProducts: 1000,
     maxUsers: 10,
     allowedModules: {
@@ -89,11 +110,11 @@ export const PLAN_ENTITLEMENTS = {
       reports: true,
       ai: false,
     },
-    productLimitMessage: 'Business package only accepts 1000 products, upgrade to add more products',
+    productLimitMessage: 'Business Plus package only accepts 1000 products, upgrade to add more products',
   },
-  business_plus: {
-    key: 'business_plus',
-    name: 'Business Plus (B+)',
+  business_max: {
+    key: 'business_max',
+    name: 'Business Max',
     maxProducts: null,
     maxUsers: null,
     allowedModules: {
@@ -167,8 +188,14 @@ export function normalizePlanKey(rawPlan) {
   if (spaced === 'free' || spaced === 'trial' || spaced === 'free trial' || spaced === 'trialing') {
     return 'free';
   }
+  if (spaced === 'starter' || spaced === 'business') {
+    return 'business';
+  }
   if (spaced === 'business plus' || spaced === 'business plus (b+)' || spaced === 'b+' || spaced === 'business+') {
     return 'business_plus';
+  }
+  if (spaced === 'business max' || spaced === 'business max (bmax)' || spaced === 'bmax' || spaced === 'b max') {
+    return 'business_max';
   }
   if (PLAN_ENTITLEMENTS[clean]) return clean;
   if (PLAN_ENTITLEMENTS[spaced]) return spaced;
@@ -178,11 +205,11 @@ export function normalizePlanKey(rawPlan) {
 export function getPlanDisplayName(tenant) {
   const key = normalizePlanKey(tenant?.plan_limits?.plan_key || tenant?.subscription_plan);
   const status = String(tenant?.subscription_status || '').toLowerCase();
+  if (key === 'business_max') return 'Business Max';
   if (key === 'business_plus') return 'Business Plus';
   if (key === 'business') return 'Business';
   if (key === 'enterprise') return 'Enterprise';
   if (key === 'professional') return 'Professional';
-  if (key === 'starter') return 'Starter';
   if (key === 'free' || (!key && (status === 'trial' || status === 'trialing'))) return 'Free';
   return 'Free';
 }

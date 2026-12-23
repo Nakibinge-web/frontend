@@ -15,7 +15,7 @@ const EXPIRED_TENANT = {
   name: 'Acme Mart',
   email: 'owner@acmemart.test',
   phone: '+256770000111',
-  subscription_plan: 'starter',
+  subscription_plan: 'business',
   subscription_status: 'expired',
   subscription_expires_at: '2025-01-01T00:00:00.000Z',
   is_subscription_expired: true,
@@ -26,7 +26,7 @@ const ACTIVE_TENANT = {
   name: 'Acme Mart',
   email: 'owner@acmemart.test',
   phone: '+256770000111',
-  subscription_plan: 'business',
+  subscription_plan: 'business_plus',
   subscription_status: 'active',
   subscription_expires_at: '2099-01-01T00:00:00.000Z',
   is_subscription_expired: false,
@@ -178,10 +178,10 @@ describe('Subscription expiration enforcement', () => {
     const productCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('/products'));
     expect(productCalls).toHaveLength(0);
 
-    // User subscribes to Starter Plan -> locks disappear and ONLY Starter-plan modules are accessible
-    const starterTenant = {
+    // User subscribes to Business Plan -> locks disappear and ONLY Business-plan modules are accessible
+    const businessTenant = {
       ...ACTIVE_TENANT,
-      subscription_plan: 'starter',
+      subscription_plan: 'business',
       subscription_status: 'active',
       is_subscription_expired: false,
       enabled_modules: {
@@ -203,7 +203,7 @@ describe('Subscription expiration enforcement', () => {
     act(() => {
       window.dispatchEvent(
         new CustomEvent('subscription_updated', {
-          detail: makeOwner(starterTenant),
+          detail: makeOwner(businessTenant),
         })
       );
     });
@@ -212,13 +212,13 @@ describe('Subscription expiration enforcement', () => {
       expect(screen.queryByTestId('settings-expired-banner')).toBeNull();
     });
 
-    // Lock icons removed and Starter plan modules are unlocked
+    // Lock icons removed and Business plan modules are unlocked
     expect(screen.queryByTestId('sidebar-lock-overview')).toBeNull();
     expect(screen.queryByTestId('sidebar-lock-pos')).toBeNull();
     expect(screen.queryByTestId('sidebar-lock-products')).toBeNull();
     expect(screen.getByTestId('sidebar-item-products').getAttribute('data-locked')).toBe('false');
 
-    // Modules NOT in Starter plan (e.g., invoices, suppliers, ai) are not accessible
+    // Modules NOT in Business plan (e.g., invoices, suppliers, ai) are not accessible
     expect(screen.queryByTestId('sidebar-item-invoices')).toBeNull();
     expect(screen.queryByTestId('sidebar-item-suppliers')).toBeNull();
     expect(screen.queryByTestId('sidebar-item-ai')).toBeNull();
@@ -324,40 +324,40 @@ describe('Subscription expiration enforcement', () => {
 
     try {
       const twentyDaysOut = new Date('2026-12-05T12:00:00.000Z').toISOString();
-      const activeStarterTenant = {
+      const activeBusinessTenant = {
         id: 7,
         name: 'Acme Mart',
         email: 'owner@acmemart.test',
-        subscription_plan: 'starter',
+        subscription_plan: 'business',
         subscription_status: 'active',
         subscription_expires_at: twentyDaysOut,
       };
 
-      expect(getRemainingSubscriptionDays(activeStarterTenant)).toBe(20);
+      expect(getRemainingSubscriptionDays(activeBusinessTenant)).toBe(20);
 
       const extendedIso = computeExtendedSubscriptionExpiry(
-        activeStarterTenant,
-        'starter',
+        activeBusinessTenant,
+        'business',
         'monthly'
       );
       expect(extendedIso).toBe('2027-01-04T12:00:00.000Z');
       expect(
         getRemainingSubscriptionDays({
-          ...activeStarterTenant,
+          ...activeBusinessTenant,
           subscription_expires_at: extendedIso,
         })
       ).toBe(50);
 
-      // Switching package does not stack old starter days
+      // Switching package does not stack old business days
       const switchedIso = computeExtendedSubscriptionExpiry(
-        activeStarterTenant,
-        'business',
+        activeBusinessTenant,
+        'business_plus',
         'monthly'
       );
       expect(
         getRemainingSubscriptionDays({
-          ...activeStarterTenant,
-          subscription_plan: 'business',
+          ...activeBusinessTenant,
+          subscription_plan: 'business_plus',
           subscription_expires_at: switchedIso,
         })
       ).toBe(30);
@@ -368,9 +368,9 @@ describe('Subscription expiration enforcement', () => {
         <NexumPayCheckoutModal
           isOpen={true}
           isModal={true}
-          initialPlanId="starter"
+          initialPlanId="business"
           initialBillingCycle="monthly"
-          currentTenant={activeStarterTenant}
+          currentTenant={activeBusinessTenant}
           onClose={vi.fn()}
         />
       );
@@ -383,28 +383,28 @@ describe('Subscription expiration enforcement', () => {
     }
   });
 
-  test('switching from Starter to Business cancels previous plan days and displays plan switch notice', () => {
+  test('switching from Business to Business Plus cancels previous plan days and displays plan switch notice', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
 
     try {
-      const starterTenant = {
+      const businessTenant = {
         id: 8,
         name: 'Startup Shop',
         email: 'owner@startup.ug',
-        subscription_plan: 'Starter Plan',
+        subscription_plan: 'Business Plan',
         subscription_status: 'active',
         subscription_expires_at: new Date('2026-12-05T12:00:00.000Z').toISOString(), // 20 days remaining
       };
 
-      expect(getRemainingSubscriptionDays(starterTenant)).toBe(20);
+      expect(getRemainingSubscriptionDays(businessTenant)).toBe(20);
 
-      // Switching to Business monthly cancels all 20 Starter days -> strictly 30 days left
-      const switchedIso = computeExtendedSubscriptionExpiry(starterTenant, 'business', 'monthly');
+      // Switching to Business Plus monthly cancels all 20 Business days -> strictly 30 days left
+      const switchedIso = computeExtendedSubscriptionExpiry(businessTenant, 'business_plus', 'monthly');
       expect(
         getRemainingSubscriptionDays({
-          ...starterTenant,
-          subscription_plan: 'business',
+          ...businessTenant,
+          subscription_plan: 'business_plus',
           subscription_expires_at: switchedIso,
         })
       ).toBe(30);
@@ -415,9 +415,9 @@ describe('Subscription expiration enforcement', () => {
         <NexumPayCheckoutModal
           isOpen={true}
           isModal={true}
-          initialPlanId="business"
+          initialPlanId="business_plus"
           initialBillingCycle="monthly"
-          currentTenant={starterTenant}
+          currentTenant={businessTenant}
           onClose={vi.fn()}
         />
       );

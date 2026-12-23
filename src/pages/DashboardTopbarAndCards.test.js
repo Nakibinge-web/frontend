@@ -205,11 +205,11 @@ describe('Dashboard topbar and flat card corners', () => {
   });
 
   test('formats remaining days badge with >> across 1-day, multi-day, and expired states', async () => {
-    const starterRender = render(
+    const businessOneDayRender = render(
       <Dashboard
         user={makeUser({
           subscription_status: 'active',
-          subscription_plan: 'starter',
+          subscription_plan: 'business',
           subscription_expires_at: new Date(Date.now() + 20 * 60 * 60 * 1000).toISOString(),
         })}
         token="test-token"
@@ -218,18 +218,18 @@ describe('Dashboard topbar and flat card corners', () => {
       />
     );
 
-    await within(starterRender.container).findByPlaceholderText(/Search products, suppliers, customers/i);
-    const starterPill = starterRender.container.querySelector('.sub-topbar-pill');
-    expectFlatCorners(starterPill);
-    expect(starterPill.textContent).toContain('Starter>>1 day left');
+    await within(businessOneDayRender.container).findByPlaceholderText(/Search products, suppliers, customers/i);
+    const businessOneDayPill = businessOneDayRender.container.querySelector('.sub-topbar-pill');
+    expectFlatCorners(businessOneDayPill);
+    expect(businessOneDayPill.textContent).toContain('Business>>1 day left');
 
     cleanup();
 
-    const businessRender = render(
+    const businessPlusRender = render(
       <Dashboard
         user={makeUser({
           subscription_status: 'active',
-          subscription_plan: 'business',
+          subscription_plan: 'business_plus',
           subscription_expires_at: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000 - 1000).toISOString(),
         })}
         token="test-token"
@@ -238,10 +238,10 @@ describe('Dashboard topbar and flat card corners', () => {
       />
     );
 
-    await within(businessRender.container).findByPlaceholderText(/Search products, suppliers, customers/i);
-    const businessPill = businessRender.container.querySelector('.sub-topbar-pill');
-    expectFlatCorners(businessPill);
-    expect(businessPill.textContent).toMatch(/Business>>\d+\s+days\s+left/);
+    await within(businessPlusRender.container).findByPlaceholderText(/Search products, suppliers, customers/i);
+    const businessPlusPill = businessPlusRender.container.querySelector('.sub-topbar-pill');
+    expectFlatCorners(businessPlusPill);
+    expect(businessPlusPill.textContent).toMatch(/Business Plus>>\d+\s+days\s+left/);
 
     cleanup();
 
@@ -249,7 +249,7 @@ describe('Dashboard topbar and flat card corners', () => {
       <Dashboard
         user={makeUser({
           subscription_status: 'expired',
-          subscription_plan: 'business',
+          subscription_plan: 'business_max',
           subscription_expires_at: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
         })}
         token="test-token"
@@ -258,10 +258,10 @@ describe('Dashboard topbar and flat card corners', () => {
       />
     );
 
-    await expiredRender.findAllByText(/Business>>Expired/i);
+    await expiredRender.findAllByText(/Business Max>>Expired/i);
     const expiredPill = expiredRender.container.querySelector('.sub-topbar-pill');
     expectFlatCorners(expiredPill);
-    expect(expiredPill.textContent).toContain('Business>>Expired');
+    expect(expiredPill.textContent).toContain('Business Max>>Expired');
 
     cleanup();
 

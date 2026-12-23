@@ -14,18 +14,18 @@ const FOUR_PLANS = [
     summary: 'Up to 500 products • Unlimited users • All modules',
   },
   {
-    name: 'Starter',
-    price: 'UGX 1,000 / mo',
+    name: 'Business',
+    price: 'UGX 30,000 / mo • UGX 300,000 / yr',
     summary: 'Up to 200 products • 10 users • Core POS & Stock',
   },
   {
-    name: 'Business',
-    price: 'UGX 2,000 / mo',
+    name: 'Business Plus',
+    price: 'UGX 50,000 / mo • UGX 500,000 / yr',
     summary: 'Up to 1,000 products • 10 users • CRM, Suppliers & Documents',
   },
   {
-    name: 'Business Plus',
-    price: 'UGX 3,000 / mo',
+    name: 'Business Max',
+    price: 'UGX 100,000 / mo • UGX 1,000,000 / yr',
     summary: 'Unlimited products & users • All modules + AI Assistant',
   },
 ];
@@ -43,10 +43,12 @@ function resolveTenantPlanName(tenant) {
   if (!raw || raw === 'free' || raw === 'trial' || raw === 'free trial' || raw === 'trialing') {
     return 'Free';
   }
-  if (raw === 'starter') return 'Starter';
-  if (raw === 'business' || raw === 'professional') return 'Business';
-  if (raw === 'business plus' || raw === 'business plus (b+)' || raw === 'b+' || raw === 'business+' || raw === 'enterprise') {
+  if (raw === 'starter' || raw === 'business') return 'Business';
+  if (raw === 'business plus' || raw === 'business plus (b+)' || raw === 'b+' || raw === 'business+' || raw === 'professional') {
     return 'Business Plus';
+  }
+  if (raw === 'business max' || raw === 'business max (bmax)' || raw === 'bmax' || raw === 'b max' || raw === 'enterprise') {
+    return 'Business Max';
   }
   return 'Free';
 }
@@ -90,9 +92,9 @@ function resolveTenantRemainingDays(tenant) {
 }
 
 function getPlanBadgeVariant(planName) {
-  if (planName === 'Business Plus') return 'success';
-  if (planName === 'Business') return 'primary';
-  if (planName === 'Starter') return 'info';
+  if (planName === 'Business Max') return 'success';
+  if (planName === 'Business Plus') return 'primary';
+  if (planName === 'Business') return 'info';
   return 'neutral';
 }
 
@@ -283,13 +285,14 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         <div style={{ flex: '1 1 240px', minWidth: '200px' }}>
           <input
             type="text"
+            data-testid="dev-tenants-search"
             placeholder="Search by name, email, or TIN..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{
               width: '100%',
               padding: '8px 12px',
-              borderRadius: '6px',
+              borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
               boxSizing: 'border-box',
@@ -300,12 +303,14 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         {/* Status Filter */}
         <div style={{ width: '150px' }}>
           <select
+            aria-label="Filter by status"
+            data-testid="dev-tenants-status-filter"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             style={{
               width: '100%',
               padding: '8px 10px',
-              borderRadius: '6px',
+              borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
               backgroundColor: '#fff',
@@ -322,6 +327,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         <div style={{ width: '165px' }}>
           <select
             aria-label="Filter by plan"
+            data-testid="dev-tenants-plan-filter"
             value={planFilter}
             onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
             style={{
@@ -345,9 +351,10 @@ export default function DeveloperTenants({ user, token, onNotify }) {
           <span style={{ fontSize: '12px', color: '#64748b' }}>From:</span>
           <input
             type="date"
+            data-testid="dev-tenants-date-from"
             value={dateFrom}
             onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-            style={{ padding: '7px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+            style={{ padding: '7px 8px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '12.5px' }}
           />
         </div>
 
@@ -356,9 +363,10 @@ export default function DeveloperTenants({ user, token, onNotify }) {
           <span style={{ fontSize: '12px', color: '#64748b' }}>To:</span>
           <input
             type="date"
+            data-testid="dev-tenants-date-to"
             value={dateTo}
             onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-            style={{ padding: '7px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+            style={{ padding: '7px 8px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '12.5px' }}
           />
         </div>
 
@@ -440,19 +448,39 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                         <div style={{ fontSize: '12px', color: '#64748b' }}>{t.email || t.phone || 'No direct email'}</div>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={statusVariant}>{t.status || 'active'}</Badge>
+                        <Badge
+                          variant={statusVariant}
+                          data-testid={`dev-tenant-status-${t.id}`}
+                          style={{ borderRadius: 0 }}
+                        >
+                          {t.status || 'active'}
+                        </Badge>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={getPlanBadgeVariant(planName)}>
+                        <Badge
+                          variant={getPlanBadgeVariant(planName)}
+                          data-testid={`dev-tenant-plan-${t.id}`}
+                          style={{ borderRadius: 0 }}
+                        >
                           {planName}
                         </Badge>
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '12.5px' }}>
                         {remainingDays <= 0 ? (
-                          <Badge variant="danger">Expired (0 days)</Badge>
+                          <Badge
+                            variant="danger"
+                            data-testid={`dev-tenant-days-${t.id}`}
+                            style={{ borderRadius: 0 }}
+                          >
+                            Expired (0 days)
+                          </Badge>
                         ) : (
                           <div>
-                            <Badge variant={remainingDays <= 7 ? 'warning' : 'success'}>
+                            <Badge
+                              variant={remainingDays <= 7 ? 'warning' : 'success'}
+                              data-testid={`dev-tenant-days-${t.id}`}
+                              style={{ borderRadius: 0 }}
+                            >
                               {remainingDays} {remainingDays === 1 ? 'day' : 'days'} left
                             </Badge>
                             {expiryDate && (
@@ -541,7 +569,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Top Banner */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                 <div>
                   <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>{selectedTenant.name}</div>
                   <div style={{ fontSize: '13px', color: '#64748b' }}>
@@ -549,7 +577,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <Badge variant={selectedTenant.status === 'active' ? 'success' : 'warning'}>
+                  <Badge variant={selectedTenant.status === 'active' ? 'success' : 'warning'} style={{ borderRadius: 0 }}>
                     {selectedTenant.status}
                   </Badge>
                   {canManage && (
@@ -562,25 +590,25 @@ export default function DeveloperTenants({ user, token, onNotify }) {
 
               {/* Metrics Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
-                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                <div style={{ padding: '12px', borderRadius: 0, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Users</div>
                   <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                     {selectedTenant.metrics?.users_count ?? 0}
                   </div>
                 </div>
-                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                <div style={{ padding: '12px', borderRadius: 0, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Products</div>
                   <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                     {selectedTenant.metrics?.products_count ?? 0}
                   </div>
                 </div>
-                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                <div style={{ padding: '12px', borderRadius: 0, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Sales</div>
                   <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                     {selectedTenant.metrics?.sales_count ?? 0}
                   </div>
                 </div>
-                <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
+                <div style={{ padding: '12px', borderRadius: 0, backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', textAlign: 'center' }}>
                   <div style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Purchases</div>
                   <div style={{ fontSize: '20px', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
                     {selectedTenant.metrics?.purchases_count ?? 0}
@@ -595,7 +623,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                 </h3>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {Object.entries(selectedTenant.enabled_modules || {}).map(([mod, enabled]) => (
-                    <Badge key={mod} variant={enabled ? 'success' : 'neutral'}>
+                    <Badge key={mod} variant={enabled ? 'success' : 'neutral'} style={{ borderRadius: 0 }}>
                       {enabled ? '✓' : '✗'} {mod}
                     </Badge>
                   ))}
@@ -627,7 +655,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                       <div>Plan: <strong>{detailPlan}</strong></div>
                       <div>
                         Status:{' '}
-                        <Badge variant={detailStatus === 'active' ? 'success' : (detailStatus === 'expired' ? 'danger' : 'warning')}>
+                        <Badge variant={detailStatus === 'active' ? 'success' : (detailStatus === 'expired' ? 'danger' : 'warning')} style={{ borderRadius: 0 }}>
                           {detailStatus}
                         </Badge>
                       </div>
@@ -660,7 +688,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {statusError && (
-              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#b91c1c', fontSize: '13px' }}>
+              <div style={{ padding: '10px 12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: '13px' }}>
                 {statusError}
               </div>
             )}
@@ -675,7 +703,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                 style={{
                   width: '100%',
                   padding: '8px 10px',
-                  borderRadius: '6px',
+                  borderRadius: 0,
                   border: '1px solid #cbd5e1',
                   fontSize: '13.5px',
                   backgroundColor: '#fff',
@@ -688,7 +716,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
             </div>
 
             {newStatus === 'suspended' && (
-              <div style={{ padding: '10px 12px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', color: '#92400e', fontSize: '12.5px' }}>
+              <div style={{ padding: '10px 12px', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 0, color: '#92400e', fontSize: '12.5px' }}>
                 ⚠️ <strong>Administrative Notice:</strong> Suspending a tenant denies all non-developer tenant users from accessing the system via EnsureTenantMiddleware.
               </div>
             )}
@@ -705,7 +733,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                 style={{
                   width: '100%',
                   padding: '8px 10px',
-                  borderRadius: '6px',
+                  borderRadius: 0,
                   border: '1px solid #cbd5e1',
                   fontSize: '13px',
                   boxSizing: 'border-box',
@@ -747,7 +775,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
 
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '8px' }}>
-                Select Plan (Free, Starter, Business, Business Plus)
+                Select Plan (Free, Business, Business Plus, Business Max)
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                 {FOUR_PLANS.map((plan) => (
@@ -796,7 +824,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
                   }}
                 >
                   <option value="monthly">Monthly (30 days)</option>
-                  <option value="yearly">Yearly (365 days)</option>
+                  <option value="yearly">Yearly (365 days — Save 16%)</option>
                 </select>
               </div>
             )}

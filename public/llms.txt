@@ -11,7 +11,7 @@
 - **Platforms:** Web browser and installable Progressive Web App (PWA) for Android phones, iOS devices, tablets, Windows PCs, and macOS
 - **Offline Support:** Supports offline POS sales, adding products, and adding categories with automatic background sync when back online
 - **Free Trial:** 30-day free trial with full feature access (up to 500 products, unlimited users, no credit card required)
-- **Paid Plans:** Starter (UGX 1,000/month), Business (UGX 2,000/month), Business Plus / B+ with AI Assistant (UGX 3,000/month), and custom Enterprise multi-branch plans
+- **Paid Plans:** Business (UGX 30,000/month or UGX 300,000/year), Business Plus (UGX 50,000/month or UGX 500,000/year), Business Max with AI Assistant (UGX 100,000/month or UGX 1,000,000/year), and custom Enterprise multi-branch plans (Save 16% on annual billing)
 - **Data Security:** Strict multi-tenant data isolation, role-based staff permissions (Owner, Admin, Manager, Cashier), and login rate limiting
 
 ## Core Pages

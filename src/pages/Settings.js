@@ -4,6 +4,7 @@ import NexumPayCheckoutModal, { NEXUMPAY_PLANS, formatUgx } from '../components/
 import { API_URL as API } from '../config/api';
 import {
   computeExtendedSubscriptionExpiry,
+  getPlanDisplayName,
   getPlanEntitlements,
   getRemainingSubscriptionDays,
   hasDeveloperRole,
@@ -479,7 +480,7 @@ export default function Settings({
   };
 
   const handleSubscriptionSuccess = (tx) => {
-    const newPlan = tx?.plan_id || checkoutPlan || businessInfo.subscription_plan || 'starter';
+    const newPlan = tx?.plan_id || checkoutPlan || businessInfo.subscription_plan || 'business';
     const cycle = tx?.billing_cycle || billingCycle || 'monthly';
     const serverExpiresAt =
       tx?.tenant_subscription?.subscription_expires_at ||
@@ -2344,7 +2345,7 @@ export default function Settings({
                     aria-hidden="true"
                     style={{ fontSize: 11 }}
                   />
-                  <span>Current Tier: {activePlanKey.toUpperCase()} ({activeStatus})</span>
+                  <span>Current Tier: {getPlanDisplayName({ subscription_plan: activePlanKey, subscription_status: businessInfo.subscription_status }).toUpperCase()} ({activeStatus})</span>
                 </span>
                 {remainingSubscriptionDays > 0 && (
                   <span
@@ -2388,7 +2389,7 @@ export default function Settings({
                   className={`settings-sub-cycle-btn ${billingCycle === 'annual' ? 'active' : ''}`}
                   style={{ borderRadius: 0 }}
                 >
-                  Annual (Save 15%)
+                  Annual (Save 16%)
                 </button>
               </div>
             </div>
@@ -2399,7 +2400,7 @@ export default function Settings({
                 const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
                 const topAccent = isCurrent
                   ? '#059669'
-                  : plan.id === 'business'
+                  : plan.id === 'business_plus'
                     ? '#800020'
                     : '#071629';
 
@@ -2411,7 +2412,7 @@ export default function Settings({
                     style={{
                       border: isCurrent
                         ? '1.5px solid #059669'
-                        : plan.id === 'business_plus'
+                        : plan.id === 'business_max'
                           ? '1.5px solid #071629'
                           : '1px solid #cbd5e1',
                       borderTop: `3px solid ${topAccent}`,
@@ -2452,7 +2453,7 @@ export default function Settings({
                       onClick={() => setCheckoutPlan(plan.id)}
                       className="settings-sub-cta-btn"
                       style={{
-                        background: plan.id === 'business' ? '#800020' : '#071629',
+                        background: plan.id === 'business_plus' ? '#800020' : '#071629',
                         color: '#ffffff',
                         borderRadius: 0,
                       }}
@@ -2471,7 +2472,7 @@ export default function Settings({
       <NexumPayCheckoutModal
         isOpen={Boolean(checkoutPlan)}
         isModal={true}
-        initialPlanId={checkoutPlan || 'starter'}
+        initialPlanId={checkoutPlan || 'business'}
         initialBillingCycle={billingCycle}
         currentTenant={effectiveTenant}
         prefillCustomer={{

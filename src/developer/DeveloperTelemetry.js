@@ -130,19 +130,21 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
         <div style={{ flex: '1 1 220px', minWidth: '180px' }}>
           <input
             type="text"
+            data-testid="dev-telemetry-search"
             placeholder="Search endpoint, correlation ID..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box' }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box' }}
           />
         </div>
 
         {/* Method Filter */}
         <div style={{ width: '120px' }}>
           <select
+            data-testid="dev-telemetry-method-filter"
             value={methodFilter}
             onChange={(e) => { setMethodFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Methods</option>
             <option value="GET">GET</option>
@@ -156,9 +158,10 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
         {/* Status Filter */}
         <div style={{ width: '130px' }}>
           <select
+            data-testid="dev-telemetry-status-filter"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '13.5px', backgroundColor: '#fff' }}
           >
             <option value="">All Statuses</option>
             <option value="2xx">2xx Success</option>
@@ -233,10 +236,10 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
                       }}
                     >
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={getStatusBadge(r.status_code)}>{r.status_code}</Badge>
+                        <Badge variant={getStatusBadge(r.status_code)} style={{ borderRadius: 0 }}>{r.status_code}</Badge>
                       </td>
                       <td style={{ padding: '12px 16px' }}>
-                        <Badge variant={getMethodBadge(r.method)}>{r.method}</Badge>
+                        <Badge variant={getMethodBadge(r.method)} style={{ borderRadius: 0 }}>{r.method}</Badge>
                       </td>
                       <td style={{ padding: '12px 16px', fontFamily: "'DM Mono', monospace", fontSize: '12.5px', color: '#0f172a' }}>
                         {r.endpoint}
@@ -294,10 +297,10 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {/* Status Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', backgroundColor: '#f8fafc', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <Badge variant={getStatusBadge(selectedReq.status_code)} size="lg">{selectedReq.status_code}</Badge>
-                  <Badge variant={getMethodBadge(selectedReq.method)} size="lg">{selectedReq.method}</Badge>
+                  <Badge variant={getStatusBadge(selectedReq.status_code)} size="lg" style={{ borderRadius: 0 }}>{selectedReq.status_code}</Badge>
+                  <Badge variant={getMethodBadge(selectedReq.method)} size="lg" style={{ borderRadius: 0 }}>{selectedReq.method}</Badge>
                   <span style={{ fontFamily: "'DM Mono', monospace", fontWeight: 600, color: '#0f172a' }}>{selectedReq.endpoint}</span>
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: 700, color: selectedReq.duration_ms >= 500 ? '#b45309' : '#16a34a' }}>
@@ -307,7 +310,7 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
 
               {/* Correlation ID with Copy Button */}
               {selectedReq.correlation_id && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', backgroundColor: '#f1f5f9', borderRadius: '6px', fontSize: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', backgroundColor: '#f1f5f9', borderRadius: 0, fontSize: '12px' }}>
                   <div>
                     <span style={{ color: '#64748b', fontWeight: 600, marginRight: '8px' }}>Correlation ID:</span>
                     <span style={{ fontFamily: "'DM Mono', monospace", color: '#0f172a' }}>{selectedReq.correlation_id}</span>
@@ -320,7 +323,7 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
 
               {/* Error Details (if applicable) */}
               {selectedReq.status_code >= 400 && (
-                <div style={{ padding: '14px', backgroundColor: '#fef2f2', borderRadius: '8px', border: '1px solid #fecaca' }}>
+                <div style={{ padding: '14px', backgroundColor: '#fef2f2', borderRadius: 0, border: '1px solid #fecaca' }}>
                   <div style={{ fontWeight: 700, color: '#991b1b', marginBottom: '4px', fontSize: '13px' }}>
                     {selectedReq.error_type || 'Captured Client / Server Error'}
                   </div>
@@ -335,19 +338,19 @@ export default function DeveloperTelemetry({ user, token, onNotify }) {
 
               {/* Metadata Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', fontSize: '13px' }}>
-                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                   <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>IP Address</div>
                   <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>{selectedReq.ip_address || '127.0.0.1'}</div>
                 </div>
-                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                   <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>Route Name</div>
                   <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>{selectedReq.route_name || 'N/A'}</div>
                 </div>
-                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                   <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>Tenant</div>
                   <div style={{ fontWeight: 600, color: '#0f172a', marginTop: '2px' }}>{selectedReq.tenant?.name || 'Platform API'}</div>
                 </div>
-                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <div style={{ padding: '10px', backgroundColor: '#ffffff', borderRadius: 0, border: '1px solid #e2e8f0' }}>
                   <div style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase', fontWeight: 600 }}>User Agent</div>
                   <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px', wordBreak: 'break-word' }}>{selectedReq.user_agent || '-'}</div>
                 </div>

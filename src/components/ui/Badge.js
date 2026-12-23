@@ -14,6 +14,11 @@ export default function Badge({
       color: '#4338ca',
       border: '1px solid #c7d2fe'
     },
+    info: {
+      backgroundColor: '#eff6ff',
+      color: '#0369a1',
+      border: '1px solid #bae6fd'
+    },
     success: {
       backgroundColor: '#ecfdf5',
       color: '#047857',

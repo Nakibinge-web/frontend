@@ -23,14 +23,14 @@ export function formatPaymentErrorMessage(rawMessage) {
 }
 
 export const NEXUMPAY_PLANS = {
-  starter: {
-    id: 'starter',
-    name: 'Starter Plan',
+  business: {
+    id: 'business',
+    name: 'Business Plan',
     badge: 'Essential Suite',
     tagline: 'Core inventory and POS operations for small shops and startups.',
-    monthlyPrice: 1000,
-    annualMonthlyRate: 1000,
-    annualPrice: 1000,
+    monthlyPrice: 30000,
+    annualMonthlyRate: 25000,
+    annualPrice: 300000,
     features: [
       'Up to 200 products',
       '10 users (1 owner and 9 other users)',
@@ -40,34 +40,34 @@ export const NEXUMPAY_PLANS = {
       'Reports',
     ],
   },
-  business: {
-    id: 'business',
-    name: 'Business Plan',
+  business_plus: {
+    id: 'business_plus',
+    name: 'Business Plus',
     badge: 'Growing Teams',
     tagline: 'For growing stores managing customers, suppliers, and documents.',
-    monthlyPrice: 2000,
-    annualMonthlyRate: 2000,
-    annualPrice: 2000,
+    monthlyPrice: 50000,
+    annualMonthlyRate: 41667,
+    annualPrice: 500000,
     features: [
       'Up to 1,000 products',
       'Up to 10 staff accounts',
-      'All features in Starter',
+      'All features in Business',
       'Customers & Suppliers',
       'Documents (Invoices and Quotations)',
     ],
   },
-  business_plus: {
-    id: 'business_plus',
-    name: 'Business Plus (B+)',
+  business_max: {
+    id: 'business_max',
+    name: 'Business Max',
     badge: 'Most Popular',
     tagline: 'Unlimited products, users, and built-in AI assistant insights.',
-    monthlyPrice: 3000,
-    annualMonthlyRate: 3000,
-    annualPrice: 3000,
+    monthlyPrice: 100000,
+    annualMonthlyRate: 83333,
+    annualPrice: 1000000,
     features: [
       'Unlimited products',
       'Unlimited users',
-      'All features in Business',
+      'All features in Business Plus',
       'AI Assistant',
     ],
   },
@@ -100,7 +100,7 @@ export function detectUgandanNetwork(phoneInput, fallbackNetwork = 'mtn') {
 export default function NexumPayCheckoutModal({
   isOpen = true,
   isModal = true,
-  initialPlanId = 'starter',
+  initialPlanId = 'business',
   initialBillingCycle = 'monthly',
   currentTenant = null,
   prefillCustomer = null,
@@ -110,11 +110,11 @@ export default function NexumPayCheckoutModal({
   onPaymentSuccess,
 }) {
   const [selectedPlanId, setSelectedPlanId] = useState(
-    initialPlanId === 'business_plus'
-      ? 'business_plus'
-      : initialPlanId === 'business'
-        ? 'business'
-        : 'starter'
+    initialPlanId === 'business_max'
+      ? 'business_max'
+      : initialPlanId === 'business_plus'
+        ? 'business_plus'
+        : 'business'
   );
   const [billingCycle, setBillingCycle] = useState(
     initialBillingCycle === 'annual' ? 'annual' : 'monthly'
@@ -124,11 +124,13 @@ export default function NexumPayCheckoutModal({
   // Sync props when opened with a new plan/cycle
   useEffect(() => {
     if (
-      initialPlanId === 'starter' ||
       initialPlanId === 'business' ||
-      initialPlanId === 'business_plus'
+      initialPlanId === 'business_plus' ||
+      initialPlanId === 'business_max'
     ) {
       setSelectedPlanId(initialPlanId);
+    } else if (initialPlanId === 'starter') {
+      setSelectedPlanId('business');
     }
   }, [initialPlanId]);
 
@@ -183,7 +185,7 @@ export default function NexumPayCheckoutModal({
   const timerIntervalRef = useRef(null);
   const errorBannerRef = useRef(null);
 
-  const currentPlan = NEXUMPAY_PLANS[selectedPlanId] || NEXUMPAY_PLANS.starter;
+  const currentPlan = NEXUMPAY_PLANS[selectedPlanId] || NEXUMPAY_PLANS.business;
   const currentPrice =
     billingCycle === 'annual' ? currentPlan.annualPrice : currentPlan.monthlyPrice;
 
@@ -713,7 +715,7 @@ export default function NexumPayCheckoutModal({
                 onClick={() => setBillingCycle('annual')}
                 disabled={txState === 'INITIATING' || txState === 'AWAITING_PIN'}
               >
-                Annual <span className="nxp-cycle-save">-15%</span>
+                Annual <span className="nxp-cycle-save">Save 16%</span>
               </button>
             </div>
           </div>

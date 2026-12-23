@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 import PricingPage from './PricingPage';
 
 describe('PricingPage layout and interactions', () => {
-  test('renders centered Monthly/Annually billing box with Save 15% banner above, AOS effects, and no comparison table', () => {
+  test('renders centered Monthly/Annually billing box with Save 16% banner above, new UGX pricing, AOS effects, and no comparison table', () => {
     window.scrollTo = vi.fn();
     Element.prototype.scrollIntoView = vi.fn();
 
@@ -29,7 +29,7 @@ describe('PricingPage layout and interactions', () => {
     const banner = billingBox.querySelector('.sp-pricing-billing-banner');
     const options = billingBox.querySelector('.sp-pricing-billing-options');
     expect(banner).not.toBeNull();
-    expect(banner.textContent).toBe('Save 15% on Annual Billing');
+    expect(banner.textContent).toBe('Save 16% on Annual Billing');
     expect(options).not.toBeNull();
     // Banner appears before the Monthly/Annually options container in DOM order
     expect(banner.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -39,9 +39,21 @@ describe('PricingPage layout and interactions', () => {
     expect(monthlyBtn).toHaveAttribute('aria-pressed', 'true');
     expect(annuallyBtn).toHaveAttribute('aria-pressed', 'false');
 
+    // Monthly prices for Business, Business Plus, Business Max
+    const topGridEl = container.querySelector('.sp-pricing-grid');
+    expect(topGridEl.textContent).toContain('UGX 30,000');
+    expect(topGridEl.textContent).toContain('UGX 50,000');
+    expect(topGridEl.textContent).toContain('UGX 100,000');
+
     fireEvent.click(annuallyBtn);
     expect(monthlyBtn).toHaveAttribute('aria-pressed', 'false');
     expect(annuallyBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Annual prices for Business, Business Plus, Business Max
+    expect(topGridEl.textContent).toContain('UGX 300,000');
+    expect(topGridEl.textContent).toContain('UGX 500,000');
+    expect(topGridEl.textContent).toContain('UGX 1,000,000');
+    expect(topGridEl.textContent).toContain('/ year');
 
     // AOS attributes applied across page sections and cards (4 cards in top grid + Enterprise below)
     const aosElements = container.querySelectorAll('[data-aos]');

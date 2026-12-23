@@ -17,7 +17,7 @@ export default function CheckoutPage() {
 
   const { initialPlan, initialCycle } = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { initialPlan: 'starter', initialCycle: 'monthly' };
+      return { initialPlan: 'business', initialCycle: 'monthly' };
     }
     const params = new URLSearchParams(window.location.search);
     const p = (params.get('plan') || '').toLowerCase();
@@ -25,11 +25,11 @@ export default function CheckoutPage() {
 
     return {
       initialPlan:
-        p === 'business_plus' || p === 'business-plus' || p === 'b+'
-          ? 'business_plus'
-          : p === 'business'
-            ? 'business'
-            : 'starter',
+        p === 'business_max' || p === 'business-max' || p === 'bmax'
+          ? 'business_max'
+          : p === 'business_plus' || p === 'business-plus' || p === 'b+'
+            ? 'business_plus'
+            : 'business',
       initialCycle: c === 'annual' ? 'annual' : 'monthly',
     };
   }, []);

@@ -112,7 +112,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
           <div style={{
             width: '32px',
             height: '32px',
-            borderRadius: '8px',
+            borderRadius: 0,
             backgroundColor: '#4f46e5',
             display: 'flex',
             alignItems: 'center',
@@ -145,7 +145,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
                   alignItems: 'center',
                   gap: '12px',
                   padding: '10px 14px',
-                  borderRadius: '6px',
+                  borderRadius: 0,
                   backgroundColor: isActive ? '#1e293b' : 'transparent',
                   color: isActive ? '#ffffff' : '#94a3b8',
                   border: 'none',
@@ -200,7 +200,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
                 style={{
                   width: '100%',
                   padding: '8px 10px',
-                  borderRadius: '6px',
+                  borderRadius: 0,
                   backgroundColor: '#1e293b',
                   color: '#e2e8f0',
                   border: '1px solid #334155',
@@ -219,7 +219,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
               style={{
                 width: '100%',
                 padding: '8px 10px',
-                borderRadius: '6px',
+                borderRadius: 0,
                 backgroundColor: 'transparent',
                 color: '#ef4444',
                 border: '1px solid transparent',

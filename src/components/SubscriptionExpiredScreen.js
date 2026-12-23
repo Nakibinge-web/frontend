@@ -8,10 +8,10 @@ import { formatDate } from '../utils/dateFormat';
 
 function formatPlanName(plan) {
   const key = String(plan || '').toLowerCase();
-  if (key === 'business_plus' || key === 'business plus' || key === 'b+') return 'Business Plus (B+)';
-  if (key === 'business') return 'Business Plan';
+  if (key === 'business_max' || key === 'business max' || key === 'bmax') return 'Business Max';
+  if (key === 'business_plus' || key === 'business plus' || key === 'b+') return 'Business Plus';
+  if (key === 'business' || key === 'starter') return 'Business Plan';
   if (key === 'enterprise') return 'Enterprise Plan';
-  if (key === 'starter') return 'Starter Plan';
   if (key === 'free') return 'Free Plan';
   if (key === 'trial') return 'Free Trial';
   return plan ? String(plan) : 'Subscription';
@@ -326,7 +326,11 @@ export default function SubscriptionExpiredScreen({
         isOpen={checkoutOpen}
         isModal={true}
         initialPlanId={
-          tenant?.subscription_plan === 'business' ? 'business' : 'starter'
+          tenant?.subscription_plan === 'business_max'
+            ? 'business_max'
+            : tenant?.subscription_plan === 'business_plus'
+              ? 'business_plus'
+              : 'business'
         }
         prefillCustomer={{
           name: user?.name || tenant?.name || '',

@@ -24,11 +24,11 @@ Unlike complex foreign ERP systems priced in USD, Catalog Plus is built for Ugan
 
 ## Pricing & Subscription Plans (Uganda Shillings — UGX)
 - **Free Trial (30 Days):** UGX 0 for the first 30 days. Up to 500 products, unlimited users, full access to POS, Inventory, Purchases, Customers, Suppliers, Invoices, Quotations, Reports, and AI Assistant. No credit card required.
-- **Starter Plan:** UGX 1,000 / month. Up to 200 products, 10 users (1 owner + 9 staff), POS terminal, Products & Stock, Categories, Sales History, Purchases & Stock Movements, and Reports.
-- **Business Plan:** UGX 2,000 / month. Up to 1,000 products, up to 10 staff accounts, everything in Starter plus Customers (CRM), Suppliers, and Documents (Invoices & Quotations).
-- **Business Plus (B+):** UGX 3,000 / month (Recommended). Unlimited products, unlimited users, all Business features plus the AI Business Analyst Assistant.
+- **Business Plan:** UGX 30,000 / month (UGX 300,000 / year). Up to 200 products, 10 users (1 owner + 9 staff), POS terminal, Products & Stock, Categories, Sales History, Purchases & Stock Movements, and Reports.
+- **Business Plus:** UGX 50,000 / month (UGX 500,000 / year). Up to 1,000 products, up to 10 staff accounts, everything in Business plus Customers (CRM), Suppliers, and Documents (Invoices & Quotations).
+- **Business Max:** UGX 100,000 / month (UGX 1,000,000 / year, Recommended). Unlimited products, unlimited users, all Business Plus features plus the AI Business Analyst Assistant.
 - **Enterprise Plan:** Custom annual pricing for multi-branch chains and high-volume distributors, with custom role matrices, dedicated isolation, catalog migration, and SLA support.
-- *Annual billing saves 15%.*
+- *Annual billing saves 16%.*
 
 ## Industries Served in Uganda
 - Retail shops, boutiques, and general merchandise stores
@@ -47,7 +47,7 @@ Catalog Plus (https://catalogplus.app) is an all-in-one business management, POS
 Yes. Catalog Plus is an installable Progressive Web App (PWA) that works on Android phones, tablets, and PCs. Businesses can complete POS sales, add new products, and add categories offline, and changes sync automatically once connectivity returns.
 
 ### How can Ugandan businesses pay for Catalog Plus?
-Businesses start with a full-featured 30-day free trial at UGX 0 (no credit card needed). Paid plans start at UGX 1,000/month and can be paid directly with MTN Mobile Money or Airtel Money via NexumPay.
+Businesses start with a full-featured 30-day free trial at UGX 0 (no credit card needed). Paid plans start at UGX 30,000/month (UGX 300,000/year, saving 16%) and can be paid directly with MTN Mobile Money or Airtel Money via NexumPay.
 
 ### Can multiple cashiers and managers use Catalog Plus at the same time?
 Yes. Owners can create separate staff accounts (Admin, Manager, Cashier) with role-based permissions so cashiers run the POS counter while managers handle stock purchases and owners monitor live profit reports.

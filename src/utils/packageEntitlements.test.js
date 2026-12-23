@@ -55,7 +55,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     vi.restoreAllMocks();
   });
 
-  test('PricingSection places Free, Starter, Business, and Business Plus (B+) on top and Enterprise below', () => {
+  test('PricingSection places Free, Business, Business Plus, and Business Max on top with Save 16% and Enterprise below', () => {
     const { container } = render(<PricingSection />);
     const topGrid = container.querySelector('.sp-landing-pricing-grid');
     const belowWrap = container.querySelector('.sp-enterprise-below-wrap');
@@ -67,23 +67,34 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(topGrid.compareDocumentPosition(belowWrap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(topGrid.textContent).toContain('Free');
-    expect(topGrid.textContent).toContain('Starter');
     expect(topGrid.textContent).toContain('Business');
-    expect(topGrid.textContent).toContain('Business Plus (B+)');
+    expect(topGrid.textContent).toContain('Business Plus');
+    expect(topGrid.textContent).toContain('Business Max');
+    expect(topGrid.textContent).not.toContain('Starter');
+    expect(topGrid.textContent).toContain('UGX 30,000');
+    expect(topGrid.textContent).toContain('UGX 50,000');
+    expect(topGrid.textContent).toContain('UGX 100,000');
     expect(belowWrap.textContent).toContain('Enterprise');
+
+    // Save 16% badge and annual pricing toggle
+    expect(container.querySelector('.sp-save-badge')?.textContent).toBe('Save 16%');
+    fireEvent.click(screen.getByRole('button', { name: /Annual Billing/i }));
+    expect(topGrid.textContent).toContain('UGX 300,000');
+    expect(topGrid.textContent).toContain('UGX 500,000');
+    expect(topGrid.textContent).toContain('UGX 1,000,000');
   });
 
-  test('Starter package hides excluded modules from sidebar and keeps default & allowed modules', async () => {
+  test('Business package hides excluded modules from sidebar and keeps default & allowed modules', async () => {
     mockDashboardFetch(0);
-    const starterOwner = {
+    const businessOwner = {
       id: 1,
-      name: 'Starter Owner',
+      name: 'Business Owner',
       tenant_id: 21,
       roles: [{ name: 'owner', permissions: [] }],
       tenant: {
         id: 21,
-        name: 'Starter Shop',
-        subscription_plan: 'starter',
+        name: 'Business Shop',
+        subscription_plan: 'business',
         subscription_status: 'active',
         subscription_expires_at: '2099-01-01T00:00:00.000Z',
         is_subscription_expired: false,
@@ -91,7 +102,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     };
 
     const { container } = render(
-      <Dashboard user={starterOwner} token="tok" onLogout={vi.fn()} onUserUpdate={vi.fn()} />
+      <Dashboard user={businessOwner} token="tok" onLogout={vi.fn()} onUserUpdate={vi.fn()} />
     );
 
     await waitFor(() => {
@@ -121,17 +132,17 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(nav.textContent).not.toContain('AI Assistant');
   });
 
-  test('Business package unlocks Customers, Suppliers, and Documents while hiding AI Assistant', async () => {
+  test('Business Plus package unlocks Customers, Suppliers, and Documents while hiding AI Assistant', async () => {
     mockDashboardFetch(0);
-    const businessOwner = {
+    const businessPlusOwner = {
       id: 2,
-      name: 'Business Owner',
+      name: 'Business Plus Owner',
       tenant_id: 22,
       roles: [{ name: 'owner', permissions: [] }],
       tenant: {
         id: 22,
-        name: 'Business Mart',
-        subscription_plan: 'business',
+        name: 'Business Plus Mart',
+        subscription_plan: 'business_plus',
         subscription_status: 'active',
         subscription_expires_at: '2099-01-01T00:00:00.000Z',
         is_subscription_expired: false,
@@ -139,7 +150,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     };
 
     const { container } = render(
-      <Dashboard user={businessOwner} token="tok" onLogout={vi.fn()} onUserUpdate={vi.fn()} />
+      <Dashboard user={businessPlusOwner} token="tok" onLogout={vi.fn()} onUserUpdate={vi.fn()} />
     );
 
     await waitFor(() => {
@@ -193,8 +204,8 @@ describe('Pricing packages layout & tenant package entitlements', () => {
 
   test.each([
     ['free', 500, 'Free version only accepts 500 products, upgrade to add more products'],
-    ['starter', 200, 'Starter package only accepts 200 products, upgrade to add more products'],
-    ['business', 1000, 'Business package only accepts 1000 products, upgrade to add more products'],
+    ['business', 200, 'Business package only accepts 200 products, upgrade to add more products'],
+    ['business_plus', 1000, 'Business Plus package only accepts 1000 products, upgrade to add more products'],
   ])(
     'Shows product quota modal when %s plan reaches %i products',
     async (planKey, count, expectedMessage) => {
