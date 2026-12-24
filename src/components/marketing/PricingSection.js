@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MarketingLink } from '../../utils/navigation';
+import { MarketingLink, navigateTo } from '../../utils/navigation';
 import { CheckIcon, ArrowRightIcon } from './Icons';
 import NexumPayCheckoutModal from './NexumPayCheckoutModal';
 
@@ -124,8 +124,26 @@ export default function PricingSection() {
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const topPlans = PRICING_PLANS.filter((plan) => plan.id !== 'enterprise');
 
+  const isAuthenticated = () => {
+    try {
+      const token = localStorage.getItem('token');
+      return Boolean(token && token.trim());
+    } catch {
+      return false;
+    }
+  };
+
   const handleSelectPlan = (plan) => {
     if (plan.id === 'business' || plan.id === 'business_plus' || plan.id === 'business_max') {
+      if (!isAuthenticated()) {
+        try {
+          sessionStorage.setItem('redirect_after_login', `/checkout?plan=${plan.id}&cycle=${billingCycle}`);
+        } catch {
+          // Ignore storage errors
+        }
+        navigateTo('/login');
+        return;
+      }
       setCheckoutPlan(plan.id);
     }
   };
@@ -318,14 +336,16 @@ export default function PricingSection() {
         </div>
       </div>
 
-      {/* Custom NexumPay Subscription Checkout Modal */}
-      <NexumPayCheckoutModal
-        isOpen={Boolean(checkoutPlan)}
-        isModal={true}
-        initialPlanId={checkoutPlan || 'business'}
-        initialBillingCycle={billingCycle}
-        onClose={() => setCheckoutPlan(null)}
-      />
+      {/* Custom NexumPay Subscription Checkout Modal (authenticated users only) */}
+      {isAuthenticated() && checkoutPlan && (
+        <NexumPayCheckoutModal
+          isOpen={true}
+          isModal={true}
+          initialPlanId={checkoutPlan}
+          initialBillingCycle={billingCycle}
+          onClose={() => setCheckoutPlan(null)}
+        />
+      )}
     </section>
   );
 }

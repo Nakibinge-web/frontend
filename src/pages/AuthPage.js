@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import Dashboard from './Dashboard';
 import { API_URL as API } from '../config/api';
-import NexumPayCheckoutModal from '../components/marketing/NexumPayCheckoutModal';
 import { navigateTo } from '../utils/navigation';
 import { usePageMeta } from '../utils/seo';
 import {
@@ -139,8 +138,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
   const logoInputRef = useRef(null);
   const [error, setError] = useState(null);
   const [expiredSubscription, setExpiredSubscription] = useState(null);
-  const [renewalPrefill, setRenewalPrefill] = useState(null);
-  const [renewalCheckoutOpen, setRenewalCheckoutOpen] = useState(false);
   const [renewalSuccess, setRenewalSuccess] = useState(null);
   const [loginLockoutSeconds, setLoginLockoutSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -294,7 +291,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
       if (!res.ok) {
         if (isSubscriptionExpiredResponse(res.status, data)) {
           setExpiredSubscription(data);
-          setRenewalPrefill(data);
         } else {
           setExpiredSubscription(null);
         }
@@ -315,8 +311,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
       } else if (data.success && data.user && data.token) {
         setLoginLockoutSeconds(0);
         setExpiredSubscription(null);
-        setRenewalPrefill(null);
-        setRenewalCheckoutOpen(false);
         setRenewalSuccess(null);
         setUser(data.user);
         setToken(data.token);
@@ -383,8 +377,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
     setMode(newMode);
     setError(null);
     setExpiredSubscription(null);
-    setRenewalPrefill(null);
-    setRenewalCheckoutOpen(false);
     setRenewalSuccess(null);
     if (newMode === 'forgot-password') {
       const candidate = (form.login || form.email || '').trim();
@@ -819,24 +811,10 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                   Workspace: {expiredSubscription.tenant.name}
                 </div>
               )}
+              <div style={{ fontSize: 12.5, color: '#7f1d1d', lineHeight: 1.5 }}>
+                Sign in with your account credentials to renew your subscription inside System Settings.
+              </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setRenewalCheckoutOpen(true)}
-                  style={{
-                    padding: '9px 16px',
-                    borderRadius: 0,
-                    border: 'none',
-                    backgroundColor: '#071629',
-                    color: '#ffffff',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                  }}
-                >
-                  Subscribe Now
-                </button>
                 <button
                   type="button"
                   onClick={() => navigateTo('/pricing')}
@@ -858,7 +836,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
             </div>
           )}
 
-          {/* Subscription renewal confirmation */}
+          {/* Subscription / password reset confirmation */}
           {renewalSuccess && (
             <div
               role="status"
@@ -875,37 +853,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
             >
               {renewalSuccess}
             </div>
-          )}
-
-          {(expiredSubscription || renewalCheckoutOpen) && (
-            <NexumPayCheckoutModal
-              isOpen={renewalCheckoutOpen}
-              isModal={true}
-              initialPlanId={
-                (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business_max'
-                  ? 'business_max'
-                  : (expiredSubscription || renewalPrefill)?.tenant?.subscription_plan === 'business_plus'
-                    ? 'business_plus'
-                    : 'business'
-              }
-              prefillCustomer={{
-                name: (expiredSubscription || renewalPrefill)?.tenant?.name || '',
-                email: (expiredSubscription || renewalPrefill)?.tenant?.email || '',
-                businessName: (expiredSubscription || renewalPrefill)?.tenant?.name || '',
-                phone: (expiredSubscription || renewalPrefill)?.tenant?.phone || '',
-                renewalToken: (expiredSubscription || renewalPrefill)?.renewal_token || '',
-              }}
-              continueLabel="Sign In to Workspace"
-              onContinue={() => setRenewalCheckoutOpen(false)}
-              onClose={() => setRenewalCheckoutOpen(false)}
-              onPaymentSuccess={() => {
-                setExpiredSubscription(null);
-                setError(null);
-                setRenewalSuccess(
-                  'Subscription activated! Sign in below to access your workspace.'
-                );
-              }}
-            />
           )}
 
           {/* Multi-step Forgot Password Form */}

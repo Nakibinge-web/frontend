@@ -34,6 +34,16 @@ export default function CheckoutPage() {
     };
   }, []);
 
+  const isLoggedIn = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const token = localStorage.getItem('token');
+      return Boolean(token && token.trim());
+    } catch {
+      return false;
+    }
+  }, []);
+
   return (
     <div className="sp-checkout-page">
       <MarketingHeader />
@@ -54,12 +64,50 @@ export default function CheckoutPage() {
           <span>Back to Plans &amp; Pricing</span>
         </MarketingLink>
 
-        <NexumPayCheckoutModal
-          isOpen={true}
-          isModal={false}
-          initialPlanId={initialPlan}
-          initialBillingCycle={initialCycle}
-        />
+        {isLoggedIn ? (
+          <NexumPayCheckoutModal
+            isOpen={true}
+            isModal={false}
+            initialPlanId={initialPlan}
+            initialBillingCycle={initialCycle}
+          />
+        ) : (
+          <div
+            data-testid="checkout-auth-required"
+            style={{
+              maxWidth: 520,
+              margin: '32px auto',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 0,
+              padding: '32px 28px',
+              textAlign: 'center',
+            }}
+          >
+            <h1 style={{ margin: '0 0 10px', fontSize: 22, fontWeight: 700, color: '#0f172a' }}>
+              Sign In Required to Make a Payment
+            </h1>
+            <p style={{ margin: '0 0 22px', fontSize: 14, color: '#475569', lineHeight: 1.6 }}>
+              Subscription payments are only available for authenticated accounts. Sign in to your Catalog Plus workspace to subscribe or upgrade your plan securely.
+            </p>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <MarketingLink
+                href="/login"
+                className="sp-btn sp-btn-primary"
+                style={{ borderRadius: 0 }}
+              >
+                Sign In to Continue
+              </MarketingLink>
+              <MarketingLink
+                href="/register"
+                className="sp-btn sp-btn-secondary"
+                style={{ borderRadius: 0 }}
+              >
+                Create Free Account
+              </MarketingLink>
+            </div>
+          </div>
+        )}
       </main>
 
       <MarketingFooter />

@@ -7,7 +7,7 @@ import SectionHeading from '../../components/marketing/SectionHeading';
 import FAQAccordion, { DEFAULT_FAQS } from '../../components/marketing/FAQAccordion';
 import CTASection from '../../components/marketing/CTASection';
 import NexumPayCheckoutModal from '../../components/marketing/NexumPayCheckoutModal';
-import { MarketingLink } from '../../utils/navigation';
+import { MarketingLink, navigateTo } from '../../utils/navigation';
 import { usePageMeta, buildFaqSchema } from '../../utils/seo';
 import { CheckIcon, ArrowRightIcon } from '../../components/marketing/Icons';
 
@@ -133,6 +133,28 @@ export default function PricingPage() {
   const [billingCycle, setBillingCycle] = useState('monthly'); // 'monthly' | 'annual'
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const topPlans = PLANS.filter((plan) => plan.id !== 'enterprise');
+
+  const isAuthenticated = () => {
+    try {
+      const token = localStorage.getItem('token');
+      return Boolean(token && token.trim());
+    } catch {
+      return false;
+    }
+  };
+
+  const handleSelectPlan = (planId) => {
+    if (!isAuthenticated()) {
+      try {
+        sessionStorage.setItem('redirect_after_login', `/checkout?plan=${planId}&cycle=${billingCycle}`);
+      } catch {
+        // Ignore storage errors
+      }
+      navigateTo('/login');
+      return;
+    }
+    setCheckoutPlan(planId);
+  };
 
   useEffect(() => {
     AOS.init({
@@ -273,7 +295,7 @@ export default function PricingPage() {
                       {isPayablePlan ? (
                         <button
                           type="button"
-                          onClick={() => setCheckoutPlan(plan.id)}
+                          onClick={() => handleSelectPlan(plan.id)}
                           className={`sp-btn ${plan.featured ? 'sp-btn-primary' : 'sp-btn-secondary'}`}
                           style={{ width: '100%', borderRadius: 0 }}
                         >
@@ -371,14 +393,16 @@ export default function PricingPage() {
         />
       </main>
 
-      {/* Custom NexumPay Subscription Checkout Modal */}
-      <NexumPayCheckoutModal
-        isOpen={Boolean(checkoutPlan)}
-        isModal={true}
-        initialPlanId={checkoutPlan || 'business'}
-        initialBillingCycle={billingCycle}
-        onClose={() => setCheckoutPlan(null)}
-      />
+      {/* Custom NexumPay Subscription Checkout Modal (authenticated users only) */}
+      {isAuthenticated() && checkoutPlan && (
+        <NexumPayCheckoutModal
+          isOpen={true}
+          isModal={true}
+          initialPlanId={checkoutPlan}
+          initialBillingCycle={billingCycle}
+          onClose={() => setCheckoutPlan(null)}
+        />
+      )}
 
       <MarketingFooter />
     </div>

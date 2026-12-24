@@ -308,6 +308,18 @@ export default function App() {
   }
 
   if (currentPath === '/checkout' || currentPath.startsWith('/checkout/')) {
+    if (!user || !token) {
+      const intended = `${window.location.pathname}${window.location.search || ''}`;
+      sessionStorage.setItem('redirect_after_login', intended || '/settings');
+      window.history.replaceState(null, '', '/login');
+      return (
+        <AuthPage
+          initialMode="login"
+          onAuthSuccess={handleAuthSuccess}
+          onLogout={handleLogout}
+        />
+      );
+    }
     return <CheckoutPage />;
   }
 

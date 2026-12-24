@@ -11,6 +11,28 @@ import {
   normalizePlanKey,
 } from '../../utils/subscription';
 
+function getStoredAuthToken() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const token = localStorage.getItem('token');
+    return token && String(token).trim() ? String(token).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildPaymentAuthHeaders(extra = {}) {
+  const token = getStoredAuthToken();
+  const headers = {
+    Accept: 'application/json',
+    ...extra,
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export function formatPaymentErrorMessage(rawMessage) {
   const clean = String(rawMessage || '').trim();
   if (!clean) {
@@ -220,11 +242,15 @@ export default function NexumPayCheckoutModal({
     setErrorMessage('');
   }, [isOpen, stopTimers]);
 
-  // Check backend NexumPay config on mount
+  // Check backend NexumPay config on mount (authenticated requests only)
   useEffect(() => {
     if (!isOpen) return;
-    fetch(`${API}/nexumpay/config-check`)
-      .then((res) => res.json())
+    const token = getStoredAuthToken();
+    if (!token) return;
+    fetch(`${API}/nexumpay/config-check`, {
+      headers: buildPaymentAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && data.configuration) {
           setConfigStatus(data.configuration);
@@ -327,9 +353,31 @@ export default function NexumPayCheckoutModal({
   const checkStatusOnce = useCallback(
     async (reference) => {
       if (!reference) return;
+      const token = getStoredAuthToken();
+      if (!token) {
+        stopTimers();
+        setTxState('FAILED');
+        setErrorMessage('Please sign in to verify your payment status.');
+        return;
+      }
+
       try {
-        const res = await fetch(`${API}/nexumpay/status/${encodeURIComponent(reference)}`);
+        const res = await fetch(`${API}/nexumpay/status/${encodeURIComponent(reference)}`, {
+          headers: buildPaymentAuthHeaders(),
+        });
         const data = await res.json().catch(() => null);
+
+        // Treat rate-limit (429) or transient 5xx responses as temporary — keep polling cleanly
+        if (res.status === 429 || res.status >= 500) {
+          return;
+        }
+
+        if (res.status === 401) {
+          stopTimers();
+          setTxState('FAILED');
+          setErrorMessage('Your session has expired. Please sign in again to check your payment.');
+          return;
+        }
 
         if (!res.ok) {
           const errStatus = String(data?.status || '').toUpperCase();
@@ -396,15 +444,17 @@ export default function NexumPayCheckoutModal({
             setErrorMessage(
               formatPaymentErrorMessage('The Mobile Money PIN prompt timed out after 120 seconds')
             );
-            // Notify backend so timed-out attempt is recorded for Developer Portal visibility
-            fetch(`${API}/nexumpay/fail/${encodeURIComponent(reference)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-              body: JSON.stringify({
-                status: 'TIMEOUT',
-                reason: 'The Mobile Money PIN prompt timed out after 120 seconds.',
-              }),
-            }).catch(() => {});
+            // Notify backend (authenticated) so timed-out attempt is recorded for Developer Portal visibility
+            if (getStoredAuthToken()) {
+              fetch(`${API}/nexumpay/fail/${encodeURIComponent(reference)}`, {
+                method: 'POST',
+                headers: buildPaymentAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                  status: 'TIMEOUT',
+                  reason: 'The Mobile Money PIN prompt timed out after 120 seconds.',
+                }),
+              }).catch(() => {});
+            }
             return 0;
           }
           return prev - 1;
@@ -454,21 +504,18 @@ export default function NexumPayCheckoutModal({
       return;
     }
 
+    const token = getStoredAuthToken();
+    if (!token) {
+      setErrorMessage('Please sign in to your account before making a subscription payment.');
+      return;
+    }
+
     setTxState('INITIATING');
 
     try {
-      const token = localStorage.getItem('token');
-      const headers = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      };
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
-
       const response = await fetch(`${API}/nexumpay/initiate`, {
         method: 'POST',
-        headers,
+        headers: buildPaymentAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           plan_id: selectedPlanId,
           billing_cycle: billingCycle,
@@ -476,7 +523,6 @@ export default function NexumPayCheckoutModal({
           customer_name: formData.name.trim(),
           customer_email: formData.email.trim(),
           business_name: formData.businessName.trim() || formData.name.trim(),
-          ...(prefillCustomer?.renewalToken ? { renewal_token: prefillCustomer.renewalToken } : {}),
         }),
       });
 
@@ -520,16 +566,13 @@ export default function NexumPayCheckoutModal({
   };
 
   const handleSimulateOutcome = async (action = 'SUCCESS') => {
-    if (!txData) return;
+    if (!txData || !getStoredAuthToken()) return;
     setSimulating(true);
     try {
       const ref = txData.client_ref || txData.reference_id;
       const res = await fetch(`${API}/nexumpay/simulate/${encodeURIComponent(ref)}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
+        headers: buildPaymentAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
@@ -582,7 +625,10 @@ export default function NexumPayCheckoutModal({
 
   if (!isOpen) return null;
 
-  const isLoggedIn = Boolean(localStorage.getItem('token') && localStorage.getItem('user'));
+  const isLoggedIn = Boolean(getStoredAuthToken());
+  if (!isLoggedIn) {
+    return null;
+  }
   const networkLabel =
     selectedNetwork === 'airtel' ? 'Airtel Money Uganda' : 'MTN Mobile Money';
 

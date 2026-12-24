@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest';
 import AuthPage from '../pages/AuthPage';
 import Dashboard from '../pages/Dashboard';
+import CheckoutPage from '../pages/marketing/CheckoutPage';
+import PricingSection from './marketing/PricingSection';
 import NexumPayCheckoutModal from './marketing/NexumPayCheckoutModal';
 import {
   computeExtendedSubscriptionExpiry,
@@ -362,6 +364,7 @@ describe('Subscription expiration enforcement', () => {
         })
       ).toBe(30);
 
+      localStorage.setItem('token', 'test-auth-token');
       vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ configuration: { mode: 'simulation' } }, 200)));
 
       render(
@@ -409,6 +412,7 @@ describe('Subscription expiration enforcement', () => {
         })
       ).toBe(30);
 
+      localStorage.setItem('token', 'test-auth-token');
       vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ configuration: { mode: 'live' } }, 200)));
 
       render(
@@ -432,6 +436,7 @@ describe('Subscription expiration enforcement', () => {
   });
 
   test('NexumPayCheckoutModal immediately displays error telling user to try again later when payment fails', async () => {
+    localStorage.setItem('token', 'test-auth-token');
     const fetchMock = vi.fn((url) => {
       if (String(url).includes('/nexumpay/config-check')) {
         return jsonResponse({ configuration: { mode: 'live' } }, 200);
@@ -475,6 +480,7 @@ describe('Subscription expiration enforcement', () => {
   });
 
   test('NexumPayCheckoutModal top bar shows CATALOGPLUS SUBSCRIPTION PAYMENT on the left and only the X close button on the right', () => {
+    localStorage.setItem('token', 'test-auth-token');
     vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ configuration: { mode: 'live' } }, 200)));
 
     render(
@@ -503,5 +509,117 @@ describe('Subscription expiration enforcement', () => {
     // Footer shows only "Powered by NexumPay Uganda" without "Encrypted API Token Exchange"
     expect(screen.getByText('Powered by NexumPay Uganda')).toBeInTheDocument();
     expect(screen.queryByText(/Encrypted API Token Exchange/i)).toBeNull();
+  });
+
+  test('unauthenticated users cannot view payment forms and zero unauthenticated payment requests are sent', () => {
+    localStorage.clear();
+    const fetchMock = vi.fn(() => jsonResponse({ success: true }, 200));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1. NexumPayCheckoutModal renders nothing and fires zero requests when logged out
+    const { container, unmount: unmountModal } = render(
+      <NexumPayCheckoutModal isOpen={true} isModal={true} initialPlanId="business" onClose={vi.fn()} />
+    );
+    expect(container.innerHTML).toBe('');
+    expect(fetchMock).not.toHaveBeenCalled();
+    unmountModal();
+
+    // 2. CheckoutPage renders sign-in gate instead of payment checkout when logged out
+    const { unmount: unmountPage } = render(<CheckoutPage />);
+    expect(screen.getByTestId('checkout-auth-required')).toBeInTheDocument();
+    expect(screen.queryByTestId('nxp-shell-topbar')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    unmountPage();
+
+    // 3. Clicking a paid plan on PricingSection while logged out redirects to /login instead of opening payment modal
+    render(<PricingSection />);
+    fireEvent.click(screen.getByRole('button', { name: /Subscribe with NexumPay/i }));
+    expect(window.location.pathname).toBe('/login');
+    expect(sessionStorage.getItem('redirect_after_login')).toBe('/checkout?plan=business&cycle=monthly');
+    expect(screen.queryByTestId('nxp-shell-topbar')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('NexumPayCheckoutModal sends Bearer auth headers on all requests and keeps polling through transient HTTP 429', async () => {
+    localStorage.setItem('token', 'secure-bearer-token');
+    localStorage.setItem('user', JSON.stringify(makeOwner(ACTIVE_TENANT)));
+
+    let statusCallCount = 0;
+    const recordedAuthHeaders = [];
+    const fetchMock = vi.fn((url, opts = {}) => {
+      recordedAuthHeaders.push({ url: String(url), auth: opts?.headers?.Authorization || null });
+      if (String(url).includes('/nexumpay/config-check')) {
+        return jsonResponse({ configuration: { mode: 'live' } }, 200);
+      }
+      if (String(url).includes('/nexumpay/initiate')) {
+        return jsonResponse(
+          {
+            success: true,
+            status: 'PENDING',
+            client_ref: 'NXP261224213000ABCDEF01',
+            reference_id: 'uuid-1',
+            amount: 30000,
+          },
+          200
+        );
+      }
+      if (String(url).includes('/nexumpay/status/')) {
+        statusCallCount += 1;
+        if (statusCallCount === 1) {
+          return jsonResponse({ success: false, code: 'TOO_MANY_REQUESTS', message: 'Too many requests' }, 429);
+        }
+        return jsonResponse(
+          {
+            success: true,
+            status: 'SUCCESSFUL',
+            transaction: {
+              client_ref: 'NXP261224213000ABCDEF01',
+              status: 'SUCCESSFUL',
+              amount: 30000,
+            },
+          },
+          200
+        );
+      }
+      return jsonResponse({ success: true }, 200);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <NexumPayCheckoutModal
+        isOpen={true}
+        isModal={true}
+        initialPlanId="business"
+        initialBillingCycle="monthly"
+        prefillCustomer={{
+          name: 'Alice Owner',
+          email: 'owner@acmemart.test',
+          businessName: 'Acme Mart',
+          phone: '0772123456',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Pay UGX/i }));
+
+    // Wait for AWAITING_PIN state then trigger manual check #1 (HTTP 429) -> must NOT fail
+    const checkBtn = await screen.findByRole('button', { name: /Check Status/i });
+    fireEvent.click(checkBtn);
+    await waitFor(() => expect(statusCallCount).toBe(1));
+    expect(screen.queryByTestId('nxp-payment-error')).toBeNull();
+
+    // Trigger manual check #2 (HTTP 200 SUCCESSFUL) once button re-enables -> completes cleanly
+    const checkBtn2 = await screen.findByRole('button', { name: /I've Entered PIN — Check Status|Check Status/i }, { timeout: 2000 });
+    fireEvent.click(checkBtn2);
+    await waitFor(() => {
+      expect(screen.getByText(/Payment Successful|Subscription Activated/i)).toBeInTheDocument();
+    });
+
+    // Every single payment fetch carried the Authorization Bearer token
+    expect(recordedAuthHeaders.length).toBeGreaterThanOrEqual(4);
+    recordedAuthHeaders.forEach((entry) => {
+      expect(entry.auth).toBe('Bearer secure-bearer-token');
+    });
   });
 });
