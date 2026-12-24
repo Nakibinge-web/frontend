@@ -543,6 +543,18 @@ textarea.field-input {
   height: 100%;
   overflow-y: auto; -webkit-overflow-scrolling: touch;
   transition: transform 0.28s cubic-bezier(0.16,1,0.3,1);
+  font-family: 'Nunito Sans', sans-serif;
+}
+
+.dash-sidebar button,
+.dash-sidebar p,
+.dash-sidebar span,
+.dash-sidebar a {
+  font-family: 'Nunito Sans', sans-serif;
+}
+
+.dash-sidebar i[class*="fa-"] {
+  font-family: 'Font Awesome 6 Free', 'Font Awesome 6 Brands' !important;
 }
 
 /* ── Main content ── */

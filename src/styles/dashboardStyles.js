@@ -422,6 +422,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     overflowY: 'auto',
+    fontFamily: "'Nunito Sans', sans-serif",
   },
 
   sidebarContent: {
@@ -439,6 +440,7 @@ const styles = {
     border: 'none',
     backgroundColor: 'transparent',
     cursor: 'pointer',
+    fontFamily: "'Nunito Sans', sans-serif",
     fontSize: '13.5px',
     fontWeight: 500,
     color: '#475569',
@@ -466,6 +468,7 @@ const styles = {
 
   menuLabel: {
     flex: 1,
+    fontFamily: "'Nunito Sans', sans-serif",
     fontSize: '13.5px'
   },
 

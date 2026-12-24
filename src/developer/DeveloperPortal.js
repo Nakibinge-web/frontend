@@ -133,7 +133,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
         </div>
 
         {/* Navigation Items */}
-        <nav style={{ flex: 1, padding: '16px 10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <nav style={{ flex: 1, padding: '16px 10px', display: 'flex', flexDirection: 'column', gap: '4px', fontFamily: "'Nunito Sans', sans-serif" }}>
           {visibleNavItems.map(item => {
             const isActive = activeTab === item.id;
             return (
@@ -149,6 +149,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
                   backgroundColor: isActive ? '#1e293b' : 'transparent',
                   color: isActive ? '#ffffff' : '#94a3b8',
                   border: 'none',
+                  fontFamily: "'Nunito Sans', sans-serif",
                   fontSize: '13.5px',
                   fontWeight: isActive ? 600 : 500,
                   cursor: 'pointer',
