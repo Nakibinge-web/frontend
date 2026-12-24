@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { catS } from '../styles/dashboardStyles';
 import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
 import { isBrowserOffline, isNetworkError } from '../utils/offlineStore';
@@ -356,6 +357,7 @@ function CategoriesTab({ categories, products, loading, token, tenantId = null, 
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {categories.length} {categories.length === 1 ? 'category' : 'categories'} — click any category card to view its products
           </p>
+          <ModuleGuideButtons moduleId="categories" variant="light" />
         </div>
         {canCreate && (
           <button onClick={openAdd} style={{

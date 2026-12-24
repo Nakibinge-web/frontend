@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Button from '../components/ui/Button';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import {
   RevenueProfitBarChart,
   RevenueProfitLineChart,
@@ -2367,6 +2368,7 @@ function ReportsTab({ data, loading, token }) {
           <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Business Intelligence</p>
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Reports & Analytics</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Analyse your business performance and trends</p>
+          <ModuleGuideButtons moduleId="reports" variant="light" />
         </div>
         
         {/* Export Dropdown Buttons */}

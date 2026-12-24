@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
@@ -2260,6 +2261,7 @@ export default function QuotationsTab({
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             Create professional price quotes, save them to your database, and export ready-to-sign PDFs.
           </p>
+          <ModuleGuideButtons moduleId="quotations" variant="light" />
         </div>
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>

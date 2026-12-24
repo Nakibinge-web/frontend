@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { supS } from '../styles/dashboardStyles';
 import { API_URL } from '../config/api';
 
@@ -132,6 +133,7 @@ function SuppliersTab({ suppliers, loading, token, user, toast, onSupplierAdded,
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {suppliers.length} {suppliers.length === 1 ? 'supplier' : 'suppliers'} — manage your vendor relationships
           </p>
+          <ModuleGuideButtons moduleId="suppliers" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {suppliers.length > 0 && (

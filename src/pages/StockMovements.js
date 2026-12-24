@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import EmptyState from '../components/ui/EmptyState';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { fS } from '../styles/dashboardStyles';
 import { API_URL } from '../config/api';
 import { formatDate } from '../utils/dateFormat';
@@ -127,6 +128,7 @@ function StockMovementsTab({ token, products, canCreate = true }) {
         <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Inventory</p>
         <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Stock Movements</h1>
         <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Full audit trail of all inventory changes</p>
+        <ModuleGuideButtons moduleId="stock-movements" variant="light" />
       </div>
 
       {/* Summary cards */}

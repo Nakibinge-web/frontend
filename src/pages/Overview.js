@@ -1,6 +1,7 @@
 import React from 'react';
 import DashboardCard from '../components/ui/DashboardCard';
 import DataTable from '../components/ui/DataTable';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import { DEFAULT_APP_LOGO, getAppLogoUrl } from '../utils/branding';
 import { formatLongOrdinalDate } from '../utils/dateFormat';
 
@@ -83,6 +84,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
             <p style={{ margin: 0, fontSize: 13.5, color: '#64748b', maxWidth: 460, lineHeight: 1.5 }}>
               Here's a live snapshot of your business. Use the quick actions below to get things done fast.
             </p>
+            <ModuleGuideButtons moduleId="overview" variant="light" />
           </div>
         </div>
         <div

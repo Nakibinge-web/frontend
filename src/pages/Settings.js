@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Button from '../components/ui/Button';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import NexumPayCheckoutModal, { NEXUMPAY_PLANS, formatUgx } from '../components/marketing/NexumPayCheckoutModal';
 import { API_URL as API } from '../config/api';
 import {
@@ -1013,6 +1014,7 @@ export default function Settings({
               <p style={styles.settingsHeroSubtitle}>
                 Select any card below to manage your business profile, contacts, invoicing, subscription, or active sections.
               </p>
+              <ModuleGuideButtons moduleId="settings" variant="light" />
             </div>
           </div>
 

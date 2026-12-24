@@ -3,6 +3,7 @@ import DataTable from '../components/ui/DataTable';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import SaleReceipt from '../components/SaleReceipt';
 import { PrintableInvoiceModal } from './Invoices';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
@@ -518,6 +519,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
           <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Revenue</p>
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Sales</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Track all your sales transactions and revenue</p>
+          <ModuleGuideButtons moduleId="sales" variant="light" />
         </div>
         {canCreate && (
           <button

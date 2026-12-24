@@ -3,6 +3,7 @@ import { usePagination, InlinePager } from '../components/ui/Pagination';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { supS } from '../styles/dashboardStyles';
 import { formatDate } from '../utils/dateFormat';
 
@@ -463,6 +464,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
           <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Administration</p>
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>User Management</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Manage team members and their access roles</p>
+          <ModuleGuideButtons moduleId="users" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {users.length > 0 && (

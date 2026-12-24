@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import styles from '../styles/dashboardStyles';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import { API_URL } from '../config/api';
 import { formatDateTime } from '../utils/dateFormat';
 
@@ -338,6 +339,7 @@ function AiTab({ token, data, user }) {
             <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
               Analyse your financial data, spot trends, and forecast business performance
             </p>
+            <ModuleGuideButtons moduleId="ai" variant="light" />
           </div>
         </div>
 

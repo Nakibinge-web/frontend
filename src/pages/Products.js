@@ -3,6 +3,7 @@ import DataTable from '../components/ui/DataTable';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import EditProductForm from '../components/EditProductForm';
 import styles, { fS, exS } from '../styles/dashboardStyles';
 import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
@@ -303,6 +304,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = 
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {products.length} product{products.length !== 1 ? 's' : ''} in your inventory
           </p>
+          <ModuleGuideButtons moduleId="products" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={() => setShowExpiry(true)} style={{

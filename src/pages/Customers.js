@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { usePagination } from '../components/ui/Pagination';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { supS, custS, focusInputWrap } from '../styles/dashboardStyles';
 import { API_URL as API } from '../config/api';
 
@@ -128,6 +129,7 @@ function CustomersTab({ customers, loading, token, user, toast, onCustomerAdded,
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {customers.length} {customers.length === 1 ? 'customer' : 'customers'} — {customers.filter(c => c.status === 'active').length} active
           </p>
+          <ModuleGuideButtons moduleId="customers" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {customers.length > 0 && (

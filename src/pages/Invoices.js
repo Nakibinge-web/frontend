@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
@@ -1960,6 +1961,7 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>Invoices & Proforma Generator</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>Generate, view, and print branded invoices featuring Zziwa & Sons branding</p>
+          <ModuleGuideButtons moduleId="invoices" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {/* Refresh Button */}

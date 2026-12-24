@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import SaleReceipt from '../components/SaleReceipt';
 import CodeScannerModal from '../components/CodeScannerModal';
 import CodeTypeSwitcher, { BarcodeGlyph, QrCodeGlyph, ScanFrameGlyph } from '../components/CodeTypeSwitcher';
@@ -1008,6 +1009,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             Build carts for one or multiple independent sales, and checkout individually or in an atomic batch (up to 200).
           </p>
+          <ModuleGuideButtons moduleId="pos" variant="light" />
         </div>
         <div className="pos-hero-cart-summary" style={{ textAlign: 'right' }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>

@@ -3,6 +3,7 @@ import { MobileCardList } from '../components/ui/DataTable';
 import EmptyState from '../components/ui/EmptyState';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
+import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import ProductCodeField from '../components/ProductCodeField';
 import styles, { supS } from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
@@ -662,6 +663,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
           <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Procurement</p>
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Purchases</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>{purchases.length} purchase{purchases.length !== 1 ? 's' : ''} recorded</p>
+          <ModuleGuideButtons moduleId="purchases" variant="light" />
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', maxWidth: '100%' }}>
           {purchases.length > 0 && (
