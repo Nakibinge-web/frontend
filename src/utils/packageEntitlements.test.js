@@ -125,7 +125,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(nav.textContent).toContain('System Settings');
 
     // Excluded modules NOT shown
-    expect(nav.textContent).not.toContain('Customers (CRM)');
+    expect(nav.textContent).not.toContain('Customers');
     expect(nav.textContent).not.toContain('Suppliers');
     expect(nav.textContent).not.toContain('Invoices');
     expect(nav.textContent).not.toContain('Quotations');
@@ -156,12 +156,31 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     await waitFor(() => {
       const nav = container.querySelector('.dash-sidebar');
       expect(nav).not.toBeNull();
-      expect(nav.textContent).toContain('Customers (CRM)');
+      expect(nav.textContent).toContain('Customers');
     });
     const nav = container.querySelector('.dash-sidebar');
-    expect(nav.textContent).toContain('Suppliers');
-    expect(nav.textContent).toContain('Invoices');
-    expect(nav.textContent).toContain('Quotations');
+    expect(nav.textContent).not.toContain('CRM');
+
+    // Relations section holds Customers and Suppliers
+    const relationsSection = screen.getByTestId('sidebar-section-relations');
+    expect(relationsSection.textContent).toContain('Relations');
+    expect(relationsSection.textContent).toContain('Customers');
+    expect(relationsSection.textContent).toContain('Suppliers');
+    expect(relationsSection.textContent).not.toContain('(CRM)');
+
+    // Documents section holds Quotations and Invoices
+    const documentsSection = screen.getByTestId('sidebar-section-documents');
+    expect(documentsSection.textContent).toContain('Documents');
+    expect(documentsSection.textContent).toContain('Quotations');
+    expect(documentsSection.textContent).toContain('Invoices');
+
+    // Operations & Catalog no longer contain Documents or Suppliers
+    const operationsSection = screen.getByTestId('sidebar-section-operations');
+    expect(operationsSection.textContent).not.toContain('Quotations');
+    expect(operationsSection.textContent).not.toContain('Invoices');
+    const catalogSection = screen.getByTestId('sidebar-section-catalog-inventory');
+    expect(catalogSection.textContent).not.toContain('Suppliers');
+
     expect(nav.textContent).not.toContain('AI Assistant');
   });
 
@@ -193,7 +212,8 @@ describe('Pricing packages layout & tenant package entitlements', () => {
       expect(nav.textContent).toContain('AI Assistant');
     });
     const nav = container.querySelector('.dash-sidebar');
-    expect(nav.textContent).toContain('Customers (CRM)');
+    expect(nav.textContent).toContain('Customers');
+    expect(nav.textContent).not.toContain('(CRM)');
     expect(nav.textContent).toContain('Suppliers');
     expect(nav.textContent).toContain('Invoices');
     expect(nav.textContent).toContain('Quotations');

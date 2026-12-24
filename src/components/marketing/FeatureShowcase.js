@@ -283,13 +283,13 @@ export const GUIDE_FEATURES = [
     icon: CustomersIcon,
     eyebrow: '09 / Customers',
     title: 'Keep customer contacts organized and link buyers directly in the POS.',
-    desc: 'The Customers (CRM) section helps you build and maintain a clean directory of regular buyers and business clients. Store phone numbers and emails, control active account status, and keep active customers ready for selection in the POS terminal.',
+    desc: 'The Customers section helps you build and maintain a clean directory of regular buyers and business clients. Store phone numbers and emails, control active account status, and keep active customers ready for selection in the POS terminal.',
     subheading: 'How to use Customers Step-by-Step',
     steps: [
       {
         num: '01',
-        title: 'Open Sidebar and click on "Customers (CRM)"',
-        text: 'Open the sidebar under CRM & Relations and click on "Customers (CRM)" to view all registered customers, their contact details, and how many accounts are active.',
+        title: 'Open Sidebar and click on "Customers"',
+        text: 'Open the sidebar under Relations and click on "Customers" to view all registered customers, their contact details, and how many accounts are active.',
       },
       {
         num: '02',
@@ -670,7 +670,7 @@ export const HOME_FEATURES = [
     eyebrow: '09 / Customers',
     ariaLabel: 'Customers Capability',
     title: 'Keep customer contacts organized and link buyers directly in POS.',
-    body: 'Build a clean CRM directory of regular shoppers and business accounts with phone numbers, emails, and active statuses. Active customers appear directly inside the Point of Sale register for fast checkout tagging.',
+    body: 'Build a clean directory of regular shoppers and business accounts with phone numbers, emails, and active statuses. Active customers appear directly inside the Point of Sale register for fast checkout tagging.',
     checklist: [
       {
         label: 'Organized Client Directory:',
@@ -685,10 +685,10 @@ export const HOME_FEATURES = [
         text: 'Search customers by name, email, or phone and update contact details anytime.',
       },
     ],
-    visualTitle: 'CUSTOMERS (CRM) • CLIENT DIRECTORY',
+    visualTitle: 'CUSTOMERS • CLIENT DIRECTORY',
     visualBadge: 'Buyer Profiles',
     screenshot: customersScreenshot,
-    screenshotAlt: 'Catalog Plus tenant Customers CRM page showing client contact cards and active status',
+    screenshotAlt: 'Catalog Plus tenant Customers page showing client contact cards and active status',
   },
   {
     id: '10',

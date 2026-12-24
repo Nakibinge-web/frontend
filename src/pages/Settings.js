@@ -47,9 +47,9 @@ const SYSTEM_MODULES = [
   },
   {
     id: 'customers',
-    name: 'Customer CRM',
+    name: 'Customers',
     icon: '👥',
-    category: 'Sales & Customers',
+    category: 'Relations',
     description: 'Customer contact directory, purchase tracking, outstanding account credit balances, and transaction logs.'
   },
   {

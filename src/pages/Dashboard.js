@@ -75,7 +75,7 @@ const OFFLINE_ALLOWED_TABS = new Set(['overview', 'pos', 'products', 'categories
 
 const ONLINE_ONLY_TAB_LABELS = {
   suppliers: 'Suppliers',
-  customers: 'Customers (CRM)',
+  customers: 'Customers',
   sales: 'Sales History',
   invoices: 'Invoices',
   quotations: 'Quotations',
@@ -1012,11 +1012,16 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         { id: 'overview', label: 'Overview', icon: '📊' },
         ...(canShowModule('pos') && hasPermission('sales.create') ? [{ id: 'pos', label: 'POS Terminal', icon: '🖥️' }] : []),
         ...(canShowModule('sales') && hasPermission('sales.view') ? [{ id: 'sales', label: 'Sales History', icon: '💰' }] : []),
-        ...(canShowModule('invoices') && hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄' }] : []),
-        ...(canShowModule('quotations') && hasPermission('sales.view') ? [{ id: 'quotations', label: 'Quotations', icon: '📋' }] : []),
         ...(canShowModule('purchases') && hasPermission('purchases.view') ? [{ id: 'purchases', label: 'Purchases', icon: '🛒' }] : []),
         ...(canShowModule('stock-movements') && hasPermission('stock.view') ? [{ id: 'stock-movements', label: 'Stock Movements', icon: '🔄' }] : []),
         ...(canShowModule('reports') && (hasPermission('sales.report') || hasPermission('purchases.report')) ? [{ id: 'reports', label: 'Analytics & Reports', icon: '📈' }] : []),
+      ]
+    },
+    {
+      title: 'Documents',
+      items: [
+        ...(canShowModule('quotations') && hasPermission('sales.view') ? [{ id: 'quotations', label: 'Quotations', icon: '📋' }] : []),
+        ...(canShowModule('invoices') && hasPermission('sales.view') ? [{ id: 'invoices', label: 'Invoices', icon: '📄' }] : []),
       ]
     },
     {
@@ -1024,13 +1029,13 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       items: [
         ...(canShowModule('products') && hasPermission('products.view') ? [{ id: 'products', label: 'Products & Stock', icon: '📦' }] : []),
         ...(canShowModule('categories') && hasPermission('categories.view') ? [{ id: 'categories', label: 'Categories', icon: '🏷️' }] : []),
-        ...(canShowModule('suppliers') && hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭' }] : []),
       ]
     },
     {
-      title: 'CRM & Relations',
+      title: 'Relations',
       items: [
-        ...(canShowModule('customers') && hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers (CRM)', icon: '👥' }] : []),
+        ...(canShowModule('customers') && hasPermission('customers.view') ? [{ id: 'customers', label: 'Customers', icon: '👥' }] : []),
+        ...(canShowModule('suppliers') && hasPermission('suppliers.view') ? [{ id: 'suppliers', label: 'Suppliers', icon: '🏭' }] : []),
       ]
     },
     {
@@ -1582,7 +1587,11 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 const validItems = group.items;
                 if (!validItems || validItems.length === 0) return null;
                 return (
-                  <div key={groupIdx} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div
+                    key={groupIdx}
+                    data-testid={`sidebar-section-${group.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
+                  >
                     <p style={{
                       fontSize: 10,
                       fontWeight: 700,

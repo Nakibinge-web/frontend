@@ -123,7 +123,7 @@ function CustomersTab({ customers, loading, token, user, toast, onCustomerAdded,
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
         <div>
-          <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>CRM</p>
+          <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Relations</p>
           <h1 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.3px' }}>Customers</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {customers.length} {customers.length === 1 ? 'customer' : 'customers'} — {customers.filter(c => c.status === 'active').length} active
