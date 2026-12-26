@@ -8,7 +8,7 @@ export function renderDataTableCell(column, row) {
   if (column.render) return column.render(row[column.key], row);
   const value = row[column.key];
   if (column.type === 'currency') return (
-    <span style={{ fontFamily: "'DM Mono', monospace", fontFeatureSettings: "'tnum'", letterSpacing: '-0.01em', fontWeight: 500 }}>
+    <span style={{ fontFamily: "'Poppins', sans-serif", fontFeatureSettings: "'tnum'", letterSpacing: '-0.01em', fontWeight: 500 }}>
       UGX {parseFloat(value || 0).toLocaleString()}
     </span>
   );

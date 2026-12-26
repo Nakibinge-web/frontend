@@ -21,8 +21,10 @@ import {
   installSubscriptionInterceptor,
   isTenantSubscriptionExpired,
 } from './utils/subscription';
+import { initThemeMode } from './utils/themeMode';
 
 installSubscriptionInterceptor();
+initThemeMode();
 
 const DASHBOARD_ROUTES = [
   'overview',

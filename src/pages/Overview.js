@@ -113,7 +113,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
               fontWeight: 800,
               color: '#0f172a',
               letterSpacing: '-0.025em',
-              fontFamily: "'DM Mono', monospace",
+              fontFamily: "'Poppins', sans-serif",
               fontFeatureSettings: "'tnum'"
             }}>
               {data.sales
@@ -141,7 +141,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
         {quickActions.length > 0 ? (
           <div className="quick-actions-grid" style={{ gridTemplateColumns: `repeat(${quickActions.length}, 1fr)` }}>
             {quickActions.map(q => (
-              <button key={q.label} onClick={q.action} style={{
+              <button key={q.label} className="overview-quick-action-btn" onClick={q.action} style={{
                 padding: '18px 20px', borderRadius: 0,
                 border: `1.5px solid #e2e8f0`,
                 background: '#ffffff', cursor: 'pointer', textAlign: 'left',

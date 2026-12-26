@@ -1613,6 +1613,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                       return (
                         <button
                           key={item.id}
+                          className={`dash-sidebar-item${isItemActive ? ' is-active' : ''}${isModuleLocked ? ' is-locked' : ''}`}
                           data-testid={`sidebar-item-${item.id}`}
                           data-locked={isModuleLocked ? 'true' : 'false'}
                           aria-disabled={isModuleLocked ? 'true' : undefined}
@@ -1660,18 +1661,6 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                             }
                             setMobileNavOpen(false);
                           }}
-                          onMouseEnter={e => {
-                            if (!isItemActive && !isModuleLocked) {
-                              e.currentTarget.style.background = '#f8fafc';
-                              e.currentTarget.style.color = '#0f172a';
-                            }
-                          }}
-                          onMouseLeave={e => {
-                            if (!isItemActive && !isModuleLocked) {
-                              e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = '#475569';
-                            }
-                          }}
                         >
                           <span style={styles.menuIcon}>{item.icon}</span>
                           <span style={styles.menuLabel}>{item.label}</span>
@@ -1713,7 +1702,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                               Online
                             </span>
                           )}
-                          {isItemActive && <div style={styles.activeIndicator} />}
+                          {isItemActive && <div className="dash-sidebar-active-indicator" style={styles.activeIndicator} />}
                         </button>
                       );
                     })}

@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Button from '../components/ui/Button';
 import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
+import {
+  THEME_CHANGE_EVENT,
+  getStoredThemeMode,
+  toggleThemeMode,
+} from '../utils/themeMode';
 import NexumPayCheckoutModal, { NEXUMPAY_PLANS, formatUgx } from '../components/marketing/NexumPayCheckoutModal';
 import { API_URL as API } from '../config/api';
 import {
@@ -204,6 +209,38 @@ export default function Settings({
   const isDrawing = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
   const [hasDrawn, setHasDrawn] = useState(false);
+  const [themeMode, setThemeMode] = useState(() => getStoredThemeMode());
+
+  useEffect(() => {
+    const syncTheme = (e) => {
+      if (e?.detail?.theme) {
+        setThemeMode(e.detail.theme);
+      } else {
+        setThemeMode(getStoredThemeMode());
+      }
+    };
+    window.addEventListener(THEME_CHANGE_EVENT, syncTheme);
+    window.addEventListener('storage', syncTheme);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, syncTheme);
+      window.removeEventListener('storage', syncTheme);
+    };
+  }, []);
+
+  const handleToggleThemeMode = () => {
+    const next = toggleThemeMode();
+    setThemeMode(next);
+    if (toast && typeof toast.info === 'function') {
+      toast.info(
+        next === 'dark' ? 'Dark Mode Enabled' : 'Light Mode Enabled',
+        next === 'dark'
+          ? 'Switched workspace appearance to dark mode.'
+          : 'Switched workspace appearance to light mode.'
+      );
+    }
+  };
+
+  const isDarkMode = themeMode === 'dark';
 
   const fallbackEnabledModules = user?.tenant?.enabled_modules;
 
@@ -281,6 +318,76 @@ export default function Settings({
   // ── LOGO UPLOAD & REMOVE (2MB Max) ──
   const MAX_LOGO_BYTES = 2 * 1024 * 1024;
   const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024;
+  const CLIENT_OPTIMIZE_THRESHOLD_BYTES = 250 * 1024;
+
+  const optimizeRasterDataUrl = (dataUrl, mimeType, maxDimension = 800) => new Promise((resolve) => {
+    if (
+      typeof dataUrl !== 'string' ||
+      !dataUrl.startsWith('data:image/') ||
+      mimeType === 'image/svg+xml' ||
+      typeof Image === 'undefined' ||
+      typeof document === 'undefined'
+    ) {
+      resolve(dataUrl);
+      return;
+    }
+
+    let settled = false;
+    const finish = (value) => {
+      if (!settled) {
+        settled = true;
+        resolve(value);
+      }
+    };
+
+    const timer = setTimeout(() => finish(dataUrl), 2500);
+
+    try {
+      const img = new Image();
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const w = img.naturalWidth || img.width || 0;
+          const h = img.naturalHeight || img.height || 0;
+          if (!w || !h) {
+            finish(dataUrl);
+            return;
+          }
+          const scale = Math.min(1, maxDimension / Math.max(w, h));
+          const targetW = Math.max(1, Math.round(w * scale));
+          const targetH = Math.max(1, Math.round(h * scale));
+          const offscreen = document.createElement('canvas');
+          offscreen.width = targetW;
+          offscreen.height = targetH;
+          const ctx = offscreen.getContext('2d');
+          if (!ctx) {
+            finish(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const outMime = mimeType === 'image/jpeg' || mimeType === 'image/jpg'
+            ? 'image/jpeg'
+            : mimeType === 'image/webp'
+              ? 'image/webp'
+              : 'image/png';
+          const optimized = outMime === 'image/png'
+            ? offscreen.toDataURL('image/png')
+            : offscreen.toDataURL(outMime, 0.85);
+          finish(optimized && optimized.length < dataUrl.length ? optimized : dataUrl);
+        } catch {
+          finish(dataUrl);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        finish(dataUrl);
+      };
+      img.src = dataUrl;
+    } catch {
+      clearTimeout(timer);
+      finish(dataUrl);
+    }
+  });
 
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
@@ -296,11 +403,17 @@ export default function Settings({
 
     setLogoError('');
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const rawDataUrl = reader.result;
+      const finalDataUrl =
+        file.size > CLIENT_OPTIMIZE_THRESHOLD_BYTES && file.type !== 'image/svg+xml'
+          ? await optimizeRasterDataUrl(rawDataUrl, file.type)
+          : rawDataUrl;
+
       setFormData(prev => ({
         ...prev,
-        logo: reader.result,
-        logo_url: reader.result,
+        logo: finalDataUrl,
+        logo_url: finalDataUrl,
         remove_logo: false
       }));
     };
@@ -332,11 +445,17 @@ export default function Settings({
 
     setSignatureError('');
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const rawDataUrl = reader.result;
+      const finalDataUrl =
+        file.size > CLIENT_OPTIMIZE_THRESHOLD_BYTES
+          ? await optimizeRasterDataUrl(rawDataUrl, file.type)
+          : rawDataUrl;
+
       setFormData(prev => ({
         ...prev,
-        signature: reader.result,
-        signature_url: reader.result,
+        signature: finalDataUrl,
+        signature_url: finalDataUrl,
         remove_signature: false
       }));
     };
@@ -723,11 +842,20 @@ export default function Settings({
     
     try {
       setSaving(true);
+      const cleanedContacts = Array.isArray(formData.contacts)
+        ? formData.contacts
+            .filter((c) => c && String(c.number || '').trim() !== '')
+            .map((c) => ({
+              type: String(c.type || 'mobile').trim() || 'mobile',
+              number: String(c.number || '').trim(),
+            }))
+        : [];
+
       const payload = {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
-        contacts: formData.contacts,
+        contacts: cleanedContacts,
         address: formData.address,
         tagline: formData.tagline,
         tin: formData.tin,
@@ -770,17 +898,25 @@ export default function Settings({
         body: JSON.stringify(payload)
       });
 
-      const result = await response.json();
-      
-      if (result.success) {
+      let result = null;
+      try {
+        result = await response.json();
+      } catch {
+        result = null;
+      }
+
+      if (response.ok && result?.success) {
         const data = {
           ...result.data,
           contacts: Array.isArray(result.data.contacts) ? result.data.contacts : [],
           enabled_modules: result.data.enabled_modules || businessInfo.enabled_modules,
           receipt_color: result.data.receipt_color || formData.receipt_color || 'rose',
-          subscription_plan: result.data.subscription_plan || businessInfo.subscription_plan || 'trial',
+          subscription_plan: normalizePlanKey(result.data.subscription_plan) || businessInfo.subscription_plan || 'free',
           subscription_status: result.data.subscription_status || businessInfo.subscription_status || 'trial',
           subscription_expires_at: result.data.subscription_expires_at || businessInfo.subscription_expires_at || null,
+          remaining_subscription_days: result.data.remaining_subscription_days ?? businessInfo.remaining_subscription_days,
+          is_subscription_expired: result.data.is_subscription_expired ?? businessInfo.is_subscription_expired,
+          ...(result.data.plan_limits ? { plan_limits: result.data.plan_limits } : {}),
         };
         setBusinessInfo(prev => ({ ...prev, ...data }));
         setFormData({
@@ -844,7 +980,11 @@ export default function Settings({
         
         toast.success('Settings updated', 'Business profile, branding & remittance saved successfully');
       } else {
-        toast.error('Update failed', result.message || 'Failed to update business information');
+        const fallbackMsg =
+          response.status === 413
+            ? 'The uploaded logo or signature is too large for the server. Please choose a smaller image (under 2MB).'
+            : 'Failed to update business information';
+        toast.error('Update failed', result?.message || fallbackMsg);
       }
     } catch (error) {
       console.error('Error updating business info:', error);
@@ -1008,13 +1148,26 @@ export default function Settings({
       {activeTab === 'hub' ? (
         <>
           <div className="section-hero settings-hub-hero" style={styles.settingsHero}>
-            <div>
+            <div style={{ width: '100%' }}>
               <p style={styles.settingsHeroEyebrow}>Workspace Configuration</p>
               <h1 style={styles.settingsHeroTitle}>System Settings</h1>
               <p style={styles.settingsHeroSubtitle}>
                 Select any card below to manage your business profile, contacts, invoicing, subscription, or active sections.
               </p>
-              <ModuleGuideButtons moduleId="settings" variant="light" />
+              <div className="settings-hero-controls-row" data-testid="settings-hero-controls-row">
+                <ModuleGuideButtons moduleId="settings" variant="light" />
+                <button
+                  type="button"
+                  className="btn-theme-mode-toggle"
+                  data-testid="theme-mode-toggle-btn"
+                  aria-pressed={isDarkMode}
+                  aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                  onClick={handleToggleThemeMode}
+                >
+                  <i className={`fa-solid ${isDarkMode ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />
+                  <span>{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                </button>
+              </div>
             </div>
           </div>
 

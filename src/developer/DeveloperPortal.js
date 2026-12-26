@@ -66,7 +66,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
   );
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#f8fafc', fontFamily: "'Inter', -apple-system, sans-serif" }}>
+    <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: '#f8fafc', fontFamily: "'Poppins', -apple-system, sans-serif" }}>
       {/* Toast Notification Container */}
       <div style={{ position: 'fixed', top: '20px', right: '20px', zIndex: 9999, display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {notifications.map(n => (

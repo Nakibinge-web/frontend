@@ -171,7 +171,7 @@ export default function DashboardCard({
                   fontWeight: 600,
                   color: '#64748b',
                   letterSpacing: '0.02em',
-                  fontFamily: "'Inter', sans-serif"
+                  fontFamily: "'Poppins', sans-serif"
                 }}
               >
                 {currencyPrefix}
@@ -188,7 +188,7 @@ export default function DashboardCard({
                 maxWidth: '100%',
                 overflowWrap: 'anywhere',
                 wordBreak: 'break-word',
-                fontFamily: currencyPrefix ? "'DM Mono', monospace" : 'inherit',
+                fontFamily: "'Poppins', sans-serif",
                 fontFeatureSettings: "'tnum'"
               }}
             >
