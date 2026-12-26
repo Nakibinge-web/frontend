@@ -813,7 +813,7 @@ function ProductItemFields({
             <div style={s.imagePlaceholder}>
               <div style={s.imageIconCircle}>🖼️</div>
               <span style={s.imageHint}>Click to upload product photo</span>
-              <span style={s.imageHint2}>PNG, JPG or WEBP format, maximum 2 MB</span>
+              <span style={s.imageHint2}>PNG, JPG or WEBP format, maximum 5 MB</span>
             </div>
           )}
         </div>

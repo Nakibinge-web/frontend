@@ -6,7 +6,8 @@ import Modal from '../components/ui/Modal';
 import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import EditProductForm from '../components/EditProductForm';
 import styles, { fS, exS } from '../styles/dashboardStyles';
-import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import { API_URL as API } from '../config/api';
+import { getProductImageUrl } from '../utils/branding';
 import { isBrowserOffline } from '../utils/offlineStore';
 import { formatDate } from '../utils/dateFormat';
 import {
@@ -120,17 +121,7 @@ function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = 
     {
       key: 'image_path',
       title: 'Image',
-      render: (value, row) => {
-        const src = row.image_url || (value ? `${API_BASE}/storage/${value}` : null);
-        return src
-          ? <img src={src} alt="product"
-            style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0' }} />
-          : <div style={{ width: 40, height: 40, borderRadius: 8, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="3" /><path d="M3 9h18M9 21V9" />
-            </svg>
-          </div>;
-      }
+      render: (value, row) => <ProductThumbnail product={row} />
     },
     {
       key: 'name',
@@ -486,6 +477,31 @@ function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = 
       >
         <ExpiryGoodsView products={products} />
       </Modal>
+    </div>
+  );
+}
+
+function ProductThumbnail({ product }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+  const src = getProductImageUrl(product);
+
+  if (src && failedSrc !== src) {
+    return (
+      <img
+        src={src}
+        alt={product?.name ? `${product.name} photo` : 'product'}
+        data-testid="product-thumbnail-img"
+        onError={() => setFailedSrc(src)}
+        style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8, border: '1px solid #e2e8f0', display: 'block' }}
+      />
+    );
+  }
+
+  return (
+    <div style={{ width: 44, height: 44, borderRadius: 8, background: '#f1f5f9', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3" /><path d="M3 9h18M9 21V9" />
+      </svg>
     </div>
   );
 }

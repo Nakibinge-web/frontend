@@ -29,7 +29,7 @@ export function resolveMediaUrl(rawUrl, apiBaseUrl = API_BASE_URL) {
   const base = String(apiBaseUrl || '').trim().replace(/\/+$/, '');
 
   const normalizeMediaPath = (pathname) => {
-    const match = pathname.match(/^\/storage\/((?:logos|signatures)\/[^?#]+)$/i);
+    const match = pathname.match(/^\/storage\/((?:logos|signatures|products)\/[^?#]+)$/i);
     if (match) {
       return `/api/media/public/${match[1]}`;
     }
@@ -135,4 +135,49 @@ export function getDocumentSignatureUrl(tenantOrUrl) {
       ? tenantOrUrl
       : tenantOrUrl?.signature_url || '';
   return resolveMediaUrl(raw);
+}
+
+/**
+ * Resolves a product's uploaded photo URL reliably across desktop, mobile,
+ * and cross-origin Cloudflare + Railway deployments. Handles API media routes,
+ * offline data/blob URLs, and legacy/stale loopback or /storage/products/ URLs.
+ */
+export function getProductImageUrl(productOrUrl, apiBaseUrl = API_BASE_URL) {
+  if (!productOrUrl) return '';
+
+  if (typeof productOrUrl === 'string') {
+    const trimmed = productOrUrl.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) return trimmed;
+    if (trimmed.startsWith('products/')) {
+      return resolveMediaUrl(`/storage/${trimmed}`, apiBaseUrl);
+    }
+    return resolveMediaUrl(trimmed, apiBaseUrl);
+  }
+
+  const rawUrl = typeof productOrUrl.image_url === 'string' ? productOrUrl.image_url.trim() : '';
+  const rawPath = typeof productOrUrl.image_path === 'string' ? productOrUrl.image_path.trim() : '';
+
+  if (rawUrl) {
+    if (rawUrl.startsWith('data:image/') || rawUrl.startsWith('blob:')) {
+      return rawUrl;
+    }
+    const resolved = resolveMediaUrl(rawUrl, apiBaseUrl);
+    if (resolved) return resolved;
+  }
+
+  if (rawPath) {
+    if (rawPath.startsWith('data:image/') || rawPath.startsWith('blob:')) {
+      return rawPath;
+    }
+    if (productOrUrl.id && !/^https?:\/\//i.test(rawPath)) {
+      return resolveMediaUrl(`/api/media/products/${productOrUrl.id}`, apiBaseUrl);
+    }
+    const normalizedInput = /^https?:\/\//i.test(rawPath) || rawPath.startsWith('/')
+      ? rawPath
+      : `/storage/${rawPath}`;
+    return resolveMediaUrl(normalizedInput, apiBaseUrl);
+  }
+
+  return '';
 }

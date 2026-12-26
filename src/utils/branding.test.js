@@ -10,8 +10,10 @@ import {
   getAppLogoUrl,
   getDocumentLogoUrl,
   getDocumentSignatureUrl,
+  getProductImageUrl,
   resolveMediaUrl,
 } from './branding';
+import ProductsTab from '../pages/Products';
 import MarketingHeader from '../components/marketing/MarketingHeader';
 import MarketingFooter from '../components/marketing/MarketingFooter';
 import Dashboard from '../pages/Dashboard';
@@ -372,5 +374,67 @@ describe('CP Logo 2 Branding: PWA Icons, Marketing Navbar, Default App Logo & Do
     );
     expect(quotationRender.getByTestId('quotation-logo-img').getAttribute('src')).toBe(expectedLogo);
     expect(quotationRender.getByTestId('quotation-signature-img').getAttribute('src')).toBe(expectedSig);
+  });
+
+  test('getProductImageUrl resolves API media routes and rewrites stale localhost/storage URLs, and ProductsTab displays the image in product details cards', () => {
+    const prodApi = 'https://backend-production-2984.up.railway.app';
+
+    expect(
+      getProductImageUrl(
+        { id: 77, image_url: 'https://backend-production-2984.up.railway.app/api/media/products/77?v=abc' },
+        prodApi
+      )
+    ).toBe('https://backend-production-2984.up.railway.app/api/media/products/77?v=abc');
+
+    expect(
+      getProductImageUrl(
+        { id: 77, image_url: 'http://localhost/storage/products/item77.jpg', image_path: 'products/item77.jpg' },
+        prodApi
+      )
+    ).toBe('https://backend-production-2984.up.railway.app/api/media/public/products/item77.jpg');
+
+    expect(
+      getProductImageUrl(
+        { id: 77, image_url: null, image_path: 'products/item77.jpg' },
+        prodApi
+      )
+    ).toBe('https://backend-production-2984.up.railway.app/api/media/products/77');
+
+    expect(getProductImageUrl({ id: 77, image_url: 'data:image/png;base64,AAA' }, prodApi)).toBe(
+      'data:image/png;base64,AAA'
+    );
+
+    render(
+      <ProductsTab
+        products={[
+          {
+            id: 77,
+            name: 'iPhone 15 Pro',
+            sku: 'IP-001',
+            stock: 5,
+            reorder_level: 2,
+            price: 3500000,
+            image_path: 'products/iphone15.png',
+            image_url: '/api/media/products/77?v=deadbeef01',
+          },
+        ]}
+        categories={[]}
+        suppliers={[]}
+        loading={false}
+        token="test-token"
+        user={{ id: 1, tenant_id: 1 }}
+        onAddProduct={vi.fn()}
+        onProductDeleted={vi.fn()}
+        onProductUpdated={vi.fn()}
+        toast={{ success: vi.fn(), error: vi.fn() }}
+      />
+    );
+
+    // DataTable renders both desktop table row and mobile product details card
+    const thumbs = screen.getAllByTestId('product-thumbnail-img');
+    expect(thumbs.length).toBeGreaterThanOrEqual(2);
+    thumbs.forEach((img) => {
+      expect(img.getAttribute('src')).toContain('/api/media/products/77?v=deadbeef01');
+    });
   });
 });

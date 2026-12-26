@@ -2,7 +2,8 @@ import { useState, useRef } from 'react';
 import Button from './ui/Button';
 import ProductCodeField from './ProductCodeField';
 import { formatCurrencyInput, cleanCurrency, parseCurrency } from '../utils/currency';
-import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import { API_URL as API } from '../config/api';
+import { getProductImageUrl } from '../utils/branding';
 
 const UNITS = [
   'Pieces (pcs)', 'Kilograms (kg)', 'Grams (g)', 'Litres (L)',
@@ -36,9 +37,8 @@ export default function EditProductForm({ token, product, categories, suppliers,
     expiry_date:      product.expiry_date || '',
   });
   const [image, setImage]     = useState(null);
-  const [preview, setPreview] = useState(
-    product.image_url || (product.image_path ? `${API_BASE}/storage/${product.image_path}` : null)
-  );
+  const [removeImage, setRemoveImage] = useState(false);
+  const [preview, setPreview] = useState(() => getProductImageUrl(product) || null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -107,6 +107,7 @@ export default function EditProductForm({ token, product, categories, suppliers,
     const file = e.target.files[0];
     if (!file) return;
     setImage(file);
+    setRemoveImage(false);
     setPreview(URL.createObjectURL(file));
   };
 
@@ -149,6 +150,7 @@ export default function EditProductForm({ token, product, categories, suppliers,
       fd.append('expiry_date',      form.expiry_date);
     }
     if (image) fd.append('image', image);
+    else if (removeImage) fd.append('remove_image', '1');
 
     try {
       const res = await fetch(`${API}/products/${product.id}`, {
@@ -358,14 +360,14 @@ export default function EditProductForm({ token, product, categories, suppliers,
         >
           {preview ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-              <img src={preview} alt="preview" style={s.imagePreview} />
+              <img src={preview} alt="preview" onError={() => setPreview(null)} style={s.imagePreview} />
               <span style={{ fontSize: 12, color: '#4f46e5', fontWeight: 600 }}>Click to change photo</span>
             </div>
           ) : (
             <div style={s.imagePlaceholder}>
               <div style={s.imageIconCircle}>🖼️</div>
               <span style={s.imageHint}>Click to upload product photo</span>
-              <span style={s.imageHint2}>PNG, JPG or WEBP format, maximum 2 MB</span>
+              <span style={s.imageHint2}>PNG, JPG or WEBP format, maximum 5 MB</span>
             </div>
           )}
         </div>
@@ -374,7 +376,7 @@ export default function EditProductForm({ token, product, categories, suppliers,
           <button
             type="button"
             style={s.removeImg}
-            onClick={() => { setImage(null); setPreview(null); }}
+            onClick={() => { setImage(null); setPreview(null); setRemoveImage(true); }}
           >
             ✕ Remove photo
           </button>

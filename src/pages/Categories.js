@@ -4,7 +4,8 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { catS } from '../styles/dashboardStyles';
-import { API_URL as API, API_BASE_URL as API_BASE } from '../config/api';
+import { API_URL as API } from '../config/api';
+import { getProductImageUrl } from '../utils/branding';
 import { isBrowserOffline, isNetworkError } from '../utils/offlineStore';
 import { queueOfflineCategory } from '../utils/offlineSync';
 import { formatDate } from '../utils/dateFormat';
@@ -621,7 +622,7 @@ function CategoriesTab({ categories, products, loading, token, tenantId = null, 
                       <tbody>
                         {filteredModalProducts.map((product) => {
                           const status = getProductStatusMeta(product);
-                          const imgSrc = product.image_url || (product.image_path ? `${API_BASE}/storage/${product.image_path}` : null);
+                          const imgSrc = getProductImageUrl(product);
                           return (
                             <tr key={product.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                               <td style={{ padding: '11px 14px' }}>
