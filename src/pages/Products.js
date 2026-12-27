@@ -152,8 +152,8 @@ function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = 
       key: 'category',
       title: 'Category',
       render: (value) => value?.name
-        ? <Badge variant="neutral" size="sm" data-testid="product-category-badge" style={{ borderRadius: 0 }}>{value.name}</Badge>
-        : 'N/A'
+        ? <Badge variant="neutral" size="sm" className="product-category-badge" data-testid="product-category-badge" style={{ borderRadius: 0 }}>{value.name}</Badge>
+        : <span className="product-category-empty">N/A</span>
     },
     {
       key: 'stock',
@@ -419,17 +419,21 @@ function ProductsTab({ products, onAddProduct, loading, token, user, isOnline = 
       >
         {deletingProduct && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 14,
-              padding: '14px 16px', background: '#fef2f2',
-              border: '1px solid #fecaca', borderRadius: 0
-            }}>
+            <div
+              className="delete-confirm-banner"
+              data-testid="delete-product-banner"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 14,
+                padding: '14px 16px', background: '#fef2f2',
+                border: '1px solid #fecaca', borderRadius: 0
+              }}
+            >
               <span style={{ fontSize: 28 }}>🗑️</span>
               <div>
-                <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 15 }}>
+                <div className="delete-confirm-title" style={{ fontWeight: 700, color: '#0B1F3A', fontSize: 15 }}>
                   {deletingProduct.name}
                 </div>
-                <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
+                <div className="delete-confirm-desc" style={{ fontSize: 13, color: '#0B1F3A', marginTop: 2 }}>
                   This action cannot be undone. The product and all its data will be permanently removed.
                 </div>
               </div>

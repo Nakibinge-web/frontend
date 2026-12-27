@@ -963,7 +963,7 @@ function QuotationCreateModal({
               </div>
 
               {customerType === 'existing' && (
-                <div style={{ marginBottom: 18, padding: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                <div className="qt-subpanel" style={{ marginBottom: 18, padding: 14, background: '#10294C', border: '1px solid #264875' }}>
                   <div className="qt-grid-2" style={{ alignItems: 'end' }}>
                     {customers.length > 5 && (
                       <div className="qt-field">
@@ -1019,11 +1019,12 @@ function QuotationCreateModal({
 
                   {selectedCustomerObj && (
                     <div
+                      className="qt-selected-client-chip"
                       style={{
                         marginTop: 12,
                         padding: '10px 12px',
-                        background: '#eef2ff',
-                        border: '1px solid #c7d2fe',
+                        background: '#16355F',
+                        border: '1px solid #3B669E',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -1036,7 +1037,7 @@ function QuotationCreateModal({
                           style={{
                             width: 34,
                             height: 34,
-                            background: '#4f46e5',
+                            background: '#800020',
                             color: '#ffffff',
                             display: 'flex',
                             alignItems: 'center',
@@ -1049,10 +1050,10 @@ function QuotationCreateModal({
                           {getInitials(selectedCustomerObj.name)}
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: '#1e1b4b' }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#ffffff' }}>
                             {selectedCustomerObj.name}
                           </div>
-                          <div style={{ fontSize: 11.5, color: '#4338ca' }}>
+                          <div style={{ fontSize: 11.5, color: '#cbd5e1' }}>
                             {[selectedCustomerObj.phone || selectedCustomerObj.contact, selectedCustomerObj.email, selectedCustomerObj.address]
                               .filter(Boolean)
                               .join(' • ') || 'Registered client selected'}
@@ -1061,12 +1062,13 @@ function QuotationCreateModal({
                       </div>
                       <button
                         type="button"
+                        className="qt-btn-secondary"
                         onClick={handleClearSelectedCustomer}
                         style={{
                           padding: '5px 10px',
-                          border: '1px solid #a5b4fc',
-                          background: '#ffffff',
-                          color: '#4338ca',
+                          border: '1px solid #4A72A8',
+                          background: '#0B1F3A',
+                          color: '#ffffff',
                           fontSize: 11.5,
                           fontWeight: 700,
                           cursor: 'pointer',
@@ -1178,12 +1180,13 @@ function QuotationCreateModal({
             <div className="qt-footer-actions">
               <button
                 type="button"
+                className="qt-btn-secondary"
                 onClick={onClose}
                 style={{
                   padding: '10px 18px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid #3B669E',
+                  background: '#132E54',
+                  color: '#ffffff',
                   fontWeight: 600,
                   fontSize: 13,
                   cursor: 'pointer',
@@ -1198,11 +1201,12 @@ function QuotationCreateModal({
 
               <button
                 type="button"
+                className="qt-btn-primary"
                 onClick={goToStep2}
                 style={{
                   padding: '10px 22px',
-                  border: 'none',
-                  background: '#0f172a',
+                  border: '1px solid #9B1B30',
+                  background: '#800020',
                   color: '#ffffff',
                   fontWeight: 700,
                   fontSize: 13,
@@ -1210,7 +1214,7 @@ function QuotationCreateModal({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 8,
-                  boxShadow: '0 3px 10px rgba(15,23,42,0.2)',
+                  boxShadow: '0 3px 10px rgba(0,0,0,0.28)',
                 }}
               >
                 Next: Quote Items
@@ -1227,15 +1231,16 @@ function QuotationCreateModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Client Context Banner */}
             <div
+              className="qt-client-banner"
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 12,
                 padding: '12px 16px',
-                background: '#ffffff',
-                border: '1px solid #c7d2fe',
-                borderLeft: '4px solid #4f46e5',
+                background: '#10294C',
+                border: '1px solid #264875',
+                borderLeft: '4px solid #38bdf8',
                 flexWrap: 'wrap',
               }}
             >
@@ -1244,9 +1249,9 @@ function QuotationCreateModal({
                   style={{
                     width: 34,
                     height: 34,
-                    background: '#eef2ff',
-                    color: '#4f46e5',
-                    border: '1px solid #c7d2fe',
+                    background: '#800020',
+                    color: '#ffffff',
+                    border: '1px solid #9B1B30',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1258,23 +1263,24 @@ function QuotationCreateModal({
                   {getInitials(customerName)}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Quoting For
                   </div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a' }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#ffffff' }}>
                     {customerName}
-                    {customerPhone && <span style={{ fontWeight: 500, color: '#64748b' }}> • {customerPhone}</span>}
+                    {customerPhone && <span style={{ fontWeight: 500, color: '#cbd5e1' }}> • {customerPhone}</span>}
                   </div>
                 </div>
               </div>
               <button
                 type="button"
+                className="qt-btn-secondary"
                 onClick={() => setCurrentStep(1)}
                 style={{
                   padding: '6px 12px',
-                  background: '#eef2ff',
-                  border: '1px solid #c7d2fe',
-                  color: '#4338ca',
+                  background: '#0B1F3A',
+                  border: '1px solid #3B669E',
+                  color: '#ffffff',
                   fontWeight: 700,
                   fontSize: 12,
                   cursor: 'pointer',
@@ -1364,13 +1370,14 @@ function QuotationCreateModal({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                         <button
                           type="button"
+                          className="qt-btn-secondary"
                           onClick={() => handleDuplicateItem(idx)}
                           title="Duplicate item"
                           style={{
                             padding: '5px 9px',
-                            border: '1px solid #cbd5e1',
-                            background: '#ffffff',
-                            color: '#475569',
+                            border: '1px solid #3B669E',
+                            background: '#0B1F3A',
+                            color: '#ffffff',
                             fontSize: 11.5,
                             fontWeight: 600,
                             cursor: 'pointer',
@@ -1390,9 +1397,9 @@ function QuotationCreateModal({
                           aria-label={`Remove item ${idx + 1}`}
                           style={{
                             padding: '5px 9px',
-                            border: `1px solid ${items.length === 1 ? '#e2e8f0' : '#fecaca'}`,
-                            background: items.length === 1 ? '#f8fafc' : '#fef2f2',
-                            color: items.length === 1 ? '#cbd5e1' : '#dc2626',
+                            border: `1px solid ${items.length === 1 ? '#264875' : '#f87171'}`,
+                            background: items.length === 1 ? '#0D2240' : '#7f1d1d',
+                            color: items.length === 1 ? '#64748b' : '#ffffff',
                             fontSize: 11.5,
                             fontWeight: 700,
                             cursor: items.length === 1 ? 'not-allowed' : 'pointer',
@@ -1480,17 +1487,18 @@ function QuotationCreateModal({
                       <div className="qt-field qt-item-subtotal-cell">
                         <label className="qt-label">Line Total</label>
                         <div
+                          className="qt-line-subtotal-box"
                           style={{
                             minHeight: 38,
                             padding: '7px 11px',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
+                            background: '#08162B',
+                            border: '1px solid #335A8A',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'flex-end',
                             fontSize: 13.5,
                             fontWeight: 800,
-                            color: '#0f172a',
+                            color: '#ffffff',
                             fontFamily: "'DM Mono', monospace",
                             whiteSpace: 'nowrap',
                           }}
@@ -1600,30 +1608,31 @@ function QuotationCreateModal({
 
               {/* Live Totals Summary Card */}
               <div
+                className="qt-price-summary-card"
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #cbd5e1',
+                  background: '#10294C',
+                  border: '1px solid #264875',
                   display: 'flex',
                   flexDirection: 'column',
                 }}
               >
                 <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                     Price Summary
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#475569' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#e2e8f0' }}>
                     <span>Items Subtotal ({items.length})</span>
-                    <span style={{ fontWeight: 700, color: '#0f172a', fontFamily: "'DM Mono', monospace" }}>
+                    <span style={{ fontWeight: 700, color: '#ffffff', fontFamily: "'DM Mono', monospace" }}>
                       UGX {subtotal.toLocaleString()}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: discountAmount > 0 ? '#dc2626' : '#64748b' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: discountAmount > 0 ? '#fca5a5' : '#cbd5e1' }}>
                     <span>Discount</span>
                     <span style={{ fontWeight: 700, fontFamily: "'DM Mono', monospace" }}>
                       {discountAmount > 0 ? `- UGX ${discountAmount.toLocaleString()}` : 'UGX 0'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: taxAmount > 0 ? '#16a34a' : '#64748b' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: taxAmount > 0 ? '#86efac' : '#cbd5e1' }}>
                     <span>Tax / VAT</span>
                     <span style={{ fontWeight: 700, fontFamily: "'DM Mono', monospace" }}>
                       {taxAmount > 0 ? `+ UGX ${taxAmount.toLocaleString()}` : 'UGX 0'}
@@ -1633,15 +1642,16 @@ function QuotationCreateModal({
                 <div
                   style={{
                     padding: '14px 16px',
-                    background: '#0f172a',
+                    background: '#08162B',
                     color: '#ffffff',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: 10,
+                    borderTop: '1px solid #264875',
                   }}
                 >
-                  <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#cbd5e1' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#e2e8f0' }}>
                     Grand Total
                   </span>
                   <span style={{ fontSize: 18, fontWeight: 900, color: '#38bdf8', fontFamily: "'DM Mono', monospace" }}>
@@ -1655,12 +1665,13 @@ function QuotationCreateModal({
             <div className="qt-footer-actions">
               <button
                 type="button"
+                className="qt-btn-secondary"
                 onClick={() => setCurrentStep(1)}
                 style={{
                   padding: '10px 18px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid #3B669E',
+                  background: '#132E54',
+                  color: '#ffffff',
                   fontWeight: 600,
                   fontSize: 13,
                   cursor: 'pointer',
@@ -1675,11 +1686,12 @@ function QuotationCreateModal({
 
               <button
                 type="button"
+                className="qt-btn-primary"
                 onClick={goToStep3}
                 style={{
                   padding: '10px 22px',
-                  border: 'none',
-                  background: '#0f172a',
+                  border: '1px solid #9B1B30',
+                  background: '#800020',
                   color: '#ffffff',
                   fontWeight: 700,
                   fontSize: 13,
@@ -1687,7 +1699,7 @@ function QuotationCreateModal({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 8,
-                  boxShadow: '0 3px 10px rgba(15,23,42,0.2)',
+                  boxShadow: '0 3px 10px rgba(0,0,0,0.28)',
                 }}
               >
                 Next: Dates &amp; Terms
@@ -1807,23 +1819,23 @@ function QuotationCreateModal({
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => setStatus(opt.value)}
-                        className="qt-status-card"
+                        className={`qt-status-card${isSelected ? ' is-selected' : ''}`}
                         style={{
-                          borderColor: isSelected ? opt.accent : '#e2e8f0',
-                          background: isSelected ? opt.bg : '#ffffff',
+                          borderColor: isSelected ? opt.accent : '#264875',
+                          background: isSelected ? '#16355F' : '#08162B',
                           boxShadow: isSelected ? `inset 3px 0 0 ${opt.accent}` : 'none',
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: isSelected ? opt.accent : '#0f172a' }}>
-                            <i className={opt.icon} aria-hidden="true" />
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 800, color: '#ffffff' }}>
+                            <i className={opt.icon} aria-hidden="true" style={{ color: isSelected ? '#38bdf8' : '#93c5fd' }} />
                             {opt.label}
                           </span>
                           {isSelected && (
-                            <i className="fa-solid fa-check" aria-hidden="true" style={{ fontSize: 11, color: opt.accent }} />
+                            <i className="fa-solid fa-check" aria-hidden="true" style={{ fontSize: 11, color: '#38bdf8' }} />
                           )}
                         </div>
-                        <span style={{ fontSize: 11.5, color: '#64748b' }}>{opt.desc}</span>
+                        <span style={{ fontSize: 11.5, color: '#cbd5e1' }}>{opt.desc}</span>
                       </button>
                     );
                   })}
@@ -1944,12 +1956,13 @@ function QuotationCreateModal({
             <div className="qt-footer-actions">
               <button
                 type="button"
+                className="qt-btn-secondary"
                 onClick={() => setCurrentStep(2)}
                 style={{
                   padding: '10px 18px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid #3B669E',
+                  background: '#132E54',
+                  color: '#ffffff',
                   fontWeight: 600,
                   fontSize: 13,
                   cursor: 'pointer',
@@ -2328,39 +2341,61 @@ export default function QuotationsTab({
       </div>
 
       {/* ── FILTER & SEARCH TOOLBAR ── */}
-      <div style={{
-        background: '#ffffff', padding: '16px 20px', borderRadius: 0,
-        border: '1px solid #e2e8f0', marginBottom: 20, display: 'flex',
-        justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12,
-      }}>
+      <div
+        className="qt-filter-toolbar"
+        data-testid="qt-filter-toolbar"
+        style={{
+          background: '#ffffff',
+          padding: '16px 20px',
+          borderRadius: 0,
+          border: '1px solid #e2e8f0',
+          marginBottom: 20,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
         {/* Status tabs */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div className="qt-filter-tabs" data-testid="qt-filter-tabs" role="tablist" aria-label="Filter quotations by status">
           {[
             { id: 'all', label: 'All Quotes' },
             { id: 'pending', label: 'Pending' },
             { id: 'accepted', label: 'Accepted' },
             { id: 'declined', label: 'Declined' },
             { id: 'converted', label: 'Converted' },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              style={{
-                padding: '6px 14px', borderRadius: 20, border: 'none',
-                background: statusFilter === tab.id ? '#0f172a' : '#f1f5f9',
-                color: statusFilter === tab.id ? '#ffffff' : '#475569',
-                fontSize: 12, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ].map(tab => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`qt-filter-tab${active ? ' is-active' : ''}`}
+                data-testid={`qt-filter-tab-${tab.id}`}
+                onClick={() => setStatusFilter(tab.id)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 0,
+                  border: active ? '1px solid #0B1F3A' : '1px solid #cbd5e1',
+                  background: active ? '#0B1F3A' : '#f1f5f9',
+                  color: active ? '#ffffff' : '#0B1F3A',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Search input */}
-        <div style={{ width: 280, maxWidth: '100%' }}>
-          <div className="qt-input-shell compact">
+        <div className="qt-filter-search-wrap" style={{ width: 290, maxWidth: '100%' }}>
+          <div className="qt-input-shell compact qt-filter-search-shell">
             <span className="qt-input-prefix">
               <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
             </span>

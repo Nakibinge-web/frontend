@@ -5289,6 +5289,376 @@ textarea.field-input {
 }
 
 /* ════════════════════════════════════════════════
+   CREATE QUOTATION MODAL — NAVY BLUE (#0B1F3A) & WHITE TEXT
+   High-visibility executive dark-navy form in both Light & Dark Mode
+   ════════════════════════════════════════════════ */
+.qt-create-modal,
+html[data-theme="dark"] .qt-create-modal {
+  background: #0B1F3A !important;
+  background-color: #0B1F3A !important;
+  color: #ffffff !important;
+  border: 1px solid #264875 !important;
+  color-scheme: dark;
+}
+
+.qt-create-modal > div:first-child {
+  background: #08162B !important;
+  border-bottom: 1px solid #264875 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal > div:first-child h2,
+.qt-create-modal > div:first-child h3 {
+  color: #ffffff !important;
+}
+
+.qt-create-modal > div:first-child button {
+  background: #132E54 !important;
+  color: #ffffff !important;
+  border: 1px solid #335A8A !important;
+}
+
+.qt-create-modal > div:first-child button:hover {
+  background: #800020 !important;
+  border-color: #9B1B30 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .modal-content-responsive,
+html[data-theme="dark"] .qt-create-modal .modal-content-responsive {
+  background: #0B1F3A !important;
+  background-color: #0B1F3A !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-stepper {
+  background: #08162B !important;
+  border-color: #264875 !important;
+}
+
+.qt-create-modal .qt-step-btn {
+  background: #0D2240 !important;
+  border-right-color: #264875 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-step-btn.clickable:hover {
+  background: #132E54 !important;
+}
+
+.qt-create-modal .qt-step-btn.active {
+  background: #16355F !important;
+  border-bottom-color: #38bdf8 !important;
+}
+
+.qt-create-modal .qt-step-btn.completed {
+  background: #0F2B47 !important;
+  border-bottom-color: #34d399 !important;
+}
+
+.qt-create-modal .qt-step-icon {
+  background: #132E54 !important;
+  border-color: #335A8A !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-step-btn.active .qt-step-icon {
+  background: #800020 !important;
+  border-color: #9B1B30 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-step-btn.completed .qt-step-icon {
+  background: #065f46 !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-step-title,
+.qt-create-modal .qt-step-btn.active .qt-step-title,
+.qt-create-modal .qt-step-btn.completed .qt-step-title {
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-step-desc {
+  color: #cbd5e1 !important;
+}
+
+.qt-create-modal .qt-section-card,
+.qt-create-modal .qt-item-card,
+.qt-create-modal .qt-subpanel,
+.qt-create-modal .qt-client-banner,
+.qt-create-modal .qt-price-summary-card {
+  background: #10294C !important;
+  background-color: #10294C !important;
+  border-color: #264875 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-section-header,
+.qt-create-modal .qt-item-card-head,
+.qt-create-modal .qt-footer-actions {
+  border-color: #264875 !important;
+}
+
+.qt-create-modal .qt-item-card-head {
+  background: #0D2240 !important;
+}
+
+.qt-create-modal .qt-section-badge {
+  background: #800020 !important;
+  border-color: #9B1B30 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal h4,
+.qt-create-modal h3,
+.qt-create-modal .qt-label,
+.qt-create-modal label {
+  color: #ffffff !important;
+}
+
+.qt-create-modal p,
+.qt-create-modal .qt-label-opt {
+  color: #cbd5e1 !important;
+}
+
+.qt-create-modal .qt-section-card [style*="color: rgb(15, 23, 42)"],
+.qt-create-modal .qt-section-card [style*="color: rgb(51, 65, 85)"],
+.qt-create-modal .qt-section-card [style*="color: rgb(71, 85, 105)"] {
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-section-card [style*="color: rgb(100, 116, 139)"] {
+  color: #cbd5e1 !important;
+}
+
+.qt-create-modal .qt-mode-toggle {
+  background: #08162B !important;
+  border-color: #264875 !important;
+}
+
+.qt-create-modal .qt-mode-btn {
+  color: #cbd5e1 !important;
+}
+
+.qt-create-modal .qt-mode-btn:hover:not(.active) {
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-mode-btn.active {
+  background: #800020 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-input-shell,
+.qt-create-modal .qt-qty-stepper,
+.qt-create-modal .qt-textarea-shell {
+  background: #08162B !important;
+  border-color: #335A8A !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-input-shell:focus-within,
+.qt-create-modal .qt-qty-stepper:focus-within,
+.qt-create-modal .qt-textarea-shell:focus-within {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22) !important;
+}
+
+.qt-create-modal .qt-input-prefix,
+.qt-create-modal .qt-textarea-bar,
+.qt-create-modal .qt-qty-btn {
+  background: #132E54 !important;
+  border-color: #264875 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-input-control,
+.qt-create-modal .qt-qty-input,
+.qt-create-modal .qt-textarea-shell textarea,
+.qt-create-modal input,
+.qt-create-modal select,
+.qt-create-modal textarea {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-qty-input {
+  border-left-color: #264875 !important;
+  border-right-color: #264875 !important;
+}
+
+.qt-create-modal select option {
+  background-color: #0B1F3A;
+  color: #ffffff;
+}
+
+.qt-create-modal input::placeholder,
+.qt-create-modal textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.qt-create-modal .qt-textarea-bar button {
+  color: #93c5fd !important;
+}
+
+.qt-create-modal .qt-preset-chip {
+  background: #132E54 !important;
+  border-color: #335A8A !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-preset-chip:hover,
+.qt-create-modal .qt-preset-chip.active {
+  background: #800020 !important;
+  border-color: #9B1B30 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-add-item-btn {
+  background: #10294C !important;
+  border-color: #60a5fa !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-add-item-btn:hover {
+  background: #16355F !important;
+  border-color: #93c5fd !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-status-card {
+  background: #08162B !important;
+  border-color: #264875 !important;
+  color: #ffffff !important;
+}
+
+.qt-create-modal .qt-status-card:hover {
+  background: #132E54 !important;
+  border-color: #60a5fa !important;
+}
+
+.qt-create-modal .qt-status-card.is-selected {
+  background: #16355F !important;
+}
+
+.qt-create-modal .qt-line-subtotal-box {
+  background: #08162B !important;
+  border-color: #335A8A !important;
+  color: #ffffff !important;
+}
+
+/* ════════════════════════════════════════════════
+   QUOTATIONS FILTER TOOLBAR & INVOICES DATE FILTER BAR
+   Flat corners & clean mobile responsive layout
+   ════════════════════════════════════════════════ */
+.qt-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.qt-filter-tab {
+  border-radius: 0 !important;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.invoices-filter-container,
+.invoices-filter-container input,
+.invoices-filter-container button {
+  border-radius: 0 !important;
+}
+
+@media screen and (max-width: 768px) {
+  .qt-filter-toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 14px !important;
+    gap: 12px !important;
+  }
+
+  .qt-filter-search-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    order: -1;
+  }
+
+  .qt-filter-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .qt-filter-tab {
+    width: 100% !important;
+    justify-content: center;
+    text-align: center;
+    padding: 9px 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  .qt-filter-tabs .qt-filter-tab:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .invoices-filter-container {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+
+  .invoices-filter-top-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+
+  .invoices-filter-top-row input[type="text"] {
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  .invoices-date-presets {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+  }
+
+  .invoices-date-preset-btn {
+    width: 100% !important;
+    text-align: center;
+  }
+
+  .invoices-date-range-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    align-items: end !important;
+  }
+
+  .invoices-date-range-row > div {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  .invoices-clear-filters-btn {
+    grid-column: 1 / -1;
+    width: 100% !important;
+  }
+}
+
+@media screen and (max-width: 420px) {
+  .invoices-date-range-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* ════════════════════════════════════════════════
    REPORTS HERO EXPORT DROPDOWN BUTTONS
    Flat corners across desktop, tablet, and mobile
    ════════════════════════════════════════════════ */
@@ -5951,6 +6321,7 @@ html[data-theme="dark"],
 html[data-theme="dark"] body {
   background-color: #091324 !important;
   color: #f1f5f9 !important;
+  color-scheme: dark;
 }
 
 /* Top Header */
@@ -5963,11 +6334,16 @@ html[data-theme="dark"] .dash-header {
 
 html[data-theme="dark"] .dash-header h1,
 html[data-theme="dark"] .dash-header .header-brand-name,
-html[data-theme="dark"] .dash-header .header-user-name,
+html[data-theme="dark"] .header-brand-name,
+html[data-theme="dark"] .dash-header .header-user-name {
+  color: #ffffff !important;
+}
+
 html[data-theme="dark"] .dash-header span:not(.sub-topbar-pill):not(.sub-topbar-pill *) {
   color: #f8fafc;
 }
 
+html[data-theme="dark"] .dash-header .header-brand-subtitle,
 html[data-theme="dark"] .dash-header .header-user-role {
   color: #cbd5e1 !important;
 }
@@ -6338,6 +6714,388 @@ html[data-theme="dark"] .module-guide-ctrl-btn.is-primary {
   background-color: #800020 !important;
   color: #ffffff !important;
   border-color: #800020 !important;
+}
+
+/* Dark Mode High-Contrast Specific Overrides (Overview, POS Customer/Cart, Sales History, Purchases) */
+
+/* Overview: Low Stock Alerts "Healthy" badge -> Navy Blue text */
+html[data-theme="dark"] .dash-kpi-card span.kpi-healthy-badge,
+html[data-theme="dark"] .dash-kpi-card .kpi-healthy-badge {
+  color: #0B1F3A !important;
+  background-color: #dcfce7 !important;
+  border: 1px solid #86efac !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-kpi-card span.kpi-alert-badge {
+  color: #991b1b !important;
+  background-color: #fee2e2 !important;
+  border: 1px solid #fca5a5 !important;
+  font-weight: 700 !important;
+}
+
+/* Overview: Recent Sales Transactions Payment column -> Navy Blue text */
+html[data-theme="dark"] .dash-main .overview-payment-badge,
+html[data-theme="dark"] .dash-main [data-testid="overview-payment-badge"] {
+  color: #0B1F3A !important;
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  font-weight: 700 !important;
+}
+
+/* POS Terminal: Customer selection section under/beside Cart fully visible in Dark Mode */
+html[data-theme="dark"] .dash-main .pos-customer-card {
+  background: #102038 !important;
+  background-color: #102038 !important;
+  border: 1px solid #223A5E !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-card-header {
+  background: #0D1A30 !important;
+  background-color: #0D1A30 !important;
+  border-bottom: 1px solid #223A5E !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-card-title {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-card-subtitle {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-option {
+  background: #142642 !important;
+  background-color: #142642 !important;
+  border: 1.5px solid #2B4770 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-option:hover {
+  background: #1A3154 !important;
+  background-color: #1A3154 !important;
+  border-color: #60a5fa !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-option.is-selected {
+  background: #1E3A5F !important;
+  background-color: #1E3A5F !important;
+  border: 1.5px solid #800020 !important;
+  box-shadow: inset 3px 0 0 #9B1B30 !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-option .pos-customer-option-label {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-card input:not([type="radio"]):not([type="checkbox"]),
+html[data-theme="dark"] .dash-main .pos-customer-card select {
+  background: #0A1528 !important;
+  background-color: #0A1528 !important;
+  border: 1.5px solid #2B4770 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-customer-card select option {
+  background-color: #0B1F3A;
+  color: #ffffff;
+}
+
+/* POS Draft Tabs & Payment Method Tiles in Dark Mode */
+html[data-theme="dark"] .dash-main .pos-draft-tab {
+  background: #142642 !important;
+  background-color: #142642 !important;
+  border-color: #2B4770 !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-draft-tab.is-active {
+  background: #800020 !important;
+  background-color: #800020 !important;
+  border-color: #9B1B30 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-payment-option {
+  background: #142642 !important;
+  background-color: #142642 !important;
+  border-color: #2B4770 !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-payment-option.is-selected {
+  background: #1E3A5F !important;
+  background-color: #1E3A5F !important;
+  border-color: #60a5fa !important;
+  color: #ffffff !important;
+}
+
+/* POS Cart Header & Footer: keep Cart title, Subtotal, Discount, Tax, Total, PAYMENT METHOD & Notes crisp Navy Blue (#0B1F3A) */
+html[data-theme="dark"] .dash-main .pos-cart-header,
+html[data-theme="dark"] .dash-main .pos-cart-footer {
+  background: #f8fafc !important;
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* POS Cash Panel in Dark Mode: dark navy container with crisp white Payment (Cash) & Amount Paid text */
+html[data-theme="dark"] .dash-main div.pos-cash-panel {
+  background: #142642 !important;
+  background-color: #142642 !important;
+  border-color: #2B4770 !important;
+}
+
+html[data-theme="dark"] .dash-main div.pos-cash-panel .pos-cash-heading,
+html[data-theme="dark"] .dash-main div.pos-cash-panel label.pos-cash-amount-label {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .pos-cart-title,
+html[data-theme="dark"] .dash-main .pos-cart-navy-text,
+html[data-theme="dark"] .dash-main label.pos-cart-navy-text {
+  color: #0B1F3A !important;
+}
+
+/* Sales History: Items column -> Navy Blue text */
+html[data-theme="dark"] .dash-main .sales-items-toggle-btn {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main .sales-items-toggle-btn span,
+html[data-theme="dark"] .dash-main .sales-items-toggle-btn i {
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .sales-items-toggle-btn:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+/* Sales by Specific Day & Week buttons (View Sales, Today, Yesterday, View Week, This Week, Last Week, Clear) -> Navy Blue text */
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-action-btn,
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-quick-btn,
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-clear-btn,
+html[data-theme="dark"] .dash-main .sales-date-filter-row button,
+html[data-theme="dark"] .dash-main .sales-quick-select button {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-action-btn:hover,
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-quick-btn:hover,
+html[data-theme="dark"] .dash-main .sales-query-card button.sales-query-clear-btn:hover,
+html[data-theme="dark"] .dash-main .sales-date-filter-row button:hover,
+html[data-theme="dark"] .dash-main .sales-quick-select button:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+/* Purchases by Specific Day & Week buttons (View Purchases, Today, Yesterday, View Week, This Week, Last Week, Clear) -> Navy Blue text */
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-action-btn,
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-quick-btn,
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-clear-btn,
+html[data-theme="dark"] .dash-main .purchases-date-filter-row button,
+html[data-theme="dark"] .dash-main .purchases-quick-select button {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-action-btn:hover,
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-quick-btn:hover,
+html[data-theme="dark"] .dash-main .purchases-query-card button.purchases-query-clear-btn:hover,
+html[data-theme="dark"] .dash-main .purchases-date-filter-row button:hover,
+html[data-theme="dark"] .dash-main .purchases-quick-select button:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+/* Purchases Table: Supplier column & Details column -> Navy Blue text */
+html[data-theme="dark"] .dash-main .purchases-supplier-badge,
+html[data-theme="dark"] .dash-main [data-testid="purchases-supplier-badge"] {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main button.purchases-details-btn {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main button.purchases-details-btn:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+/* Quotations Filters in Dark Mode -> Navy Blue text (#0B1F3A) */
+html[data-theme="dark"] .dash-main .qt-filter-toolbar {
+  background: #102038 !important;
+  background-color: #102038 !important;
+  border-color: #223A5E !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-tab {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-tab:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-tab.is-active {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border: 1px solid #ffffff !important;
+  box-shadow: inset 0 -3px 0 #800020 !important;
+  color: #0B1F3A !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-search-shell {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-search-shell .qt-input-prefix {
+  background: #cbd5e1 !important;
+  border-right-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-search-shell input.qt-input-control {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #0B1F3A !important;
+  font-weight: 600 !important;
+}
+
+html[data-theme="dark"] .dash-main .qt-filter-search-shell input.qt-input-control::placeholder {
+  color: #334155 !important;
+}
+
+/* Invoices Date Filter Bar in Dark Mode */
+html[data-theme="dark"] .dash-main .invoices-filter-container {
+  background: #102038 !important;
+  background-color: #102038 !important;
+  border-color: #223A5E !important;
+}
+
+html[data-theme="dark"] .dash-main .invoices-date-preset-btn,
+html[data-theme="dark"] .dash-main .invoices-clear-filters-btn {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="dark"] .dash-main .invoices-date-preset-btn.is-active {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  box-shadow: inset 0 -3px 0 #800020 !important;
+  color: #0B1F3A !important;
+  font-weight: 800 !important;
+}
+
+/* Products Table: Category column in Dark Mode -> Navy Blue text (#0B1F3A) */
+html[data-theme="dark"] .dash-main .product-category-badge,
+html[data-theme="dark"] .dash-main [data-testid="product-category-badge"] {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+  font-weight: 700 !important;
+}
+
+/* AI Assistant Sidebar: Quick Questions & Your Previous Messages -> Navy Blue text (#0B1F3A) */
+html[data-theme="dark"] .dash-main .ai-quick-prompt-btn,
+html[data-theme="dark"] .dash-main .ai-prev-message-btn {
+  background: #f8fafc !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .ai-quick-prompt-btn:hover,
+html[data-theme="dark"] .dash-main .ai-prev-message-btn:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .ai-quick-prompt-btn .ai-quick-prompt-label,
+html[data-theme="dark"] .dash-main .ai-prev-message-btn .ai-prev-message-text,
+html[data-theme="dark"] .dash-main .ai-prev-message-btn .ai-prev-message-time {
+  color: #0B1F3A !important;
+}
+
+/* Create Quotation Modal in Dark Mode: guarantee Navy Blue (#0B1F3A), crisp White text, and no double input borders */
+html[data-theme="dark"] .modal-responsive.qt-create-modal,
+html[data-theme="dark"] .modal-responsive.qt-create-modal .modal-content-responsive {
+  background: #0B1F3A !important;
+  background-color: #0B1F3A !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .modal-responsive.qt-create-modal .qt-input-shell input,
+html[data-theme="dark"] .modal-responsive.qt-create-modal .qt-input-shell select,
+html[data-theme="dark"] .modal-responsive.qt-create-modal .qt-qty-stepper input,
+html[data-theme="dark"] .modal-responsive.qt-create-modal .qt-textarea-shell textarea {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .modal-responsive.qt-create-modal .qt-qty-stepper input {
+  border-left: 1px solid #264875 !important;
+  border-right: 1px solid #264875 !important;
+}
+
+/* Delete & Light Warning Banners inside Modals in Dark Mode -> crisp Navy Blue text (#0B1F3A) */
+html[data-theme="dark"] .modal-responsive .delete-confirm-banner,
+html[data-theme="dark"] .modal-responsive .delete-confirm-banner *,
+html[data-theme="dark"] .modal-responsive div[style*="background: rgb(254, 242, 242)"] *,
+html[data-theme="dark"] .modal-responsive div[style*="background-color: rgb(254, 242, 242)"] *,
+html[data-theme="dark"] .modal-responsive div[style*="background: rgb(255, 251, 235)"] *,
+html[data-theme="dark"] .modal-responsive div[style*="background-color: rgb(255, 251, 235)"] *,
+html[data-theme="dark"] .modal-responsive div[style*="background: rgb(240, 253, 244)"] *,
+html[data-theme="dark"] .modal-responsive div[style*="background-color: rgb(240, 253, 244)"] * {
+  color: #0B1F3A !important;
 }
 
 /* Preserve crisp white paper styling on printable Invoices, Quotations, Receipts & Report Previews */

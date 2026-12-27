@@ -125,7 +125,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
   });
 
   const renderSupplierBadge = (p) => (
-    <span data-testid="purchases-supplier-badge" style={getSupplierBadgeStyle(!!p.supplier?.name)}>
+    <span className="purchases-supplier-badge" data-testid="purchases-supplier-badge" style={getSupplierBadgeStyle(!!p.supplier?.name)}>
       {p.supplier?.name || 'No Supplier'}
     </span>
   );
@@ -884,6 +884,8 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
                   style={dateInputStyle}
                 />
                 <button
+                  className="purchases-query-action-btn"
+                  data-testid="purchases-view-day-btn"
                   onClick={() => {
                     if (!customPurchaseDate) return;
                     const [y, m, d] = customPurchaseDate.split('-').map(Number);
@@ -915,6 +917,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
                 </button>
                 {customDayPurchases !== null && (
                   <button
+                    className="purchases-query-clear-btn"
                     onClick={() => { setCustomDayPurchases(null); setCustomPurchaseDate(''); }}
                     style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
@@ -930,6 +933,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
+              className="purchases-query-quick-btn"
               onClick={() => {
                 const today = new Date().toISOString().slice(0, 10);
                 setCustomPurchaseDate(today);
@@ -950,6 +954,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
             </button>
             <button
               type="button"
+              className="purchases-query-quick-btn"
               onClick={() => {
                 const dObj = new Date();
                 dObj.setDate(dObj.getDate() - 1);
@@ -1018,6 +1023,8 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
                   style={dateInputStyle}
                 />
                 <button
+                  className="purchases-query-action-btn"
+                  data-testid="purchases-view-week-btn"
                   onClick={() => {
                     if (!customPurchaseWeekDate) return;
                     const [y, m, d] = customPurchaseWeekDate.split('-').map(Number);
@@ -1055,6 +1062,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
                 </button>
                 {customWeekPurchases !== null && (
                   <button
+                    className="purchases-query-clear-btn"
                     onClick={() => { setCustomWeekPurchases(null); setCustomPurchaseWeekDate(''); setCustomPurchaseWeekRange(null); }}
                     style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
@@ -1070,6 +1078,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
+              className="purchases-query-quick-btn"
               onClick={() => {
                 const today = new Date().toISOString().slice(0, 10);
                 setCustomPurchaseWeekDate(today);
@@ -1096,6 +1105,7 @@ function PurchasesTab({ purchases, loading, token, suppliers = [], products = []
             </button>
             <button
               type="button"
+              className="purchases-query-quick-btn"
               onClick={() => {
                 const dObj = new Date();
                 dObj.setDate(dObj.getDate() - 7);

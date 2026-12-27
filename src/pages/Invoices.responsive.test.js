@@ -166,4 +166,63 @@ describe('Mobile-responsive invoice view/print modal', () => {
     expect(css).toMatch(/@media print\s*\{[\s\S]*?\.invoice-doc-items-desktop[^{]*\{\s*display:\s*block\s*!important;\s*\}/);
     expect(css).toMatch(/@media print\s*\{[\s\S]*?\.invoice-doc-items-mobile[^{]*\{\s*display:\s*none\s*!important;\s*\}/);
   });
+
+  test('InvoicesTab provides date filters inside a flat-corner container and filters invoices by date range and presets', async () => {
+    const todayIso = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+
+    const sales = [
+      {
+        id: 201,
+        sale_date: todayIso,
+        total_amount: 90000,
+        customer: { name: 'Today Customer' },
+        sale_items: [],
+      },
+      {
+        id: 202,
+        sale_date: '2026-01-15',
+        total_amount: 140000,
+        customer: { name: 'January Customer' },
+        sale_items: [],
+      },
+    ];
+
+    render(
+      <InvoicesTab
+        sales={sales}
+        customers={[]}
+        user={sampleUser}
+        token="test-token"
+        toast={{ success: vi.fn(), error: vi.fn() }}
+      />
+    );
+
+    await screen.findByText('Today Customer');
+    expect(screen.getByText('January Customer')).toBeInTheDocument();
+
+    const filterContainer = screen.getByTestId('invoices-filter-container');
+    expect(filterContainer.style.borderRadius).toBe('0px');
+    expect(screen.getByTestId('invoices-date-from').style.borderRadius).toBe('0px');
+    expect(screen.getByTestId('invoices-date-to').style.borderRadius).toBe('0px');
+    expect(screen.getByTestId('invoices-date-preset-today').style.borderRadius).toBe('0px');
+
+    // Preset: Today shows only today's invoice
+    fireEvent.click(screen.getByTestId('invoices-date-preset-today'));
+    expect(screen.getByText('Today Customer')).toBeInTheDocument();
+    expect(screen.queryByText('January Customer')).not.toBeInTheDocument();
+
+    // Custom date range: January only
+    fireEvent.change(screen.getByTestId('invoices-date-from'), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByTestId('invoices-date-to'), { target: { value: '2026-01-31' } });
+    expect(screen.queryByText('Today Customer')).not.toBeInTheDocument();
+    expect(screen.getByText('January Customer')).toBeInTheDocument();
+
+    // Clear filters restores both
+    fireEvent.click(screen.getByTestId('invoices-clear-filters-btn'));
+    expect(screen.getByText('Today Customer')).toBeInTheDocument();
+    expect(screen.getByText('January Customer')).toBeInTheDocument();
+  });
 });

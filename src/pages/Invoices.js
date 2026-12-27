@@ -1843,6 +1843,9 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState(null);   // invoice being status-edited
   const [search, setSearch] = useState('');
+  const [datePreset, setDatePreset] = useState('all'); // 'all' | 'today' | 'week' | 'month' | 'custom'
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   // Fetch persisted custom invoices from the backend on mount
   useEffect(() => {
@@ -1895,11 +1898,51 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
   // Merge: custom invoices first (newest), then sale-based
   const invoicesList = [...dbInvoices, ...saleInvoices];
 
-  const filteredInvoices = invoicesList.filter(inv =>
-    !search ||
-    inv.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
-    inv.customer_name.toLowerCase().includes(search.toLowerCase())
-  );
+  const getLocalIsoDate = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const matchesInvoiceDateFilter = (inv) => {
+    const rawDate = String(inv.invoice_date || '').slice(0, 10);
+    if (datePreset === 'all' && !dateFrom && !dateTo) return true;
+    if (!rawDate) return false;
+
+    if (datePreset === 'today') {
+      return rawDate === getLocalIsoDate(0);
+    }
+    if (datePreset === 'week') {
+      const now = new Date();
+      const dow = now.getDay();
+      const diffToMonday = dow === 0 ? -6 : 1 - dow;
+      const startIso = getLocalIsoDate(diffToMonday);
+      const endIso = getLocalIsoDate(diffToMonday + 6);
+      return rawDate >= startIso && rawDate <= endIso;
+    }
+    if (datePreset === 'month') {
+      const monthPrefix = getLocalIsoDate(0).slice(0, 7);
+      return rawDate.startsWith(monthPrefix);
+    }
+
+    if (dateFrom && rawDate < dateFrom) return false;
+    if (dateTo && rawDate > dateTo) return false;
+    return true;
+  };
+
+  const hasActiveInvoiceFilters = Boolean(search.trim() || datePreset !== 'all' || dateFrom || dateTo);
+
+  const filteredInvoices = invoicesList.filter(inv => {
+    const matchesSearch =
+      !search ||
+      inv.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
+      inv.customer_name.toLowerCase().includes(search.toLowerCase());
+
+    return matchesSearch && matchesInvoiceDateFilter(inv);
+  });
 
   const handleDeleteInvoice = async (inv) => {
     if (inv._type !== 'custom') return;
@@ -2091,15 +2134,128 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
         ))}
       </div>
 
-      {/* Search Input */}
-      <div style={{ marginBottom: 20 }}>
-        <input
-          type="text"
-          placeholder="Search by invoice # or customer name..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          style={{ width: '100%', maxWidth: 400, padding: '10px 14px', borderRadius: 0, border: '1.5px solid #cbd5e1', fontSize: 13 }}
-        />
+      {/* Search & Date Filter Container (Flat Corners) */}
+      <div
+        className="invoices-filter-container"
+        data-testid="invoices-filter-container"
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 0,
+          padding: '16px 18px',
+          marginBottom: 20,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+        }}
+      >
+        <div className="invoices-filter-top-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+          <input
+            type="text"
+            placeholder="Search by invoice # or customer name..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ flex: '1 1 260px', maxWidth: 420, padding: '10px 14px', borderRadius: 0, border: '1.5px solid #cbd5e1', fontSize: 13 }}
+          />
+
+          <div className="invoices-date-presets" role="group" aria-label="Filter invoices by date period" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {[
+              { id: 'all', label: 'All Dates' },
+              { id: 'today', label: 'Today' },
+              { id: 'week', label: 'This Week' },
+              { id: 'month', label: 'This Month' },
+            ].map(preset => {
+              const active = datePreset === preset.id && !dateFrom && !dateTo;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`invoices-date-preset-${preset.id}`}
+                  className={`invoices-date-preset-btn${active ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setDatePreset(preset.id);
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                  style={{
+                    padding: '8px 13px',
+                    borderRadius: 0,
+                    border: active ? '1px solid #0B1F3A' : '1px solid #cbd5e1',
+                    background: active ? '#0B1F3A' : '#f1f5f9',
+                    color: active ? '#ffffff' : '#0B1F3A',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="invoices-date-range-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 160px', maxWidth: 220 }}>
+            <label htmlFor="invoices-date-from" style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              From Date
+            </label>
+            <input
+              id="invoices-date-from"
+              data-testid="invoices-date-from"
+              type="date"
+              value={dateFrom}
+              onChange={e => {
+                setDateFrom(e.target.value);
+                setDatePreset(e.target.value || dateTo ? 'custom' : 'all');
+              }}
+              style={{ padding: '8px 10px', borderRadius: 0, border: '1.5px solid #cbd5e1', fontSize: 13, background: '#fff', color: '#0f172a' }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 160px', maxWidth: 220 }}>
+            <label htmlFor="invoices-date-to" style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              To Date
+            </label>
+            <input
+              id="invoices-date-to"
+              data-testid="invoices-date-to"
+              type="date"
+              value={dateTo}
+              onChange={e => {
+                setDateTo(e.target.value);
+                setDatePreset(dateFrom || e.target.value ? 'custom' : 'all');
+              }}
+              style={{ padding: '8px 10px', borderRadius: 0, border: '1.5px solid #cbd5e1', fontSize: 13, background: '#fff', color: '#0f172a' }}
+            />
+          </div>
+
+          {hasActiveInvoiceFilters && (
+            <button
+              type="button"
+              data-testid="invoices-clear-filters-btn"
+              className="invoices-clear-filters-btn"
+              onClick={() => {
+                setSearch('');
+                setDatePreset('all');
+                setDateFrom('');
+                setDateTo('');
+              }}
+              style={{
+                padding: '9px 14px',
+                borderRadius: 0,
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#0B1F3A',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Invoices List Table */}
@@ -2199,7 +2355,7 @@ function InvoicesTab({ sales, customers, user, token, toast }) {
       {/* Print Invoices List Modal */}
       {showPrintListModal && (
         <PrintInvoicesListModal
-          invoices={invoicesList}
+          invoices={filteredInvoices}
           user={user}
           onClose={() => setShowPrintListModal(false)}
         />

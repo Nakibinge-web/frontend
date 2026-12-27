@@ -221,6 +221,7 @@ export default function DashboardCard({
                 {color === 'danger' ? (
                   isNumericZero ? (
                     <span
+                      className="kpi-status-badge kpi-healthy-badge"
                       data-testid="kpi-status-badge"
                       style={{
                         display: 'inline-flex',
@@ -240,6 +241,7 @@ export default function DashboardCard({
                     </span>
                   ) : (
                     <span
+                      className="kpi-status-badge kpi-alert-badge"
                       data-testid="kpi-status-badge"
                       style={{
                         display: 'inline-flex',

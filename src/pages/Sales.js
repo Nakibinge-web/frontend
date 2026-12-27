@@ -855,6 +855,8 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                   style={dateInputStyle}
                 />
                 <button
+                  className="sales-query-action-btn"
+                  data-testid="sales-view-day-btn"
                   onClick={() => {
                     if (!customDate) return;
                     const [y, m, d] = customDate.split('-').map(Number);
@@ -886,6 +888,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 </button>
                 {customDaySales !== null && (
                   <button
+                    className="sales-query-clear-btn"
                     onClick={() => { setCustomDaySales(null); setCustomDate(''); }}
                     style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
@@ -901,6 +904,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
+              className="sales-query-quick-btn"
               onClick={() => {
                 const today = new Date().toISOString().slice(0, 10);
                 setCustomDate(today);
@@ -921,6 +925,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             </button>
             <button
               type="button"
+              className="sales-query-quick-btn"
               onClick={() => {
                 const dObj = new Date();
                 dObj.setDate(dObj.getDate() - 1);
@@ -989,6 +994,8 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                   style={dateInputStyle}
                 />
                 <button
+                  className="sales-query-action-btn"
+                  data-testid="sales-view-week-btn"
                   onClick={() => {
                     if (!customWeekDate) return;
                     const [y, m, d] = customWeekDate.split('-').map(Number);
@@ -1026,6 +1033,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                 </button>
                 {customWeekSales !== null && (
                   <button
+                    className="sales-query-clear-btn"
                     onClick={() => { setCustomWeekSales(null); setCustomWeekDate(''); setCustomWeekRange(null); }}
                     style={{ padding: '9px 13px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#fff', color: '#64748b', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   >
@@ -1041,6 +1049,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>Quick Select:</span>
             <button
               type="button"
+              className="sales-query-quick-btn"
               onClick={() => {
                 const today = new Date().toISOString().slice(0, 10);
                 setCustomWeekDate(today);
@@ -1067,6 +1076,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
             </button>
             <button
               type="button"
+              className="sales-query-quick-btn"
               onClick={() => {
                 const dObj = new Date();
                 dObj.setDate(dObj.getDate() - 7);

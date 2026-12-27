@@ -103,7 +103,7 @@ function AiTab({ token, data, user }) {
   }, [token, user?.id, canManageAiProvider]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages, loading]);
 
   const startCooldown = (seconds) => {
@@ -494,13 +494,19 @@ function AiTab({ token, data, user }) {
             <p style={{ margin: '0 0 12px', fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Quick Questions</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {QUICK_PROMPTS.map(p => (
-                <button key={p.label} onClick={() => send(p.text)} disabled={loading || cooldown > 0}
-                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 9, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: loading || cooldown > 0 ? 'not-allowed' : 'pointer', textAlign: 'left', opacity: loading || cooldown > 0 ? 0.5 : 1, transition: 'all 0.15s' }}
+                <button
+                  key={p.label}
+                  type="button"
+                  className="ai-quick-prompt-btn"
+                  data-testid="ai-quick-prompt-btn"
+                  onClick={() => send(p.text)}
+                  disabled={loading || cooldown > 0}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 0, border: '1.5px solid #e2e8f0', background: '#f8fafc', cursor: loading || cooldown > 0 ? 'not-allowed' : 'pointer', textAlign: 'left', opacity: loading || cooldown > 0 ? 0.5 : 1, transition: 'all 0.15s' }}
                   onMouseEnter={e => { if (!loading) { e.currentTarget.style.borderColor = '#a5b4fc'; e.currentTarget.style.background = '#eef2ff'; } }}
                   onMouseLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.background = '#f8fafc'; }}
                 >
                   <span style={{ fontSize: 16 }}>{p.icon}</span>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>{p.label}</span>
+                  <span className="ai-quick-prompt-label" style={{ fontSize: 13, fontWeight: 600, color: '#0B1F3A' }}>{p.label}</span>
                 </button>
               ))}
             </div>
@@ -520,6 +526,8 @@ function AiTab({ token, data, user }) {
                     <button
                       key={key}
                       type="button"
+                      className="ai-prev-message-btn"
+                      data-testid="ai-prev-message-btn"
                       onClick={() => messageRefs.current[pm.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
                       title="Scroll to message in conversation"
                       style={{
@@ -527,17 +535,17 @@ function AiTab({ token, data, user }) {
                         flexDirection: 'column',
                         gap: 2,
                         padding: '8px 10px',
-                        borderRadius: 8,
+                        borderRadius: 0,
                         border: '1px solid #e2e8f0',
                         background: '#f8fafc',
                         cursor: 'pointer',
                         textAlign: 'left',
                       }}
                     >
-                      <span style={{ fontSize: 12.5, fontWeight: 500, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                      <span className="ai-prev-message-text" style={{ fontSize: 12.5, fontWeight: 600, color: '#0B1F3A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                         {pm.text}
                       </span>
-                      {ts && <span style={{ fontSize: 10.5, color: '#94a3b8' }}>{ts}</span>}
+                      {ts && <span className="ai-prev-message-time" style={{ fontSize: 10.5, color: '#0B1F3A', opacity: 0.78 }}>{ts}</span>}
                     </button>
                   );
                 })}

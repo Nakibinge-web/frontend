@@ -16,6 +16,7 @@ function OverviewTab({ data, loading, onNavigate, onAddProduct, canSell = true, 
     {
       key: 'payment_method', title: 'Payment', render: v => (
         <span
+          className="overview-payment-badge"
           data-testid="overview-payment-badge"
           style={{
             display: 'inline-block',

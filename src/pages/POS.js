@@ -1378,6 +1378,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                 return (
                   <div
                     key={draft.id}
+                    className={`pos-draft-tab${isActive ? ' is-active' : ''}`}
                     onClick={() => setActiveDraftId(draft.id)}
                     style={{
                       display: 'flex',
@@ -1431,20 +1432,24 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
           </div>
 
           {/* Customer Card */}
-          <div style={posS.cartPanel}>
-            <div style={posS.cartHeader}>
+          <div className="pos-customer-card" data-testid="pos-customer-card" style={posS.cartPanel}>
+            <div className="pos-customer-card-header" style={posS.cartHeader}>
               <div>
-                <span style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>Customer</span>
-                <span style={{ marginLeft: 6, fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>Optional ({activeDraft.label})</span>
+                <span className="pos-customer-card-title" style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>Customer</span>
+                <span className="pos-customer-card-subtitle" style={{ marginLeft: 6, fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>Optional ({activeDraft.label})</span>
               </div>
             </div>
-            <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="pos-customer-card-body" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {[
                 { value: 'walk_in', label: 'Walk-in Customer' },
                 { value: 'existing', label: 'Existing Customer' },
                 { value: 'new', label: 'New Customer' },
               ].map(type => (
-                <label key={type.value} style={{
+                <label
+                  key={type.value}
+                  className={`pos-customer-option${customerType === type.value ? ' is-selected' : ''}`}
+                  data-testid={`pos-customer-option-${type.value}`}
+                  style={{
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '10px 12px', borderRadius: 0, cursor: 'pointer',
                   border: `1.5px solid ${customerType === type.value ? '#4f46e5' : '#e2e8f0'}`,
@@ -1455,7 +1460,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                     checked={customerType === type.value}
                     onChange={() => { setCustomerType(type.value); setSelectedCustomerId(''); setCustomerSearch(''); setNewCustomer({ name: '', phone: '', email: '' }); }}
                     style={{ accentColor: '#4f46e5', width: 15, height: 15 }} />
-                  <span style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>{type.label}</span>
+                  <span className="pos-customer-option-label" style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>{type.label}</span>
                 </label>
               ))}
 
@@ -1482,9 +1487,9 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
           </div>
 
           {/* Cart Card */}
-          <div style={posS.cartPanel}>
-            <div style={posS.cartHeader}>
-              <span style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
+          <div className="pos-cart-card" data-testid="pos-cart-card" style={posS.cartPanel}>
+            <div className="pos-cart-header" style={posS.cartHeader}>
+              <span className="pos-cart-title" data-testid="pos-cart-title" style={{ fontWeight: 700, fontSize: 14, color: '#0B1F3A' }}>
                 Cart: {activeDraft.label} {cart.length > 0 && <span style={{ marginLeft: 6, padding: '1px 8px', borderRadius: 20, background: '#ede9fe', color: '#4f46e5', fontSize: 12 }}>{cart.length}</span>}
               </span>
               {cart.length > 0 && <button style={posS.clearBtn} onClick={() => setCart([])}>Clear all</button>}
@@ -1581,16 +1586,16 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
               </div>
             )}
 
-            <div style={posS.cartFooter}>
+            <div className="pos-cart-footer" style={posS.cartFooter}>
               {/* Subtotal row */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#64748b', marginBottom: 8 }}>
-                <span>Subtotal:</span>
-                <span style={{ fontWeight: 700, color: '#0f172a' }}>UGX {cartSubtotal.toLocaleString()}</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#0B1F3A', marginBottom: 8 }}>
+                <span className="pos-cart-navy-text" data-testid="pos-cart-subtotal-label" style={{ color: '#0B1F3A', fontWeight: 600 }}>Subtotal:</span>
+                <span className="pos-cart-navy-text" style={{ fontWeight: 700, color: '#0B1F3A' }}>UGX {cartSubtotal.toLocaleString()}</span>
               </div>
 
               {/* Discount */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span style={{ fontSize: 13, color: '#64748b' }}>Discount:</span>
+                <span className="pos-cart-navy-text" data-testid="pos-cart-discount-label" style={{ fontSize: 13, color: '#0B1F3A', fontWeight: 600 }}>Discount:</span>
                 <input
                   style={posS.discountInput}
                   type="text"
@@ -1603,7 +1608,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
 
               {/* Tax */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span style={{ fontSize: 13, color: '#64748b' }}>Tax:</span>
+                <span className="pos-cart-navy-text" data-testid="pos-cart-tax-label" style={{ fontSize: 13, color: '#0B1F3A', fontWeight: 600 }}>Tax:</span>
                 <input
                   style={posS.discountInput}
                   type="text"
@@ -1629,13 +1634,13 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                  <span style={{ fontWeight: 700, fontSize: 18 }}>Total</span>
-                  <span style={{ fontWeight: 700, fontSize: 20, color: '#0f172a' }}>UGX {cartTotal.toLocaleString()}</span>
+                  <span className="pos-cart-navy-text" data-testid="pos-cart-total-label" style={{ fontWeight: 700, fontSize: 18, color: '#0B1F3A' }}>Total</span>
+                  <span className="pos-cart-navy-text" style={{ fontWeight: 700, fontSize: 20, color: '#0B1F3A' }}>UGX {cartTotal.toLocaleString()}</span>
                 </div>
               </div>
 
               <div style={{ marginBottom: 14 }}>
-                <label style={posS.label}>Payment Method</label>
+                <label className="pos-cart-navy-text" data-testid="pos-cart-payment-label" style={{ ...posS.label, color: '#0B1F3A' }}>Payment Method</label>
                 <div
                   role="radiogroup"
                   aria-label="Payment Method"
@@ -1654,6 +1659,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
+                        className={`pos-payment-option${isSelected ? ' is-selected' : ''}`}
                         data-testid={`pos-payment-method-${pm.value}`}
                         onClick={() => {
                           setPaymentMethod(pm.value);
@@ -1724,14 +1730,14 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
 
               {/* Cash payment panel */}
               {paymentMethod === 'cash' && (
-                <div style={{ background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 0, padding: '14px 16px', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="pos-cash-panel" data-testid="pos-cash-panel" style={{ background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 0, padding: '14px 16px', marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="pos-cash-heading" data-testid="pos-cash-heading" style={{ fontWeight: 700, fontSize: 14, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
                     💵 Payment (Cash)
                   </div>
 
                   {/* Amount Paid */}
                   <div>
-                    <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 4 }}>Amount Paid</label>
+                    <label className="pos-cash-amount-label" data-testid="pos-cash-amount-label" style={{ fontSize: 12, color: '#475569', fontWeight: 600, display: 'block', marginBottom: 4 }}>Amount Paid</label>
                     <input
                       style={{ ...posS.searchInput, textAlign: 'right', fontWeight: 700, fontSize: 16 }}
                       type="text"
@@ -1759,7 +1765,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                     background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 0, padding: '10px 14px',
                   }}>
-                    <span style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>Change:</span>
+                    <span className="pos-cart-navy-text" style={{ fontWeight: 700, fontSize: 14, color: '#0B1F3A' }}>Change:</span>
                     <span style={{ fontWeight: 700, fontSize: 16, color: parseCurrency(amountPaid) < cartTotal ? '#dc2626' : '#16a34a' }}>
                       UGX {changeAmount.toLocaleString()}
                     </span>
@@ -1771,32 +1777,19 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                       ⚠️ Amount paid is less than total by UGX {(cartTotal - parseCurrency(amountPaid)).toLocaleString()}
                     </div>
                   )}
-
-                  {/* Notes */}
-                  <div>
-                    <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 4 }}>Notes (Optional)</label>
-                    <textarea
-                      style={{ ...posS.searchInput, resize: 'vertical', minHeight: 64, fontFamily: 'inherit' }}
-                      placeholder="Add any notes for this sale…"
-                      value={cashNote}
-                      onChange={e => setCashNote(e.target.value)}
-                    />
-                  </div>
                 </div>
               )}
 
-              {/* Notes for non-cash payment methods */}
-              {paymentMethod !== 'cash' && (
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 4 }}>Notes (Optional)</label>
-                  <textarea
-                    style={{ ...posS.searchInput, resize: 'vertical', minHeight: 60, fontFamily: 'inherit' }}
-                    placeholder="Add reference or transaction notes…"
-                    value={cashNote}
-                    onChange={e => setCashNote(e.target.value)}
-                  />
-                </div>
-              )}
+              {/* Notes (Optional) */}
+              <div style={{ marginBottom: 12 }}>
+                <label className="pos-cart-navy-text" data-testid="pos-cart-notes-label" style={{ fontSize: 12, color: '#0B1F3A', fontWeight: 600, display: 'block', marginBottom: 4 }}>Notes (Optional)</label>
+                <textarea
+                  style={{ ...posS.searchInput, resize: 'vertical', minHeight: paymentMethod === 'cash' ? 64 : 60, fontFamily: 'inherit' }}
+                  placeholder={paymentMethod === 'cash' ? 'Add any notes for this sale…' : 'Add reference or transaction notes…'}
+                  value={cashNote}
+                  onChange={e => setCashNote(e.target.value)}
+                />
+              </div>
 
               {saleError && (
                 <div style={{ padding: '8px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#b91c1c', fontSize: 13, marginBottom: 12 }}>
