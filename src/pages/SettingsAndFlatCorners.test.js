@@ -608,4 +608,151 @@ describe('Flat corners across Categories, Suppliers, User Control, and 5-Card Sy
     expect(cssText).toContain('.settings-sub-cycle-toggle');
     expect(cssText).toMatch(/\.settings-sub-plans-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*!important;/);
   });
+
+  test('Section Management supports disabling multiple selected modules at once, Disable All Sections, and rapid sequential toggles without overwriting', async () => {
+    const savedModulePayloads = [];
+    const onBusinessInfoUpdate = vi.fn();
+    const initialModules = {
+      pos: true,
+      products: true,
+      categories: true,
+      suppliers: true,
+      customers: true,
+      sales: true,
+      invoices: true,
+      quotations: true,
+      purchases: true,
+      'stock-movements': true,
+      reports: true,
+      ai: true,
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts) => {
+      if (opts?.method === 'POST' && String(url).includes('/settings/modules')) {
+        const parsed = JSON.parse(opts.body);
+        savedModulePayloads.push(parsed.enabled_modules);
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: { enabled_modules: parsed.enabled_modules },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            id: 1,
+            name: 'Catalog Plus Store',
+            email: 'hello@catalogplus.test',
+            subscription_plan: 'business_max',
+            subscription_status: 'active',
+            subscription_expires_at: '2099-01-01T00:00:00.000Z',
+            enabled_modules: { ...initialModules },
+          },
+        }),
+      };
+    });
+
+    render(
+      <Settings
+        user={{
+          id: 1,
+          tenant_id: 1,
+          name: 'Owner',
+          roles: [{ name: 'owner' }],
+          tenant: {
+            id: 1,
+            name: 'Catalog Plus Store',
+            subscription_plan: 'business_max',
+            subscription_status: 'active',
+            enabled_modules: { ...initialModules },
+          },
+        }}
+        token="tok"
+        toast={{ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }}
+        onBusinessInfoUpdate={onBusinessInfoUpdate}
+        isOwner={true}
+      />
+    );
+
+    // Open Section Management
+    const sectionsCard = await screen.findByTestId('settings-card-sections');
+    fireEvent.click(sectionsCard);
+
+    expect(screen.getByText('12 of 12 Active')).toBeInTheDocument();
+
+    // 1. Select 3 modules (POS, Products, Reports) and disable all 3 in ONE batch request
+    fireEvent.click(screen.getByTestId('select-module-pos'));
+    fireEvent.click(screen.getByTestId('select-module-products'));
+    fireEvent.click(screen.getByTestId('select-module-reports'));
+
+    const bulkBar = screen.getByTestId('settings-modules-bulk-bar');
+    expect(bulkBar).toHaveTextContent('3 sections selected');
+    expectFlat(bulkBar);
+
+    const disableSelectedBtn = screen.getByTestId('settings-disable-selected-modules');
+    expect(disableSelectedBtn).toHaveTextContent('Disable Selected (3)');
+    expectFlat(disableSelectedBtn);
+    fireEvent.click(disableSelectedBtn);
+
+    await waitFor(() => {
+      expect(savedModulePayloads).toHaveLength(1);
+    });
+    expect(savedModulePayloads[0]).toMatchObject({
+      pos: false,
+      products: false,
+      reports: false,
+      sales: true,
+      categories: true,
+    });
+    expect(screen.getByText('9 of 12 Active')).toBeInTheDocument();
+    expect(screen.queryByTestId('settings-modules-bulk-bar')).not.toBeInTheDocument();
+
+    // 2. Select 2 disabled modules and re-enable them together in ONE request
+    fireEvent.click(screen.getByTestId('select-module-pos'));
+    fireEvent.click(screen.getByTestId('select-module-products'));
+    const enableSelectedBtn = screen.getByTestId('settings-enable-selected-modules');
+    expect(enableSelectedBtn).toHaveTextContent('Enable Selected (2)');
+    fireEvent.click(enableSelectedBtn);
+
+    await waitFor(() => {
+      expect(savedModulePayloads).toHaveLength(2);
+    });
+    expect(savedModulePayloads[1]).toMatchObject({
+      pos: true,
+      products: true,
+      reports: false,
+    });
+    expect(screen.getByText('11 of 12 Active')).toBeInTheDocument();
+
+    // 3. Rapidly toggle 2 individual switches back-to-back without stale-state overwrite
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Sales Logs & History' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle Purchases & Restocking' }));
+
+    await waitFor(() => {
+      expect(savedModulePayloads).toHaveLength(4);
+    });
+    expect(savedModulePayloads[3]).toMatchObject({
+      sales: false,
+      purchases: false,
+      reports: false,
+    });
+    expect(screen.getByText('9 of 12 Active')).toBeInTheDocument();
+
+    // 4. Disable All Sections in ONE click (0 of 12 active)
+    const disableAllBtn = screen.getByTestId('settings-disable-all-modules');
+    expectFlat(disableAllBtn);
+    fireEvent.click(disableAllBtn);
+
+    await waitFor(() => {
+      expect(savedModulePayloads).toHaveLength(5);
+    });
+    Object.keys(initialModules).forEach((modId) => {
+      expect(savedModulePayloads[4][modId]).toBe(false);
+    });
+    expect(screen.getByText('0 of 12 Active')).toBeInTheDocument();
+  });
 });

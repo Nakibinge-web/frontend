@@ -157,6 +157,10 @@ export default function Settings({
   const [activeTab, setActiveTab] = useState(initialTab || 'hub'); // 'hub' | 'branding' | 'contacts' | 'invoicing' | 'subscription' | 'modules'
   const [sigMode, setSigMode] = useState('upload'); // 'upload' | 'draw'
   const [togglingModules, setTogglingModules] = useState({});
+  const [selectedModules, setSelectedModules] = useState([]);
+  const [bulkUpdatingModules, setBulkUpdatingModules] = useState(false);
+  const latestModulesRef = useRef({});
+  const moduleRequestSeqRef = useRef(0);
   const [logoError, setLogoError] = useState('');
   const [signatureError, setSignatureError] = useState('');
 
@@ -687,6 +691,11 @@ export default function Settings({
     }
   };
 
+  // Keep latestModulesRef aligned with fetched/updated businessInfo.enabled_modules
+  useEffect(() => {
+    latestModulesRef.current = businessInfo.enabled_modules || {};
+  }, [businessInfo.enabled_modules]);
+
   // ── MODULE MANAGEMENT TOGGLES ──
   const hasDevRole = hasDeveloperRole(user);
 
@@ -701,6 +710,144 @@ export default function Settings({
     return modules[modId] !== false; // defaults to true
   };
 
+  const includedModuleIds = SYSTEM_MODULES.filter((m) => isModuleIncluded(m.id)).map((m) => m.id);
+  const activeIncludedModuleIds = includedModuleIds.filter((id) => isModuleActive(id));
+  const selectedValidModules = selectedModules.filter((id) => includedModuleIds.includes(id));
+  const selectedActiveCount = selectedValidModules.filter((id) => isModuleActive(id)).length;
+  const selectedInactiveCount = selectedValidModules.length - selectedActiveCount;
+  const allIncludedSelected =
+    includedModuleIds.length > 0 && selectedValidModules.length === includedModuleIds.length;
+
+  const syncModulesToGlobalUser = (resolvedModules) => {
+    if (onBusinessInfoUpdate) {
+      onBusinessInfoUpdate(prevUser => {
+        const updatedUser = {
+          ...prevUser,
+          tenant: {
+            ...prevUser.tenant,
+            enabled_modules: resolvedModules
+          }
+        };
+        try {
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+        } catch {
+          // Ignore storage persistence errors
+        }
+        return updatedUser;
+      });
+    }
+  };
+
+  const persistModulesUpdate = async (
+    nextModules,
+    {
+      togglingIds = [],
+      previousModules = null,
+      isBulk = false,
+      onSuccess,
+      errorFallbackMessage = 'Failed to update section settings',
+    } = {}
+  ) => {
+    const prevSnapshot = previousModules || { ...(latestModulesRef.current || businessInfo.enabled_modules || {}) };
+    const reqSeq = ++moduleRequestSeqRef.current;
+
+    latestModulesRef.current = nextModules;
+    setBusinessInfo(prev => ({ ...prev, enabled_modules: nextModules }));
+    setFormData(prev => ({ ...prev, enabled_modules: nextModules }));
+
+    if (isBulk) {
+      setBulkUpdatingModules(true);
+    }
+    if (togglingIds.length > 0) {
+      setTogglingModules(prev => {
+        const next = { ...prev };
+        togglingIds.forEach((id) => { next[id] = true; });
+        return next;
+      });
+    }
+
+    try {
+      const response = await fetch(`${API}/settings/modules?tenant_id=${user.tenant_id}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({ enabled_modules: nextModules })
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        const authoritativeModules =
+          result.data && typeof result.data.enabled_modules === 'object' && result.data.enabled_modules !== null
+            ? result.data.enabled_modules
+            : nextModules;
+
+        // Only apply response if no newer toggle/bulk request has superseded this one
+        if (reqSeq === moduleRequestSeqRef.current) {
+          latestModulesRef.current = authoritativeModules;
+          setBusinessInfo(prev => ({ ...prev, enabled_modules: authoritativeModules }));
+          setFormData(prev => ({ ...prev, enabled_modules: authoritativeModules }));
+          syncModulesToGlobalUser(authoritativeModules);
+        }
+
+        if (typeof onSuccess === 'function') {
+          onSuccess(authoritativeModules);
+        }
+        return true;
+      }
+
+      if (reqSeq === moduleRequestSeqRef.current) {
+        latestModulesRef.current = prevSnapshot;
+        setBusinessInfo(prev => ({ ...prev, enabled_modules: prevSnapshot }));
+        setFormData(prev => ({ ...prev, enabled_modules: prevSnapshot }));
+      }
+      toast.error('Update failed', result.message || errorFallbackMessage);
+      return false;
+    } catch (err) {
+      console.error('Error updating sections:', err);
+      if (reqSeq === moduleRequestSeqRef.current) {
+        latestModulesRef.current = prevSnapshot;
+        setBusinessInfo(prev => ({ ...prev, enabled_modules: prevSnapshot }));
+        setFormData(prev => ({ ...prev, enabled_modules: prevSnapshot }));
+      }
+      toast.error('Connection error', 'Could not save section setting.');
+      return false;
+    } finally {
+      if (isBulk) {
+        setBulkUpdatingModules(false);
+      }
+      if (togglingIds.length > 0) {
+        setTogglingModules(prev => {
+          const next = { ...prev };
+          togglingIds.forEach((id) => { next[id] = false; });
+          return next;
+        });
+      }
+    }
+  };
+
+  const handleToggleSelectModule = (modId) => {
+    if (!isModuleIncluded(modId)) {
+      const modName = SYSTEM_MODULES.find(m => m.id === modId)?.name || modId;
+      toast.info('Upgrade required', `${modName} is not included in your current package. Upgrade to unlock it.`);
+      return;
+    }
+    setSelectedModules((prev) =>
+      prev.includes(modId) ? prev.filter((id) => id !== modId) : [...prev, modId]
+    );
+  };
+
+  const handleToggleSelectAllModules = () => {
+    if (allIncludedSelected) {
+      setSelectedModules([]);
+    } else {
+      setSelectedModules([...includedModuleIds]);
+    }
+  };
+
   const handleToggleModule = async (modId) => {
     if (!isModuleIncluded(modId)) {
       const modName = SYSTEM_MODULES.find(m => m.id === modId)?.name || modId;
@@ -708,131 +855,124 @@ export default function Settings({
       return;
     }
 
-    const currentlyActive = isModuleActive(modId);
+    const baseModules = { ...(latestModulesRef.current || businessInfo.enabled_modules || {}) };
+    const currentlyActive = baseModules[modId] !== false;
     const nextStatus = !currentlyActive;
 
     const updatedModules = {
-      ...(businessInfo.enabled_modules || {}),
+      ...baseModules,
       [modId]: nextStatus
     };
 
-    // Optimistically update local state
-    setBusinessInfo(prev => ({
-      ...prev,
-      enabled_modules: updatedModules
-    }));
-    setFormData(prev => ({
-      ...prev,
-      enabled_modules: updatedModules
-    }));
-    setTogglingModules(prev => ({ ...prev, [modId]: true }));
+    const modName = SYSTEM_MODULES.find(m => m.id === modId)?.name || modId;
 
-    try {
-      const response = await fetch(`${API}/settings/modules?tenant_id=${user.tenant_id}`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({ enabled_modules: updatedModules })
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        // Sync global user state
-        if (onBusinessInfoUpdate) {
-          onBusinessInfoUpdate(prevUser => {
-            const updatedUser = {
-              ...prevUser,
-              tenant: {
-                ...prevUser.tenant,
-                enabled_modules: updatedModules
-              }
-            };
-            try {
-              localStorage.setItem('user', JSON.stringify(updatedUser));
-            } catch {
-              // Ignore storage persistence errors
-            }
-            return updatedUser;
-          });
-        }
-
-        const modName = SYSTEM_MODULES.find(m => m.id === modId)?.name || modId;
+    await persistModulesUpdate(updatedModules, {
+      togglingIds: [modId],
+      previousModules: baseModules,
+      errorFallbackMessage: 'Failed to update section setting',
+      onSuccess: () => {
         if (nextStatus) {
           toast.success('Section enabled', `${modName} is now visible in your workspace.`);
         } else {
           toast.info('Section hidden', `${modName} was hidden from your navigation menu.`);
         }
-      } else {
-        // Revert on error
-        setBusinessInfo(prev => ({
-          ...prev,
-          enabled_modules: {
-            ...(prev.enabled_modules || {}),
-            [modId]: currentlyActive
-          }
-        }));
-        toast.error('Update failed', result.message || 'Failed to update section setting');
-      }
-    } catch (err) {
-      console.error('Error toggling section:', err);
-      setBusinessInfo(prev => ({
-        ...prev,
-        enabled_modules: {
-          ...(prev.enabled_modules || {}),
-          [modId]: currentlyActive
+      },
+    });
+  };
+
+  const handleBulkSetModules = async (targetIds, nextStatus) => {
+    const validTargets = targetIds.filter((id) => isModuleIncluded(id));
+    if (validTargets.length === 0) return;
+
+    const baseModules = { ...(latestModulesRef.current || businessInfo.enabled_modules || {}) };
+    const updatedModules = { ...baseModules };
+    validTargets.forEach((id) => {
+      updatedModules[id] = nextStatus;
+    });
+
+    const count = validTargets.length;
+    const ok = await persistModulesUpdate(updatedModules, {
+      togglingIds: validTargets,
+      previousModules: baseModules,
+      isBulk: true,
+      errorFallbackMessage: nextStatus ? 'Failed to enable selected sections' : 'Failed to disable selected sections',
+      onSuccess: () => {
+        if (nextStatus) {
+          toast.success(
+            count === 1 ? 'Section enabled' : `${count} sections enabled`,
+            count === 1
+              ? 'The selected section is now visible in your workspace.'
+              : `${count} selected sections are now visible in your workspace.`
+          );
+        } else {
+          toast.info(
+            count === 1 ? 'Section hidden' : `${count} sections disabled`,
+            count === 1
+              ? 'The selected section was hidden from your navigation menu.'
+              : `${count} selected sections were hidden from your navigation menu.`
+          );
         }
-      }));
-      toast.error('Connection error', 'Could not save section setting.');
-    } finally {
-      setTogglingModules(prev => ({ ...prev, [modId]: false }));
+      },
+    });
+
+    if (ok) {
+      setSelectedModules([]);
+    }
+  };
+
+  const handleDisableSelectedModules = async () => {
+    await handleBulkSetModules(selectedValidModules, false);
+  };
+
+  const handleEnableSelectedModules = async () => {
+    await handleBulkSetModules(selectedValidModules, true);
+  };
+
+  const handleDisableAllModules = async () => {
+    if (includedModuleIds.length === 0) return;
+    const baseModules = { ...(latestModulesRef.current || businessInfo.enabled_modules || {}) };
+    const allDisabled = { ...baseModules };
+    SYSTEM_MODULES.forEach((m) => {
+      allDisabled[m.id] = false;
+    });
+
+    const ok = await persistModulesUpdate(allDisabled, {
+      togglingIds: includedModuleIds,
+      previousModules: baseModules,
+      isBulk: true,
+      errorFallbackMessage: 'Failed to disable sections',
+      onSuccess: () => {
+        toast.info(
+          'All optional sections disabled',
+          'All optional workspace sections have been hidden. Essential core sections remain active.'
+        );
+      },
+    });
+
+    if (ok) {
+      setSelectedModules([]);
     }
   };
 
   const handleEnableAllModules = async () => {
-    const allEnabled = { ...(businessInfo.enabled_modules || {}) };
+    const baseModules = { ...(latestModulesRef.current || businessInfo.enabled_modules || {}) };
+    const allEnabled = { ...baseModules };
     SYSTEM_MODULES.forEach(m => {
       allEnabled[m.id] = isModuleIncluded(m.id);
     });
 
-    setBusinessInfo(prev => ({ ...prev, enabled_modules: allEnabled }));
-    setFormData(prev => ({ ...prev, enabled_modules: allEnabled }));
-
-    try {
-      const response = await fetch(`${API}/settings/modules?tenant_id=${user.tenant_id}`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({ enabled_modules: allEnabled })
-      });
-
-      const result = await response.json();
-      if (result.success && onBusinessInfoUpdate) {
-        onBusinessInfoUpdate(prevUser => {
-          const updatedUser = {
-            ...prevUser,
-            tenant: {
-              ...prevUser.tenant,
-              enabled_modules: allEnabled
-            }
-          };
-          try {
-            localStorage.setItem('user', JSON.stringify(updatedUser));
-          } catch {
-            // Ignore storage persistence errors
-          }
-          return updatedUser;
-        });
+    const ok = await persistModulesUpdate(allEnabled, {
+      togglingIds: includedModuleIds,
+      previousModules: baseModules,
+      isBulk: true,
+      errorFallbackMessage: 'Failed to enable all sections',
+      onSuccess: () => {
         toast.success('All sections enabled', 'All available workspace sections are now active.');
-      }
-    } catch {
-      toast.error('Error', 'Failed to enable all sections');
+      },
+    });
+
+    if (ok) {
+      setSelectedModules([]);
     }
   };
 
@@ -1275,13 +1415,99 @@ export default function Settings({
                 <Button
                   variant="secondary"
                   size="sm"
+                  data-testid="settings-select-all-modules"
+                  onClick={handleToggleSelectAllModules}
+                  disabled={bulkUpdatingModules || includedModuleIds.length === 0}
+                  style={{ borderRadius: 0 }}
+                >
+                  <i className={`fa-solid ${allIncludedSelected ? 'fa-square-minus' : 'fa-square-check'}`} aria-hidden="true" />
+                  <span>{allIncludedSelected ? 'Deselect All' : 'Select Multiple'}</span>
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  data-testid="settings-disable-all-modules"
+                  onClick={handleDisableAllModules}
+                  disabled={bulkUpdatingModules || activeIncludedModuleIds.length === 0}
+                  style={{ borderRadius: 0 }}
+                >
+                  <i className="fa-solid fa-ban" aria-hidden="true" />
+                  <span>Disable All Sections</span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="settings-enable-all-modules"
                   onClick={handleEnableAllModules}
+                  disabled={bulkUpdatingModules || includedModuleIds.length === 0}
                   icon="✅"
+                  style={{ borderRadius: 0 }}
                 >
                   Enable All Sections
                 </Button>
               </div>
             </div>
+
+            {/* Bulk Selection Action Bar */}
+            {selectedValidModules.length > 0 && (
+              <div
+                className="settings-modules-bulk-bar"
+                data-testid="settings-modules-bulk-bar"
+                style={{
+                  marginTop: 14,
+                  padding: '12px 14px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: '#0B1F3A' }}>
+                  <i className="fa-solid fa-layer-group" aria-hidden="true" />
+                  <span>
+                    {selectedValidModules.length} {selectedValidModules.length === 1 ? 'section' : 'sections'} selected
+                  </span>
+                </div>
+                <div className="settings-modules-bulk-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    data-testid="settings-disable-selected-modules"
+                    onClick={handleDisableSelectedModules}
+                    disabled={bulkUpdatingModules || selectedActiveCount === 0}
+                    style={{ borderRadius: 0 }}
+                  >
+                    <i className="fa-solid fa-eye-slash" aria-hidden="true" />
+                    <span>Disable Selected ({selectedActiveCount})</span>
+                  </Button>
+                  <Button
+                    variant="success"
+                    size="sm"
+                    data-testid="settings-enable-selected-modules"
+                    onClick={handleEnableSelectedModules}
+                    disabled={bulkUpdatingModules || selectedInactiveCount === 0}
+                    style={{ borderRadius: 0 }}
+                  >
+                    <i className="fa-solid fa-eye" aria-hidden="true" />
+                    <span>Enable Selected ({selectedInactiveCount})</span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="settings-clear-selected-modules"
+                    onClick={() => setSelectedModules([])}
+                    disabled={bulkUpdatingModules}
+                    style={{ borderRadius: 0 }}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section Grid */}
@@ -1289,23 +1515,56 @@ export default function Settings({
             {SYSTEM_MODULES.map(mod => {
               const included = isModuleIncluded(mod.id);
               const active = isModuleActive(mod.id);
-              const isToggling = togglingModules[mod.id];
+              const isToggling = togglingModules[mod.id] || bulkUpdatingModules;
+              const isSelected = selectedValidModules.includes(mod.id);
 
               return (
                 <div
                   key={mod.id}
-                  className="settings-module-card"
+                  className={`settings-module-card${isSelected ? ' is-selected' : ''}`}
                   style={{
                     ...styles.moduleCard,
-                    borderColor: active ? '#cbd5e1' : '#e2e8f0',
-                    borderTop: active ? '3px solid #4f46e5' : '3px solid #cbd5e1',
-                    backgroundColor: active ? '#ffffff' : '#f8fafc',
-                    boxShadow: active ? '0 2px 4px rgba(0,0,0,0.03)' : 'none',
+                    borderColor: isSelected ? '#0B1F3A' : active ? '#cbd5e1' : '#e2e8f0',
+                    borderTop: isSelected ? '3px solid #800020' : active ? '3px solid #4f46e5' : '3px solid #cbd5e1',
+                    backgroundColor: isSelected ? '#f8fafc' : active ? '#ffffff' : '#f8fafc',
+                    boxShadow: isSelected
+                      ? '0 0 0 1px #0B1F3A'
+                      : active
+                      ? '0 2px 4px rgba(0,0,0,0.03)'
+                      : 'none',
                     opacity: !included ? 0.65 : isToggling ? 0.7 : 1,
                   }}
                 >
                   <div className="settings-module-card-top">
                     <div className="settings-module-card-identity">
+                      <label
+                        title={!included ? 'Upgrade to unlock this section' : `Select ${mod.name} for bulk action`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: !included ? 'not-allowed' : 'pointer',
+                          flexShrink: 0,
+                          margin: 0,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          className="settings-module-select-checkbox"
+                          data-testid={`select-module-${mod.id}`}
+                          aria-label={`Select ${mod.name}`}
+                          checked={isSelected}
+                          disabled={!included || bulkUpdatingModules}
+                          onChange={() => handleToggleSelectModule(mod.id)}
+                          style={{
+                            width: 18,
+                            height: 18,
+                            cursor: !included ? 'not-allowed' : 'pointer',
+                            accentColor: '#800020',
+                            margin: 0,
+                          }}
+                        />
+                      </label>
                       <div
                         className="settings-module-icon-box"
                         style={{
