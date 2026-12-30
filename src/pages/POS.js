@@ -8,6 +8,7 @@ import CodeTypeSwitcher, { BarcodeGlyph, QrCodeGlyph, ScanFrameGlyph } from '../
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
 import styles, { posS } from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
+import { printHtmlDocument } from '../utils/printHtml';
 import { API_URL as API } from '../config/api';
 import {
   isBrowserOffline,
@@ -919,13 +920,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
       return;
     }
 
-    const win = window.open('', '_blank', 'width=800,height=900');
-    if (!win) {
-      alert('Pop-up blocked. Please allow pop-ups for this site.');
-      return;
-    }
-
-    win.document.write(`<!DOCTYPE html>
+    const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
@@ -982,14 +977,10 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
   </style>
 </head>
 <body>${container.innerHTML}</body>
-</html>`);
-    win.document.close();
-    win.addEventListener('load', () => {
-      setTimeout(() => {
-        win.focus();
-        win.print();
-      }, 500);
-    });
+</html>`;
+    if (!printHtmlDocument(html)) {
+      alert('Unable to open print preview on this device. Please try again.');
+    }
   };
 
   const currentModalSale = viewingBatchSales && viewingBatchSales[batchReceiptIndex];
@@ -1869,7 +1860,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
         <Modal
           isOpen={true}
           onClose={() => setViewingBatchSales(null)}
-          title=""
+          title={viewingBatchSales.length > 1 ? `Sale Receipts (${batchReceiptIndex + 1}/${viewingBatchSales.length})` : 'Sale Receipt'}
           size="md"
           footer={(() => {
             const activeReceiptTheme = getReceiptTheme(receiptThemeOverride || user?.tenant?.receipt_color || 'rose');
@@ -1967,12 +1958,7 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
                           alert('Receipt content not found. Please try again.');
                           return;
                         }
-                        const win = window.open('', '_blank', 'width=800,height=900');
-                        if (!win) {
-                          alert('Pop-up blocked. Please allow pop-ups for this site.');
-                          return;
-                        }
-                        win.document.write(`<!DOCTYPE html>
+                        const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
@@ -2010,14 +1996,10 @@ function POSTab({ products = [], categories = [], customers = [], token, user, o
   </style>
 </head>
 <body>${src.innerHTML}</body>
-</html>`);
-                        win.document.close();
-                        win.addEventListener('load', () => {
-                          setTimeout(() => {
-                            win.focus();
-                            win.print();
-                          }, 500);
-                        });
+</html>`;
+                        if (!printHtmlDocument(html)) {
+                          alert('Unable to open print preview on this device. Please try again.');
+                        }
                       }}
                     >
                       <i className="fa-solid fa-print" aria-hidden="true" />

@@ -96,19 +96,19 @@ describe('Mobile-responsive invoice view/print modal', () => {
   });
 
   test('PrintableInvoiceModal renders customer-readable mobile item cards with all line item details', () => {
-    const { container } = render(
+    const { baseElement } = render(
       <PrintableInvoiceModal invoice={sampleInvoice} user={sampleUser} onClose={vi.fn()} />
     );
 
     // Action bar buttons present for mobile grid
-    expect(container.querySelector('.invoice-modal-action-bar')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-modal-action-buttons')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-action-btn-print')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-action-btn-export')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-action-btn-close')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-modal-action-bar')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-modal-action-buttons')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-action-btn-print')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-action-btn-export')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-action-btn-close')).toBeInTheDocument();
 
     // Mobile item cards contain item names, quantities, unit prices, and line amounts
-    const mobileList = container.querySelector('.invoice-doc-items-mobile');
+    const mobileList = baseElement.querySelector('.invoice-doc-items-mobile');
     expect(mobileList).toBeInTheDocument();
     expect(within(mobileList).getByText('Items (2)')).toBeInTheDocument();
     expect(within(mobileList).getByText('Refined Cooking Oil 5L')).toBeInTheDocument();
@@ -119,27 +119,27 @@ describe('Mobile-responsive invoice view/print modal', () => {
     expect(within(mobileList).getByText(/45,000 USh/)).toBeInTheDocument();
 
     // Desktop table also remains intact for desktop & A4 print
-    const desktopTable = container.querySelector('.invoice-doc-items-desktop table');
+    const desktopTable = baseElement.querySelector('.invoice-doc-items-desktop table');
     expect(desktopTable).toBeInTheDocument();
     expect(within(desktopTable).getByText('Refined Cooking Oil 5L')).toBeInTheDocument();
     expect(within(desktopTable).getByText('Premium Granulated Sugar 1kg')).toBeInTheDocument();
 
     // Totals show paid & remaining due
-    const totals = container.querySelector('.invoice-doc-totals');
+    const totals = baseElement.querySelector('.invoice-doc-totals');
     expect(within(totals).getByText(/Paid on 04\/12\/26/)).toBeInTheDocument();
     expect(within(totals).getByText(/50,000 USh/)).toBeInTheDocument();
     expect(within(totals).getByText(/65,000 USh/)).toBeInTheDocument();
   });
 
   test('PrintInvoicesListModal includes responsive classes for mobile screens', () => {
-    const { container } = render(
+    const { baseElement } = render(
       <PrintInvoicesListModal invoices={[sampleInvoice]} user={sampleUser} onClose={vi.fn()} />
     );
-    expect(container.querySelector('.invoice-list-action-bar')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-list-doc')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-list-header')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-list-kpi-grid')).toBeInTheDocument();
-    expect(container.querySelector('.invoice-list-footer')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-list-action-bar')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-list-doc')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-list-header')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-list-kpi-grid')).toBeInTheDocument();
+    expect(baseElement.querySelector('.invoice-list-footer')).toBeInTheDocument();
   });
 
   test('index.css defines mobile responsive rules preventing invoice cutoff and preserving print table', () => {

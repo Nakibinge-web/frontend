@@ -41,7 +41,7 @@ const sampleQuotation = {
 
 describe('Mobile-responsive generated quotation preview', () => {
   test('PrintableQuotationModal renders receiver-readable mobile item cards and responsive sections', () => {
-    const { container } = render(
+    const { baseElement } = render(
       <PrintableQuotationModal
         quotation={sampleQuotation}
         user={sampleUser}
@@ -50,19 +50,19 @@ describe('Mobile-responsive generated quotation preview', () => {
       />
     );
 
-    const dialog = container.querySelector('[role="dialog"]');
+    const dialog = baseElement.querySelector('[role="dialog"]');
     expect(dialog).toHaveClass('invoice-modal');
 
     // Action bar with responsive button hooks
-    expect(container.querySelector('.qt-doc-action-bar')).toBeInTheDocument();
-    expect(container.querySelector('.qt-doc-action-buttons')).toBeInTheDocument();
-    expect(container.querySelector('.qt-doc-btn-print')).toBeInTheDocument();
-    expect(container.querySelector('.qt-doc-btn-convert')).toBeInTheDocument();
-    expect(container.querySelector('.qt-doc-btn-export')).toBeInTheDocument();
-    expect(container.querySelector('.qt-doc-btn-close')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-action-bar')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-action-buttons')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-btn-print')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-btn-convert')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-btn-export')).toBeInTheDocument();
+    expect(baseElement.querySelector('.qt-doc-btn-close')).toBeInTheDocument();
 
     // Document sections
-    const sheet = container.querySelector('#printable-quotation');
+    const sheet = baseElement.querySelector('#printable-quotation');
     expect(sheet).toHaveClass('qt-doc-sheet');
     expect(sheet.querySelector('.qt-doc-header')).toBeInTheDocument();
     expect(sheet.querySelector('.qt-doc-meta-card')).toBeInTheDocument();

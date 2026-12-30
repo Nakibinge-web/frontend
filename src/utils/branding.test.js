@@ -254,14 +254,14 @@ describe('CP Logo 2 Branding: PWA Icons, Marketing Navbar, Default App Logo & Do
     const invoiceNoLogo = render(
       <PrintableInvoiceModal invoice={sampleInvoice} user={noLogoUser} onClose={vi.fn()} />
     );
-    expect(invoiceNoLogo.container.querySelectorAll('img')).toHaveLength(0);
+    expect(invoiceNoLogo.baseElement.querySelectorAll('img')).toHaveLength(0);
     cleanup();
 
     // Invoice with uploaded logo -> renders custom logo
     const invoiceWithLogo = render(
       <PrintableInvoiceModal invoice={sampleInvoice} user={withLogoUser} onClose={vi.fn()} />
     );
-    const invoiceImg = invoiceWithLogo.container.querySelector('img');
+    const invoiceImg = invoiceWithLogo.baseElement.querySelector('img');
     expect(invoiceImg).toBeTruthy();
     expect(invoiceImg.getAttribute('src')).toBe('https://cdn.example.com/acme-logo.png');
     cleanup();
@@ -279,14 +279,14 @@ describe('CP Logo 2 Branding: PWA Icons, Marketing Navbar, Default App Logo & Do
     const quoteNoLogo = render(
       <PrintableQuotationModal quotation={sampleQuotation} user={noLogoUser} onClose={vi.fn()} />
     );
-    expect(quoteNoLogo.container.querySelectorAll('img')).toHaveLength(0);
+    expect(quoteNoLogo.baseElement.querySelectorAll('img')).toHaveLength(0);
     cleanup();
 
     // Quotation with uploaded logo -> renders custom logo
     const quoteWithLogo = render(
       <PrintableQuotationModal quotation={sampleQuotation} user={withLogoUser} onClose={vi.fn()} />
     );
-    const quoteImg = quoteWithLogo.container.querySelector('img');
+    const quoteImg = quoteWithLogo.baseElement.querySelector('img');
     expect(quoteImg).toBeTruthy();
     expect(quoteImg.getAttribute('src')).toBe('https://cdn.example.com/acme-logo.png');
   });

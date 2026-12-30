@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { theme } from '../../styles/theme';
 
 export default function Modal({ 
@@ -12,6 +14,27 @@ export default function Modal({
   zIndex = 1000,
   className = '' 
 }) {
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return undefined;
+
+    // Dismiss any open iOS/mobile virtual keyboard so the visual viewport restores immediately
+    try {
+      const active = document.activeElement;
+      if (active && typeof active.blur === 'function' && active !== document.body) {
+        active.blur();
+      }
+    } catch {
+      // Ignore focus blur errors
+    }
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const sizes = {
@@ -24,6 +47,8 @@ export default function Modal({
   const overlayStyles = {
     position: 'fixed',
     top: 0, left: 0, right: 0, bottom: 0,
+    width: '100%',
+    height: '100%',
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
     backdropFilter: 'blur(4px)',
     WebkitBackdropFilter: 'blur(4px)',
@@ -33,20 +58,24 @@ export default function Modal({
     zIndex,
     padding: '16px',
     animation: 'fadeIn 0.2s ease-out',
-    overflowY: 'auto',
+    overflow: 'hidden',
+    boxSizing: 'border-box',
   };
 
   const modalStyles = {
+    position: 'relative',
     backgroundColor: '#ffffff',
     borderRadius: 0,
     border: '1px solid #e2e8f0',
     boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
     width: '100%',
-    maxHeight: '90vh',
+    maxHeight: '90%',
+    minHeight: 0,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     animation: 'slideIn 0.2s ease-out',
+    boxSizing: 'border-box',
     ...sizes[size],
     ...(maxWidth ? { maxWidth } : {})
   };
@@ -88,8 +117,10 @@ export default function Modal({
 
   const contentStyles = {
     padding: '24px 28px',
-    flex: 1,
-    overflow: 'auto',
+    flex: '1 1 auto',
+    minHeight: 0,
+    overflowY: 'auto',
+    overflowX: 'hidden',
     WebkitOverflowScrolling: 'touch',
     overscrollBehavior: 'contain',
     ...(contentStyle || {}),
@@ -103,7 +134,12 @@ export default function Modal({
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: '12px',
+    flex: '0 0 auto',
     flexShrink: 0,
+    position: 'relative',
+    zIndex: 2,
+    width: '100%',
+    boxSizing: 'border-box',
   };
 
   const handleOverlayClick = (e) => {
@@ -115,7 +151,7 @@ export default function Modal({
     e.target.style.color = isEntering ? theme.colors.neutral[600] : theme.colors.neutral[400];
   };
 
-  return (
+  const modalNode = (
     <div style={overlayStyles} className="modal-overlay-responsive" onClick={handleOverlayClick}>
       <div
         role="dialog"
@@ -150,6 +186,12 @@ export default function Modal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+
+  return modalNode;
 }
 
 // Add CSS animations

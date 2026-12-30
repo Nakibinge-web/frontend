@@ -212,6 +212,71 @@ describe('Receipt Styling, Font Awesome Icons, and Global Flat Corners', () => {
     expect(writtenHtml[0]).toContain('fa-solid fa-receipt');
   });
 
+  test('iPhone/iOS receipt modal portals to document.body, pins footer with minHeight:0 flex scroll, shows header Close, and falls back to iframe print when pop-ups are blocked', async () => {
+    const sampleSale = makeSampleSale();
+    const products = [
+      {
+        id: 11,
+        name: 'Coffee Beans 1kg',
+        sku: 'CB-01',
+        selling_price: 25000,
+        stock: 15,
+        unit: 'bag',
+      },
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: sampleSale, sales: [sampleSale] }),
+    });
+
+    // Simulate iPhone Safari / iOS standalone PWA blocking window.open
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+
+    render(
+      <POSTab
+        token="test-token"
+        user={makeSampleUser()}
+        products={products}
+        customers={[]}
+        onSaleCompleted={vi.fn()}
+        isOnline={true}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Coffee Beans 1kg'));
+    fireEvent.click(await screen.findByRole('button', { name: /Complete Sale/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    // Portaled directly under document.body (outside .dash-main stacking/overflow contexts)
+    expect(dialog.parentElement.parentElement).toBe(document.body);
+
+    // Header has title + top-right X close button, and body/footer enforce WebKit flex shrink rules
+    const headerEl = dialog.querySelector('.modal-header-responsive');
+    expect(within(headerEl).getByText('Sale Receipt')).toBeTruthy();
+    expect(within(headerEl).getByRole('button', { name: 'Close' })).toBeTruthy();
+
+    const contentEl = dialog.querySelector('.modal-content-responsive');
+    const footerEl = dialog.querySelector('.modal-footer-responsive');
+    expect(contentEl.style.minHeight).toBe('0px');
+    expect(footerEl.style.flexShrink).toBe('0');
+
+    // Bottom Close & Print buttons are both rendered in the pinned footer
+    expect(within(footerEl).getByTestId('receipt-close-btn')).toBeTruthy();
+    const printBtn = within(footerEl).getByTestId('receipt-print-btn');
+    expect(printBtn).toBeTruthy();
+
+    // Clicking Print falls back to hidden iframe without showing a Pop-up blocked alert
+    fireEvent.click(printBtn);
+    expect(alertSpy).not.toHaveBeenCalled();
+    const printIframe = document.body.querySelector('iframe[aria-hidden="true"]');
+    expect(printIframe).toBeTruthy();
+    expect(printIframe.contentWindow.document.body.innerHTML).toContain('Coffee Beans 1kg');
+    printIframe.remove();
+  });
+
   test('shared Button and Modal components always render flat corners', () => {
     render(
       <div>
@@ -244,9 +309,12 @@ describe('Receipt Styling, Font Awesome Icons, and Global Flat Corners', () => {
     const headerCss = fs.readFileSync(path.resolve(currentDir, '../styles/marketing/header.css'), 'utf8');
     const sectionsCss = fs.readFileSync(path.resolve(currentDir, '../styles/marketing/sections.css'), 'utf8');
 
-    // Mobile modal bottom sheet uses flat corners (not 18px 18px 0 0)
+    // Mobile modal bottom sheet uses flat corners and iOS Safari safe flex sizing
     expect(indexCss).not.toContain('border-radius: 18px 18px 0 0');
+    expect(indexCss).toMatch(/@keyframes\s+slideInUp\s*\{/);
     expect(indexCss).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{\s*\.modal-responsive\s*\{\s*border-radius:\s*0\s*!important;/);
+    expect(indexCss).toMatch(/\.modal-responsive\s*\{[\s\S]*?position:\s*relative\s*!important;[\s\S]*?min-height:\s*0\s*!important;/);
+    expect(indexCss).toMatch(/\.modal-content-responsive\s*\{[\s\S]*?min-height:\s*0\s*!important;/);
     expect(indexCss).toMatch(/\.modal-footer-responsive\s+\.receipt-modal-actions\s*\{[\s\S]*?justify-content:\s*space-between\s*!important;[\s\S]*?gap:\s*12px\s*!important;/);
     expect(indexCss).toMatch(/\.modal-footer-responsive\s+\.receipt-modal-actions\s+button\s*\{[\s\S]*?flex:\s*1\s+1\s+calc\(50%\s*-\s*6px\)\s*!important;[\s\S]*?width:\s*auto\s*!important;/);
 

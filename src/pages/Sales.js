@@ -9,6 +9,7 @@ import { PrintableInvoiceModal } from './Invoices';
 import { getReceiptTheme, THEME_OPTIONS } from '../styles/receiptThemes';
 import styles from '../styles/dashboardStyles';
 import { formatCurrencyInput, parseCurrency } from '../utils/currency';
+import { printHtmlDocument } from '../utils/printHtml';
 import { API_URL as API } from '../config/api';
 import { formatDate, formatTime } from '../utils/dateFormat';
 
@@ -1249,7 +1250,7 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
       <Modal
         isOpen={!!viewingSale}
         onClose={() => setViewingSale(null)}
-        title=""
+        title="Sale Receipt"
         size="md"
         footer={(() => {
           const activeReceiptTheme = getReceiptTheme(receiptThemeOverride || user?.tenant?.receipt_color || 'rose');
@@ -1275,14 +1276,8 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
                     alert('Receipt content not found. Please try again.');
                     return;
                   }
-                  
-                  const win = window.open('', '_blank', 'width=800,height=900');
-                  if (!win) {
-                    alert('Pop-up blocked. Please allow pop-ups for this site.');
-                    return;
-                  }
-                  
-                  win.document.write(`<!DOCTYPE html>
+
+                  const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8"/>
@@ -1321,16 +1316,11 @@ function SalesTab({ sales, loading, onNewSale, token, user, canCreate = true, ca
   </style>
 </head>
 <body>${src.innerHTML}</body>
-</html>`);
-                  win.document.close();
-                  
-                  // Wait for images to load
-                  win.addEventListener('load', () => {
-                    setTimeout(() => {
-                      win.focus();
-                      win.print();
-                    }, 500);
-                  });
+</html>`;
+
+                  if (!printHtmlDocument(html)) {
+                    alert('Unable to open print preview on this device. Please try again.');
+                  }
                 }}
               >
                 <i className="fa-solid fa-print" aria-hidden="true" />
