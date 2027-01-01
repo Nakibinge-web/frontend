@@ -1315,6 +1315,7 @@ function UsersTab({ token, user: currentUser, toast, onUserUpdate, canCreate = f
                     <button
                       key={r.id}
                       type="button"
+                      className={`user-role-option-card${selected ? ' is-selected' : ''}`}
                       onClick={() => toggleRole(r.id)}
                       style={{
                         display: 'flex', alignItems: 'flex-start', gap: 14,
@@ -1332,19 +1333,19 @@ function UsersTab({ token, user: currentUser, toast, onUserUpdate, canCreate = f
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         transition: 'all 0.15s',
                       }}>
-                        {selected && <span style={{ color: '#fff', fontSize: 12, lineHeight: 1 }}>✓</span>}
+                        {selected && <span className="user-role-option-check" style={{ color: '#fff', fontSize: 12, lineHeight: 1 }}>✓</span>}
                       </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                           <span style={{ fontSize: 16 }}>{meta.icon}</span>
-                          <span style={{ fontSize: 14, fontWeight: 700, color: selected ? color : '#0f172a', textTransform: 'capitalize' }}>{r.name}</span>
-                          {selected && <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: color + '20', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Selected</span>}
+                          <span className="user-role-option-title" style={{ fontSize: 14, fontWeight: 700, color: selected ? color : '#0f172a', textTransform: 'capitalize' }}>{r.name}</span>
+                          {selected && <span className="user-role-option-selected-badge" style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: color + '20', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Selected</span>}
                         </div>
-                        <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>{meta.desc}</p>
+                        <p className="user-role-option-desc" style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>{meta.desc}</p>
                         {meta.perms.length > 0 && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                             {meta.perms.map(p => (
-                              <span key={p} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, background: selected ? color + '15' : '#f1f5f9', color: selected ? color : '#475569', fontWeight: 500 }}>
+                              <span key={p} className="user-role-option-perm" style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, background: selected ? color + '15' : '#f1f5f9', color: selected ? color : '#475569', fontWeight: 500 }}>
                                 {p}
                               </span>
                             ))}

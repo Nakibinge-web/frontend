@@ -7537,3 +7537,31 @@ html[data-theme="dark"] .pwa-ptr-indicator.is-refreshing {
   color: #ffffff !important;
   border-color: #9B1B30 !important;
 }
+
+/* User Control: Assign User Roles cards in Dark Mode -> Navy Blue text (#0B1F3A) */
+html[data-theme="dark"] .modal-responsive .user-role-option-card {
+  background: #fafbff !important;
+  background-color: #fafbff !important;
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .modal-responsive .user-role-option-card.is-selected {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+}
+
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-title,
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-desc,
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-perm,
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-selected-badge {
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-perm {
+  background: #e2e8f0 !important;
+  background-color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-check {
+  color: #ffffff !important;
+}

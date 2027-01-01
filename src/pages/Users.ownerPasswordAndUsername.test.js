@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import UsersTab from './Users';
@@ -254,5 +257,36 @@ describe('User Control: owner password change and flexible unique usernames', ()
     await waitFor(() => expect(capturedCreateBody).not.toBeNull());
     expect(capturedCreateBody.username).toBe('peter#256@pos');
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  test('Assign User Roles cards expose navy blue dark-mode classes and CSS rules', async () => {
+    const toast = { success: vi.fn(), error: vi.fn() };
+    mockBaseEndpoints();
+
+    render(
+      <UsersTab
+        token="owner-tok"
+        user={OWNER_USER}
+        toast={toast}
+        canCreate={true}
+        canEdit={true}
+        canDelete={true}
+        canViewRoles={true}
+      />
+    );
+
+    await screen.findByTestId('owner-change-password-btn');
+    fireEvent.click(screen.getByRole('button', { name: /\+ add user/i }));
+
+    const roleCards = document.querySelectorAll('.user-role-option-card');
+    expect(roleCards.length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.user-role-option-title').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.user-role-option-desc').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('.user-role-option-perm').length).toBeGreaterThan(0);
+
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const cssText = fs.readFileSync(path.resolve(currentDir, '../index.css'), 'utf8');
+    expect(cssText).toContain('html[data-theme="dark"] .modal-responsive .user-role-option-card');
+    expect(cssText).toMatch(/\.user-role-option-title[\s\S]*?\.user-role-option-desc[\s\S]*?\.user-role-option-perm[\s\S]*?color:\s*#0B1F3A\s*!important;/);
   });
 });
