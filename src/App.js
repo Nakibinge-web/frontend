@@ -22,6 +22,7 @@ import {
   isTenantSubscriptionExpired,
 } from './utils/subscription';
 import { initThemeMode } from './utils/themeMode';
+import PullToRefresh from './components/pwa/PullToRefresh';
 
 installSubscriptionInterceptor();
 initThemeMode();
@@ -202,6 +203,13 @@ export default function App() {
   const pathSegment = currentPath.replace(/^\//, '').split('/')[0];
   const isDashboardRoute = DASHBOARD_ROUTES.includes(pathSegment);
 
+  const renderWithPullToRefresh = (node) => (
+    <>
+      <PullToRefresh />
+      {node}
+    </>
+  );
+
   // 1. Dashboard Routes
   if (isDashboardRoute) {
     if (!user || !token) {
@@ -210,7 +218,7 @@ export default function App() {
         sessionStorage.setItem('redirect_after_login', window.location.pathname);
         window.history.replaceState(null, '', '/login');
       }
-      return (
+      return renderWithPullToRefresh(
         <AuthPage
           initialMode="login"
           onAuthSuccess={handleAuthSuccess}
@@ -219,7 +227,7 @@ export default function App() {
       );
     }
 
-    return (
+    return renderWithPullToRefresh(
       <Dashboard
         user={user}
         token={token}
@@ -237,7 +245,7 @@ export default function App() {
       const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
-      return (
+      return renderWithPullToRefresh(
         <Dashboard
           user={user}
           token={token}
@@ -246,7 +254,7 @@ export default function App() {
         />
       );
     }
-    return (
+    return renderWithPullToRefresh(
       <AuthPage
         initialMode="login"
         onAuthSuccess={handleAuthSuccess}
@@ -262,7 +270,7 @@ export default function App() {
       const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
-      return (
+      return renderWithPullToRefresh(
         <Dashboard
           user={user}
           token={token}
@@ -271,7 +279,7 @@ export default function App() {
         />
       );
     }
-    return (
+    return renderWithPullToRefresh(
       <AuthPage
         initialMode="register"
         onAuthSuccess={handleAuthSuccess}
@@ -286,7 +294,7 @@ export default function App() {
       const target = isExpired ? '/settings' : (sessionStorage.getItem('redirect_after_login') || '/overview');
       sessionStorage.removeItem('redirect_after_login');
       window.history.replaceState(null, '', target);
-      return (
+      return renderWithPullToRefresh(
         <Dashboard
           user={user}
           token={token}
@@ -295,7 +303,7 @@ export default function App() {
         />
       );
     }
-    return (
+    return renderWithPullToRefresh(
       <AuthPage
         initialMode="forgot-password"
         onAuthSuccess={handleAuthSuccess}
@@ -306,7 +314,7 @@ export default function App() {
 
   // 3. Public Marketing Routes
   if (currentPath === '/pricing' || currentPath.startsWith('/pricing/')) {
-    return <PricingPage />;
+    return renderWithPullToRefresh(<PricingPage />);
   }
 
   if (currentPath === '/checkout' || currentPath.startsWith('/checkout/')) {
@@ -314,7 +322,7 @@ export default function App() {
       const intended = `${window.location.pathname}${window.location.search || ''}`;
       sessionStorage.setItem('redirect_after_login', intended || '/settings');
       window.history.replaceState(null, '', '/login');
-      return (
+      return renderWithPullToRefresh(
         <AuthPage
           initialMode="login"
           onAuthSuccess={handleAuthSuccess}
@@ -322,16 +330,16 @@ export default function App() {
         />
       );
     }
-    return <CheckoutPage />;
+    return renderWithPullToRefresh(<CheckoutPage />);
   }
 
 
   if (currentPath === '/how-it-works' || currentPath.startsWith('/how-it-works/')) {
-    return <HowItWorksPage />;
+    return renderWithPullToRefresh(<HowItWorksPage />);
   }
 
   if (currentPath === '/contact' || currentPath.startsWith('/contact/')) {
-    return <ContactPage />;
+    return renderWithPullToRefresh(<ContactPage />);
   }
 
   if (
@@ -340,7 +348,7 @@ export default function App() {
     currentPath === '/terms-and-conditions' ||
     currentPath.startsWith('/terms-and-conditions/')
   ) {
-    return <TermsPage />;
+    return renderWithPullToRefresh(<TermsPage />);
   }
 
   if (
@@ -349,19 +357,19 @@ export default function App() {
     currentPath === '/privacy-policy' ||
     currentPath.startsWith('/privacy-policy/')
   ) {
-    return <PrivacyPolicyPage />;
+    return renderWithPullToRefresh(<PrivacyPolicyPage />);
   }
 
   // Default: Landing / Home Page
   if (currentPath === '/' || currentPath === '') {
-    return <LandingPage />;
+    return renderWithPullToRefresh(<LandingPage />);
   }
 
   // 4. Fallback for unmapped routes
   if (user && token) {
     const isExpired = !hasDeveloperRole(user) && isTenantSubscriptionExpired(user?.tenant);
     window.history.replaceState(null, '', isExpired ? '/settings' : '/overview');
-    return (
+    return renderWithPullToRefresh(
       <Dashboard
         user={user}
         token={token}
@@ -372,5 +380,5 @@ export default function App() {
   }
 
   window.history.replaceState(null, '', '/');
-  return <LandingPage />;
+  return renderWithPullToRefresh(<LandingPage />);
 }
