@@ -12,6 +12,8 @@ const OP_TYPE_META = {
 
 export default function OfflineStatusBar({
   isOnline,
+  checkingConnection = false,
+  onRetryConnection,
   outboxItems = [],
   syncing = false,
   updateAvailable = false,
@@ -99,6 +101,26 @@ export default function OfflineStatusBar({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {!isOnline && onRetryConnection && (
+                <button
+                  type="button"
+                  data-testid="retry-connection-btn"
+                  disabled={checkingConnection}
+                  onClick={onRetryConnection}
+                  style={{
+                    padding: '5px 12px',
+                    background: '#0B1F3A',
+                    color: '#ffffff',
+                    border: '1px solid #0B1F3A',
+                    borderRadius: 0,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: checkingConnection ? 'wait' : 'pointer',
+                  }}
+                >
+                  {checkingConnection ? 'Checking…' : 'Retry Connection'}
+                </button>
+              )}
               {!isOnline && canSell && onNavigate && (
                 <button
                   type="button"

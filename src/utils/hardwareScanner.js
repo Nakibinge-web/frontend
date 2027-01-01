@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isEffectiveOffline } from './networkStatus';
 
 const SCAN_CHAR_INTERVAL_MS = 85;
 const SCAN_IDLE_SUBMIT_MS = 160;
@@ -90,7 +91,7 @@ export async function lookupProductsByCodeInDb({
     return { source: 'none', code: '', products: [] };
   }
 
-  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const isOffline = isEffectiveOffline();
 
   if (!isOffline && apiUrl && token && typeof fetch === 'function') {
     try {

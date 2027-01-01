@@ -1,4 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  getEffectiveOnline,
+  markBrowserOnlineEvent,
+  markNetworkUnreachable,
+  subscribeNetworkStatus,
+  verifyConnectivity,
+} from '../utils/networkStatus';
 
 // Capture beforeinstallprompt globally on module load so early browser events are never missed
 let deferredInstallPrompt = null;
@@ -54,28 +61,123 @@ export function detectDevicePlatform() {
   return { isIos, isAndroid, isDesktop };
 }
 
-export function useOnlineStatus() {
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine !== false
-  );
+const OFFLINE_RECHECK_INTERVAL_MS = 20000;
+
+/**
+ * Tracks live connectivity across Wi-Fi and mobile data (Airtel, MTN, etc.).
+ *
+ * Instead of blindly locking the app into Offline Mode whenever `navigator.onLine`
+ * reports `false` (common on metered cellular bundles and Wi-Fi <-> cellular switches),
+ * verifies actual backend reachability via `/api/health` and self-recovers automatically.
+ */
+export function useOnlineStatus({
+  enableAutoProbe = import.meta.env.MODE !== 'test',
+  probeOptions,
+} = {}) {
+  const [isOnline, setIsOnline] = useState(() => getEffectiveOnline());
+  const isOnlineRef = useRef(isOnline);
+  isOnlineRef.current = isOnline;
 
   useEffect(() => {
-    const goOnline = () => setIsOnline(true);
-    const goOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
+    const syncState = (online) => {
+      setIsOnline(Boolean(online));
     };
-  }, []);
+
+    const unsubscribe = subscribeNetworkStatus(syncState);
+
+    const handleOnline = () => {
+      markBrowserOnlineEvent();
+      setIsOnline(true);
+    };
+
+    const handleOffline = () => {
+      if (!enableAutoProbe) {
+        markNetworkUnreachable();
+        setIsOnline(false);
+        return;
+      }
+
+      // On real mobile devices (e.g. Airtel mobile data / Wi-Fi handover), verify real server
+      // reachability before flagging the user offline so working cellular data is never blocked.
+      verifyConnectivity({ retries: 1, ...(probeOptions || {}) }).then((reachable) => {
+        setIsOnline(reachable);
+      });
+    };
+
+    const handleConnectionChange = () => {
+      if (!enableAutoProbe) return;
+      verifyConnectivity({ retries: 1, ...(probeOptions || {}) }).then((reachable) => {
+        setIsOnline(reachable);
+      });
+    };
+
+    const handleResumeCheck = () => {
+      if (!enableAutoProbe) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!isOnlineRef.current || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        verifyConnectivity({ retries: 0, ...(probeOptions || {}) }).then((reachable) => {
+          setIsOnline(reachable);
+        });
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', handleResumeCheck);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleResumeCheck);
+    }
+
+    const connection =
+      typeof navigator !== 'undefined'
+        ? navigator.connection || navigator.mozConnection || navigator.webkitConnection
+        : null;
+    if (connection && typeof connection.addEventListener === 'function') {
+      connection.addEventListener('change', handleConnectionChange);
+    }
+
+    // If the browser booted with `navigator.onLine === false` (frequent on Android/iOS cellular bundles),
+    // verify real reachability immediately instead of trapping the user in Offline Mode.
+    if (enableAutoProbe && !getEffectiveOnline()) {
+      verifyConnectivity({ retries: 1, ...(probeOptions || {}) }).then((reachable) => {
+        setIsOnline(reachable);
+      });
+    }
+
+    // While flagged offline on a visible tab, periodically re-check in case cellular data returned
+    // without the OS firing a browser `online` event.
+    let intervalId = null;
+    if (enableAutoProbe) {
+      intervalId = setInterval(() => {
+        if (isOnlineRef.current) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        verifyConnectivity({ retries: 0, ...(probeOptions || {}) }).then((reachable) => {
+          setIsOnline(reachable);
+        });
+      }, OFFLINE_RECHECK_INTERVAL_MS);
+    }
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', handleResumeCheck);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleResumeCheck);
+      }
+      if (connection && typeof connection.removeEventListener === 'function') {
+        connection.removeEventListener('change', handleConnectionChange);
+      }
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [enableAutoProbe, probeOptions]);
 
   return isOnline;
 }
 
-export function usePwa() {
-  const isOnline = useOnlineStatus();
+export function usePwa(options = {}) {
+  const isOnline = useOnlineStatus(options);
+  const [checkingConnection, setCheckingConnection] = useState(false);
   const [installEvent, setInstallEvent] = useState(() => deferredInstallPrompt);
   const [isInstalled, setIsInstalled] = useState(() => detectStandaloneMode());
   const [updateRegistration, setUpdateRegistration] = useState(null);
@@ -105,6 +207,15 @@ export function usePwa() {
       window.removeEventListener('appinstalled', handleInstalled);
       window.removeEventListener('pwa_update_available', handleUpdate);
     };
+  }, []);
+
+  const recheckConnection = useCallback(async () => {
+    setCheckingConnection(true);
+    try {
+      return await verifyConnectivity({ retries: 1 });
+    } finally {
+      setCheckingConnection(false);
+    }
   }, []);
 
   const promptInstall = useCallback(async () => {
@@ -139,6 +250,8 @@ export function usePwa() {
 
   return {
     isOnline,
+    checkingConnection,
+    recheckConnection,
     isInstalled,
     canNativeInstall: Boolean(installEvent),
     updateAvailable: Boolean(updateRegistration),

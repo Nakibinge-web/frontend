@@ -4,6 +4,7 @@ import ProductCodeField from './ProductCodeField';
 import { formatCurrencyInput, cleanCurrency, parseCurrency } from '../utils/currency';
 import { API_URL as API } from '../config/api';
 import { getProductImageUrl } from '../utils/branding';
+import { isBrowserOffline } from '../utils/offlineStore';
 
 const UNITS = [
   'Pieces (pcs)', 'Kilograms (kg)', 'Grams (g)', 'Litres (L)',
@@ -119,7 +120,7 @@ export default function EditProductForm({ token, product, categories, suppliers,
       return;
     }
 
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (isBrowserOffline()) {
       setError('Editing products requires an internet connection. Only adding products, adding categories, and POS sales work offline.');
       return;
     }

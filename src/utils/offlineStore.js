@@ -9,6 +9,8 @@
  * All other operations remain online-only.
  */
 
+import { __resetNetworkStatusForTests, isEffectiveOffline } from './networkStatus';
+
 export const OFFLINE_OP_TYPES = Object.freeze({
   ADD_CATEGORY: 'ADD_CATEGORY',
   ADD_PRODUCT: 'ADD_PRODUCT',
@@ -43,7 +45,7 @@ export function isIndexedDBSupported() {
 }
 
 export function isBrowserOffline() {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
+  return isEffectiveOffline();
 }
 
 export function isNetworkError(error) {
@@ -540,4 +542,5 @@ export function __resetOfflineStoreForTests() {
   memoryFallback.outbox.clear();
   memoryFallback.idMaps.clear();
   dbPromise = null;
+  __resetNetworkStatusForTests();
 }

@@ -10,6 +10,7 @@ import {
 } from '../utils/subscription';
 import PwaInstallControl from '../components/pwa/PwaInstallControl';
 import { DEFAULT_APP_LOGO } from '../utils/branding';
+import { markNetworkReachable } from '../utils/networkStatus';
 
 /* ── Password strength evaluation ── */
 function getStrength(pwd) {
@@ -251,19 +252,25 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
       setLoading(false);
       return;
     }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setError('You are currently offline. Please connect to the internet to sign in or register.');
-      setLoading(false);
-      return;
-    }
+
+    // Never hard-block login/register on `navigator.onLine === false` (mobile carriers like Airtel
+    // frequently report false offline on metered data bundles even while HTTPS requests work).
     try {
       let res;
       if (mode === 'login') {
-        res = await fetch(`${API}/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({ login: loginIdentifier, password: form.password }),
-        });
+        const sendLogin = () =>
+          fetch(`${API}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ login: loginIdentifier, password: form.password }),
+          });
+        try {
+          res = await sendLogin();
+        } catch {
+          // Retry once on transient mobile-data wakeup / tower handover drop
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          res = await sendLogin();
+        }
       } else {
         // Use FormData to support file upload
         const fd = new FormData();
@@ -283,6 +290,9 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
           body: fd,
         });
       }
+
+      // Server responded over Wi-Fi or mobile data -> clear any false-offline browser state
+      markNetworkReachable();
 
       const text = await res.text();
       let data;
@@ -330,7 +340,7 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
         window.dispatchEvent(new Event('popstate'));
       }
     } catch {
-      setError('Could not reach the server. Please verify the backend is running.');
+      setError('Could not reach the server. Please check your Wi-Fi or mobile data connection and try again.');
     } finally {
       setLoading(false);
     }

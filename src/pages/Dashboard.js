@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styles from '../styles/dashboardStyles';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -43,6 +43,7 @@ import {
   saveDashboardSnapshot,
 } from '../utils/offlineStore';
 import { syncOfflineQueue } from '../utils/offlineSync';
+import { markNetworkReachable } from '../utils/networkStatus';
 import {
   isTenantSubscriptionExpired,
   isSubscriptionExpiredResponse,
@@ -236,7 +237,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [subscriptionBlock, setSubscriptionBlock] = useState(null);
   const [, setExpiryCheckTick] = useState(0);
   const { toasts, toast, remove } = useToast();
-  const { isOnline, updateAvailable, applyUpdate } = usePwa();
+  const { isOnline, checkingConnection, recheckConnection, updateAvailable, applyUpdate } = usePwa();
   const [outboxItems, setOutboxItems] = useState([]);
   const [syncingOffline, setSyncingOffline] = useState(false);
 
@@ -472,6 +473,8 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationSummary, setNotificationSummary] = useState(null);
+  const lastNotificationRefreshRef = useRef(0);
 
   const refreshOutbox = useCallback(async () => {
     if (!user?.tenant_id) return [];
@@ -542,30 +545,64 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       const allowSuppliers = isModuleAllowedForUser(user?.tenant, 'suppliers', user);
       const allowCustomers = isModuleAllowedForUser(user?.tenant, 'customers', user);
 
-      const [productsRes, categoriesRes, suppliersRes, customersRes, salesRes, purchasesRes, lowStockRes, stockMovementsRes] = await Promise.all([
-        fetch(`${API}/products?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/categories?tenant_id=${user.tenant_id}`, { headers }),
+      // Resilient cellular fetch helper: retries once on transient mobile-data drops so a single
+      // packet drop on Airtel/MTN data does not abort the entire dashboard load.
+      const fetchEndpoint = async (url) => {
+        try {
+          return await fetch(url, { headers });
+        } catch (firstErr) {
+          if (!isNetworkError(firstErr)) throw firstErr;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          return fetch(url, { headers });
+        }
+      };
+
+      const settled = await Promise.allSettled([
+        fetchEndpoint(`${API}/products?tenant_id=${user.tenant_id}`),
+        fetchEndpoint(`${API}/categories?tenant_id=${user.tenant_id}`),
         allowSuppliers
-          ? fetch(`${API}/suppliers?tenant_id=${user.tenant_id}`, { headers })
+          ? fetchEndpoint(`${API}/suppliers?tenant_id=${user.tenant_id}`)
           : Promise.resolve(null),
         allowCustomers
-          ? fetch(`${API}/customers?tenant_id=${user.tenant_id}`, { headers })
+          ? fetchEndpoint(`${API}/customers?tenant_id=${user.tenant_id}`)
           : Promise.resolve(null),
-        fetch(`${API}/sales?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/purchases?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/products/low-stock?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/stock-movements?tenant_id=${user.tenant_id}`, { headers }),
+        fetchEndpoint(`${API}/sales?tenant_id=${user.tenant_id}`),
+        fetchEndpoint(`${API}/purchases?tenant_id=${user.tenant_id}`),
+        fetchEndpoint(`${API}/products/low-stock?tenant_id=${user.tenant_id}`),
+        fetchEndpoint(`${API}/stock-movements?tenant_id=${user.tenant_id}`),
       ]);
 
+      const activeResults = settled.filter((r) => !(r.status === 'fulfilled' && r.value === null));
+      const anyFulfilled = activeResults.some((r) => r.status === 'fulfilled');
+      if (!anyFulfilled) {
+        const firstRejection = activeResults.find((r) => r.status === 'rejected')?.reason;
+        throw firstRejection || new TypeError('Network request failed');
+      }
+
+      // At least one live response succeeded over Wi-Fi or mobile data
+      markNetworkReachable();
+
+      const unpack = (idx) => (settled[idx]?.status === 'fulfilled' ? settled[idx].value : null);
+      const [productsRes, categoriesRes, suppliersRes, customersRes, salesRes, purchasesRes, lowStockRes, stockMovementsRes] = [
+        unpack(0),
+        unpack(1),
+        unpack(2),
+        unpack(3),
+        unpack(4),
+        unpack(5),
+        unpack(6),
+        unpack(7),
+      ];
+
       const [products, categories, suppliers, customers, sales, purchases, lowStock, stockMovements] = await Promise.all([
-        safeJson(productsRes),
-        safeJson(categoriesRes),
+        productsRes ? safeJson(productsRes) : Promise.resolve({ data: [] }),
+        categoriesRes ? safeJson(categoriesRes) : Promise.resolve({ data: [] }),
         suppliersRes ? safeJson(suppliersRes) : Promise.resolve({ data: [] }),
         customersRes ? safeJson(customersRes) : Promise.resolve({ data: [] }),
-        safeJson(salesRes),
-        safeJson(purchasesRes),
-        safeJson(lowStockRes),
-        safeJson(stockMovementsRes),
+        salesRes ? safeJson(salesRes) : Promise.resolve({ data: [] }),
+        purchasesRes ? safeJson(purchasesRes) : Promise.resolve({ data: [] }),
+        lowStockRes ? safeJson(lowStockRes) : Promise.resolve({ data: [] }),
+        stockMovementsRes ? safeJson(stockMovementsRes) : Promise.resolve({ data: [] }),
       ]);
 
       const freshSnapshot = {
@@ -678,63 +715,62 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     };
   }, [isOnline, token, user?.tenant_id, isSubscriptionBlocked, runOfflineSync]);
 
-  // Lightweight refresh for notifications only (doesn't show loading spinner)
-  const refreshNotifications = useCallback(async () => {
-    if (!isOnline || isBrowserOffline()) return;
+  // Ultra-lightweight refresh for notification bell (< 1 KB endpoint instead of full catalog).
+  // Pauses automatically when tab/phone screen is hidden to preserve mobile data bundles.
+  const NOTIFICATION_POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+  const refreshNotifications = useCallback(async ({ force = false } = {}) => {
+    if (!token || !isOnline || isBrowserOffline()) return;
+    if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (!force && now - lastNotificationRefreshRef.current < 15000) return;
+
+    lastNotificationRefreshRef.current = now;
     try {
-      const headers = {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      };
+      const res = await fetch(`${API}/notifications/summary`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/json',
+        },
+      });
 
-      const safeJson = async (res) => {
-        if (!res.ok) {
-          if (res.status === 403) {
-            try {
-              const errData = await res.clone().json();
-              if (isSubscriptionExpiredResponse(res.status, errData)) {
-                setSubscriptionBlock(errData);
-                dispatchSubscriptionExpired(errData);
-              }
-            } catch {
-              // Ignore non-JSON error responses
+      if (!res.ok) {
+        if (res.status === 403) {
+          try {
+            const errData = await res.clone().json();
+            if (isSubscriptionExpiredResponse(res.status, errData)) {
+              setSubscriptionBlock(errData);
+              dispatchSubscriptionExpired(errData);
             }
+          } catch {
+            // Ignore non-JSON error responses
           }
-          return { data: [] };
         }
-        try { return await res.json(); } catch { return { data: [] }; }
-      };
+        return;
+      }
 
-      // Only fetch data needed for notifications: products (for stock), latest sales, latest purchases
-      const [productsRes, salesRes, purchasesRes] = await Promise.all([
-        fetch(`${API}/products?tenant_id=${user.tenant_id}`, { headers }),
-        fetch(`${API}/sales?tenant_id=${user.tenant_id}&limit=10`, { headers }), // Only get latest 10
-        fetch(`${API}/purchases?tenant_id=${user.tenant_id}&limit=10`, { headers }), // Only get latest 10
-      ]);
-
-      const [products, sales, purchases] = await Promise.all([
-        safeJson(productsRes),
-        safeJson(salesRes),
-        safeJson(purchasesRes),
-      ]);
-
-      // Update only the notification-relevant data without disrupting other state
-      setData(prev => ({
-        ...prev,
-        products: products.data || prev.products,
-        sales: sales.data || prev.sales,
-        purchases: purchases.data || prev.purchases,
-        stats: {
-          ...prev.stats,
-          lowStockCount: (products.data || []).filter(p => p.stock <= (p.reorder_level || 10)).length
-        }
-      }));
+      const json = await res.json().catch(() => null);
+      if (json?.success && json?.data) {
+        const summary = {
+          lowStockCount: Number(json.data.low_stock_count ?? 0),
+          lowStock: Array.isArray(json.data.low_stock) ? json.data.low_stock : [],
+          recentSales: Array.isArray(json.data.recent_sales) ? json.data.recent_sales : [],
+          recentPurchases: Array.isArray(json.data.recent_purchases) ? json.data.recent_purchases : [],
+        };
+        setNotificationSummary(summary);
+        setData((prev) => ({
+          ...prev,
+          stats: {
+            ...prev.stats,
+            lowStockCount: summary.lowStockCount,
+          },
+        }));
+      }
     } catch (err) {
       console.error('Failed to refresh notifications:', err);
       // Silent fail - don't disrupt user experience
     }
-  }, [user.tenant_id, token, isOnline]);
+  }, [token, isOnline]);
 
   const handleAddProduct = (newProductOrArray) => {
     const addedList = Array.isArray(newProductOrArray) ? newProductOrArray : [newProductOrArray];
@@ -774,14 +810,31 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
 
     fetchData();
 
-    // Lightweight auto-refresh for notifications every 30 seconds
-    // Only updates stock levels, recent sales, and recent purchases
+    // Low-data notification check every 5 minutes ONLY while the tab/app is visible
     const notificationRefreshInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       refreshNotifications();
-    }, 30000); // 30 seconds
+    }, NOTIFICATION_POLL_INTERVAL_MS);
 
-    return () => clearInterval(notificationRefreshInterval);
-  }, [fetchData, refreshNotifications, isSubscriptionBlocked]);
+    const handleVisibilityRefresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        if (Date.now() - lastNotificationRefreshRef.current >= NOTIFICATION_POLL_INTERVAL_MS) {
+          refreshNotifications();
+        }
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    }
+
+    return () => {
+      clearInterval(notificationRefreshInterval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+      }
+    };
+  }, [fetchData, refreshNotifications, isSubscriptionBlocked, NOTIFICATION_POLL_INTERVAL_MS]);
 
   // ── Global search ──────────────────────────────────────────────────────────
   const handleSearch = (q) => {
@@ -887,6 +940,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
     let cancelled = false;
     let inFlight = false;
     let exactTimer = null;
+    let nextScheduledRunMs = null;
 
     const clearExactTimer = () => {
       if (exactTimer) {
@@ -953,9 +1007,13 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           .filter((ms) => !Number.isNaN(ms));
 
         clearExactTimer();
-        if (activeTimestamps.length === 0) return;
+        if (activeTimestamps.length === 0) {
+          nextScheduledRunMs = null;
+          return;
+        }
 
         const earliestMs = Math.min(...activeTimestamps);
+        nextScheduledRunMs = earliestMs;
         const delayMs = earliestMs - Date.now();
         // Wait at least 500ms if already due to prevent tight retry loops; max ~24.8 days for setTimeout.
         const safeWaitMs = Math.min(Math.max(delayMs + 350, 500), 2147483647);
@@ -975,28 +1033,37 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
       scheduleNextFromPreferences();
     };
 
-    window.addEventListener('report_preferences_updated', handlePrefsUpdated);
+    // Only check on tab wake if a scheduled report's due timestamp has actually passed
+    const handleVisibilityWake = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (nextScheduledRunMs !== null && Date.now() >= nextScheduledRunMs) {
+        runCheckDue().then((ok) => {
+          if (ok && !cancelled) {
+            scheduleNextFromPreferences();
+          }
+        });
+      }
+    };
 
-    runCheckDue().then((ok) => {
-      if (ok && !cancelled) {
-        scheduleNextFromPreferences();
-      } else if (!cancelled) {
+    window.addEventListener('report_preferences_updated', handlePrefsUpdated);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityWake);
+    }
+
+    // Run once on mount to catch any due reports, then rely solely on exactTimer (no 10s background polling!)
+    runCheckDue().then(() => {
+      if (!cancelled) {
         scheduleNextFromPreferences();
       }
     });
 
-    const pollInterval = setInterval(async () => {
-      const ok = await runCheckDue();
-      if (ok && !cancelled) {
-        scheduleNextFromPreferences();
-      }
-    }, 10000);
-
     return () => {
       cancelled = true;
       clearExactTimer();
-      clearInterval(pollInterval);
       window.removeEventListener('report_preferences_updated', handlePrefsUpdated);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityWake);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, isOnline, isSubscriptionBlocked, reportsModuleEnabled, canRunReportAutomation]);
@@ -1054,6 +1121,16 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         <div style={{ padding: 24, minHeight: '100vh', background: '#f8fafc' }}>
           <OnlineOnlyGate
             featureName="Developer Portal"
+            onRetryConnection={async () => {
+              const online = await recheckConnection();
+              if (online) {
+                toast.success('Connection restored', 'You are back online.');
+                fetchData();
+              } else {
+                toast.error('Still offline', 'Please verify your Wi-Fi or mobile data bundle is active.');
+              }
+            }}
+            checkingConnection={checkingConnection}
             onNavigate={(tab) => {
               setViewDevPortal(false);
               setActiveTab(tab);
@@ -1314,7 +1391,13 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
             className="header-notif-wrap"
             aria-label="Notifications"
             style={{ ...styles.notificationIcon, color: '#64748b', fontSize: '18px', position: 'relative', cursor: 'pointer' }}
-            onClick={() => setShowNotifications(!showNotifications)}
+            onClick={() => {
+              const nextOpen = !showNotifications;
+              setShowNotifications(nextOpen);
+              if (nextOpen && Date.now() - lastNotificationRefreshRef.current >= 60000) {
+                refreshNotifications();
+              }
+            }}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -1361,7 +1444,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                   <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Notifications</h3>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <button 
-                      onClick={() => refreshNotifications()} 
+                      onClick={() => refreshNotifications({ force: true })} 
                       style={{ 
                         background: 'none', 
                         border: 'none', 
@@ -1383,19 +1466,31 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 </div>
                 
                 {/* Low/Out of Stock Section */}
-                {data.stats.lowStockCount > 0 && (
+                {(() => {
+                  const notifLowStock = notificationSummary
+                    ? notificationSummary.lowStock
+                    : data.products
+                        .filter(p => p.stock <= (p.reorder_level || 10))
+                        .sort((a, b) => a.stock - b.stock);
+                  const notifLowStockCount = notificationSummary
+                    ? notificationSummary.lowStockCount
+                    : data.stats.lowStockCount;
+                  const notifRecentSales = notificationSummary ? notificationSummary.recentSales : data.sales;
+                  const notifRecentPurchases = notificationSummary ? notificationSummary.recentPurchases : data.purchases;
+
+                  return (
+                    <>
+                {notifLowStockCount > 0 && (
                   <div>
                     <div style={{ padding: '8px 16px', background: '#fef2f2', borderBottom: '1px solid #fecaca', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#dc2626' }}>⚠️ Stock Alert ({data.stats.lowStockCount})</p>
+                      <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#dc2626' }}>⚠️ Stock Alert ({notifLowStockCount})</p>
                       <button 
                         onClick={() => { setActiveTab('products'); setShowNotifications(false); }}
                         style={{ fontSize: 10, color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>
                         VIEW ALL →
                       </button>
                     </div>
-                    {data.products
-                      .filter(p => p.stock <= (p.reorder_level || 10))
-                      .sort((a, b) => a.stock - b.stock)
+                    {notifLowStock
                       .slice(0, 3)
                       .map(product => (
                       <div key={product.id} style={{ 
@@ -1430,12 +1525,12 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 )}
                 
                 {/* Recent Sales Section */}
-                {data.sales.length > 0 && (
+                {notifRecentSales.length > 0 && (
                   <div>
                     <div style={{ padding: '8px 16px', background: '#f0fdf4', borderBottom: '1px solid #bbf7d0' }}>
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#16a34a' }}>💰 Recent Sales</p>
                     </div>
-                    {data.sales.slice(0, 2).map(sale => (
+                    {notifRecentSales.slice(0, 2).map(sale => (
                       <div key={sale.id} style={{ 
                         padding: '10px 16px', 
                         borderBottom: '1px solid #f8fafc', 
@@ -1462,12 +1557,12 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 )}
                 
                 {/* Recent Purchases Section */}
-                {data.purchases.length > 0 && (
+                {notifRecentPurchases.length > 0 && (
                   <div>
                     <div style={{ padding: '8px 16px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe' }}>
                       <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#2563eb' }}>🛒 Recent Purchases</p>
                     </div>
-                    {data.purchases.slice(0, 2).map(purchase => (
+                    {notifRecentPurchases.slice(0, 2).map(purchase => (
                       <div key={purchase.id} style={{ 
                         padding: '10px 16px', 
                         borderBottom: '1px solid #f8fafc', 
@@ -1494,7 +1589,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 )}
                 
                 {/* No notifications */}
-                {data.stats.lowStockCount === 0 && data.sales.length === 0 && data.purchases.length === 0 && (
+                {notifLowStockCount === 0 && notifRecentSales.length === 0 && notifRecentPurchases.length === 0 && (
                   <div style={{ padding: '40px 16px', textAlign: 'center' }}>
                     <div style={{ fontSize: 32, marginBottom: 8 }}>✓</div>
                     <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>All caught up! No new notifications</p>
@@ -1502,7 +1597,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                 )}
                 
                 {/* View All Link */}
-                {(data.stats.lowStockCount > 3 || data.sales.length > 2 || data.purchases.length > 2) && (
+                {(notifLowStockCount > 3 || notifRecentSales.length > 2 || notifRecentPurchases.length > 2) && (
                   <div style={{ padding: '10px 16px', textAlign: 'center', borderTop: '1px solid #f1f5f9' }}>
                     <button 
                       onClick={() => setShowNotifications(false)}
@@ -1518,6 +1613,9 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                     </button>
                   </div>
                 )}
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -1722,6 +1820,16 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
         <main style={styles.main} className="dash-main">
           <OfflineStatusBar
             isOnline={isOnline}
+            checkingConnection={checkingConnection}
+            onRetryConnection={async () => {
+              const online = await recheckConnection();
+              if (online) {
+                toast.success('Connection restored', 'Connected to Catalog Plus servers.');
+                fetchData();
+              } else {
+                toast.error('Still offline', 'Could not reach the server. Please verify your Wi-Fi or mobile data bundle.');
+              }
+            }}
             outboxItems={outboxItems}
             syncing={syncingOffline}
             updateAvailable={updateAvailable}
@@ -1760,6 +1868,16 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           ) : !isOnline && !OFFLINE_ALLOWED_TABS.has(activeTab) ? (
             <OnlineOnlyGate
               featureName={ONLINE_ONLY_TAB_LABELS[activeTab] || 'This feature'}
+              onRetryConnection={async () => {
+                const online = await recheckConnection();
+                if (online) {
+                  toast.success('Connection restored', 'Connected to Catalog Plus servers.');
+                  fetchData();
+                } else {
+                  toast.error('Still offline', 'Could not reach the server. Please verify your Wi-Fi or mobile data bundle.');
+                }
+              }}
+              checkingConnection={checkingConnection}
               onNavigate={setActiveTab}
               onAddProduct={openAddProductModal}
               canSell={isModuleEnabled('pos') && hasPermission('sales.create')}
@@ -1855,9 +1973,9 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
                   toast.success('Sale completed!', `UGX ${totalAmount.toLocaleString()} recorded.`);
                 }
                 
-                // Refresh notifications to show updated stock levels when online
+                // Refresh lightweight notification summary (< 1 KB) after sale when online
                 if (isOnline && !isOfflineBatch) {
-                  setTimeout(() => refreshNotifications(), 1000);
+                  setTimeout(() => refreshNotifications({ force: true }), 1000);
                 }
               }}
             />

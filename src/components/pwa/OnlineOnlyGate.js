@@ -9,6 +9,8 @@ export default function OnlineOnlyGate({
   featureName = 'This section',
   onNavigate,
   onAddProduct,
+  onRetryConnection,
+  checkingConnection = false,
   canSell = true,
   canAddProduct = true,
   canViewCategories = true,
@@ -77,10 +79,22 @@ export default function OnlineOnlyGate({
       </p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-        {canSell && onNavigate && (
+        {onRetryConnection && (
           <Button
             type="button"
             variant="primary"
+            data-testid="gate-retry-connection-btn"
+            loading={checkingConnection}
+            onClick={onRetryConnection}
+            style={{ borderRadius: 0 }}
+          >
+            {checkingConnection ? 'Checking Connection…' : 'Retry Connection'}
+          </Button>
+        )}
+        {canSell && onNavigate && (
+          <Button
+            type="button"
+            variant={onRetryConnection ? 'secondary' : 'primary'}
             onClick={() => onNavigate('pos')}
             style={{ borderRadius: 0 }}
           >
