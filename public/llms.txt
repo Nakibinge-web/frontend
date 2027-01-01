@@ -19,7 +19,7 @@
 - [How It Works](https://catalogplus.app/how-it-works): 4-step quick start guide and full feature walkthrough across POS, stock, purchases, invoices, reports, and AI insights.
 - [Pricing & Plans](https://catalogplus.app/pricing): Transparent UGX packages with 30-day free trial and Mobile Money checkout.
 - [Register Your Business](https://catalogplus.app/register): Create an isolated business workspace in under 2 minutes with no credit card required.
-- [Contact & Support](https://catalogplus.app/contact): Reach the Kampala, Uganda operations and onboarding team.
+- [Contact & Support](https://catalogplus.app/contact): Reach the Entebbe, Uganda operations and onboarding team.
 - [Terms and Conditions](https://catalogplus.app/terms): Platform terms governed by the laws of Uganda.
 - [Privacy Policy](https://catalogplus.app/privacy): Data handling, Mobile Money payment privacy, retention, and security safeguards.
 

@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import MarketingHeader from './MarketingHeader';
 import MarketingFooter from './MarketingFooter';
+import ContactPage from '../../pages/marketing/ContactPage';
 
 describe('MarketingHeader mobile drawer and MarketingFooter back-to-top button', () => {
   test('opens 2-column mobile drawer with vertical divider CSS and 1.5s left-to-right slide-in animation', () => {
@@ -124,5 +125,44 @@ describe('MarketingHeader mobile drawer and MarketingFooter back-to-top button',
     );
     expect(footerCss).toMatch(/\.sp-back-to-top\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?background-color:\s*#800020;[\s\S]*?color:\s*#FFFFFF;/);
     expect(container.querySelector('footer.sp-footer')).toBeTruthy();
+  });
+
+  test('MarketingFooter updates copyright year automatically when calendar year changes', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2027-12-31T23:59:30'));
+      render(<MarketingFooter />);
+
+      const copyright = screen.getByTestId('footer-copyright');
+      expect(copyright.textContent).toContain('2027 Catalog Plus. All rights reserved.');
+
+      // Advance just 2 seconds past midnight into 2028
+      act(() => {
+        vi.advanceTimersByTime(32 * 1000);
+      });
+      expect(copyright.textContent).toContain('2028 Catalog Plus. All rights reserved.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('ContactPage displays updated email, Phone and WhatsApp with Font Awesome icons, and Entebbe location without East Africa Commerce Hub', () => {
+    render(<ContactPage />);
+
+    const emailLink = screen.getByRole('link', { name: 'nakibingecollins@gmail.com' });
+    expect(emailLink).toHaveAttribute('href', 'mailto:nakibingecollins@gmail.com');
+
+    const phoneLink = screen.getByTestId('contact-phone-link');
+    expect(phoneLink).toHaveAttribute('href', 'tel:0704276760');
+    expect(phoneLink.textContent).toContain('0704276760');
+    expect(phoneLink.querySelector('i.fa-solid.fa-phone')).toBeTruthy();
+
+    const whatsappLink = screen.getByTestId('contact-whatsapp-link');
+    expect(whatsappLink).toHaveAttribute('href', 'https://wa.me/256781327479');
+    expect(whatsappLink.textContent).toContain('0781327479');
+    expect(whatsappLink.querySelector('i.fa-brands.fa-whatsapp')).toBeTruthy();
+
+    expect(screen.getByText('Entebbe, Uganda')).toBeInTheDocument();
+    expect(screen.queryByText(/East Africa Commerce Hub/i)).not.toBeInTheDocument();
   });
 });

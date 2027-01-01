@@ -126,6 +126,31 @@ export const developerApi = {
     return handleResponse(res);
   },
 
+  // Customer Reviews & Feedback
+  async getFeedback(token, params = {}) {
+    const qs = buildQuery(params);
+    const res = await fetch(`${API_URL}/developer/feedback${qs}`, {
+      headers: createHeaders(token),
+    });
+    return handleResponse(res);
+  },
+
+  async getFeedbackItem(token, id) {
+    const res = await fetch(`${API_URL}/developer/feedback/${id}`, {
+      headers: createHeaders(token),
+    });
+    return handleResponse(res);
+  },
+
+  async reviewFeedback(token, id, payload) {
+    const res = await fetch(`${API_URL}/developer/feedback/${id}/review`, {
+      method: 'PATCH',
+      headers: createHeaders(token),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse(res);
+  },
+
   // API Request Telemetry
   async getRequests(token, params = {}) {
     const qs = buildQuery(params);

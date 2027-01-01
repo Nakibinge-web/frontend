@@ -54,7 +54,7 @@ export const NEXUMPAY_PLANS = {
     annualMonthlyRate: 25000,
     annualPrice: 300000,
     features: [
-      'Up to 200 products',
+      'Up to 500 products',
       '10 users (1 owner and 9 other users)',
       'Point of sale (POS) terminal',
       'Products, Stock & Categories',
@@ -72,7 +72,7 @@ export const NEXUMPAY_PLANS = {
     annualPrice: 500000,
     features: [
       'Up to 1,000 products',
-      'Up to 10 staff accounts',
+      '20 user accounts for one business',
       'All features in Business',
       'Customers & Suppliers',
       'Documents (Invoices and Quotations)',

@@ -42,7 +42,7 @@ const PRICING_PLANS = [
     ctaHref: '/checkout?plan=business',
     btnVariant: 'sp-btn-secondary',
     features: [
-      'Up to 200 products',
+      'Up to 500 products',
       '10 users (1 owner and 9 other users)',
       'Point of sale (POS) terminal',
       'Products and Stock',
@@ -67,6 +67,7 @@ const PRICING_PLANS = [
     btnVariant: 'sp-btn-secondary',
     features: [
       'Up to 1,000 products',
+      '20 user accounts for one business',
       'All features in Business',
       'Customers',
       'Suppliers',

@@ -16,12 +16,12 @@ const FOUR_PLANS = [
   {
     name: 'Business',
     price: 'UGX 30,000 / mo • UGX 300,000 / yr',
-    summary: 'Up to 200 products • 10 users • Core POS & Stock',
+    summary: 'Up to 500 products • 10 users • Core POS & Stock',
   },
   {
     name: 'Business Plus',
     price: 'UGX 50,000 / mo • UGX 500,000 / yr',
-    summary: 'Up to 1,000 products • 10 users • CRM, Suppliers & Documents',
+    summary: 'Up to 1,000 products • 20 users • CRM, Suppliers & Documents',
   },
   {
     name: 'Business Max',

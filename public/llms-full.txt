@@ -1,9 +1,10 @@
 # Catalog Plus — Complete Product & Business Reference (Uganda & East Africa)
 
 Website: https://catalogplus.app
-Headquarters: Kampala, Uganda
+Headquarters: Entebbe, Uganda
 Primary Region: Uganda & East Africa
-Contact Email: support@catalogplus.com
+Contact Email: nakibingecollins@gmail.com
+Phone: 0704276760 | WhatsApp: 0781327479
 Support Hours: Monday – Saturday, 8:00 AM – 6:00 PM EAT (UTC+3)
 
 ## What is Catalog Plus?
@@ -24,8 +25,8 @@ Unlike complex foreign ERP systems priced in USD, Catalog Plus is built for Ugan
 
 ## Pricing & Subscription Plans (Uganda Shillings — UGX)
 - **Free Trial (30 Days):** UGX 0 for the first 30 days. Up to 500 products, unlimited users, full access to POS, Inventory, Purchases, Customers, Suppliers, Invoices, Quotations, Reports, and AI Assistant. No credit card required.
-- **Business Plan:** UGX 30,000 / month (UGX 300,000 / year). Up to 200 products, 10 users (1 owner + 9 staff), POS terminal, Products & Stock, Categories, Sales History, Purchases & Stock Movements, and Reports.
-- **Business Plus:** UGX 50,000 / month (UGX 500,000 / year). Up to 1,000 products, up to 10 staff accounts, everything in Business plus Customers (CRM), Suppliers, and Documents (Invoices & Quotations).
+- **Business Plan:** UGX 30,000 / month (UGX 300,000 / year). Up to 500 products, 10 users (1 owner + 9 staff), POS terminal, Products & Stock, Categories, Sales History, Purchases & Stock Movements, and Reports.
+- **Business Plus:** UGX 50,000 / month (UGX 500,000 / year). Up to 1,000 products, 20 user accounts for one business, everything in Business plus Customers, Suppliers, and Documents (Invoices & Quotations).
 - **Business Max:** UGX 100,000 / month (UGX 1,000,000 / year, Recommended). Unlimited products, unlimited users, all Business Plus features plus the AI Business Analyst Assistant.
 - **Enterprise Plan:** Custom annual pricing for multi-branch chains and high-volume distributors, with custom role matrices, dedicated isolation, catalog migration, and SLA support.
 - *Annual billing saves 16%.*

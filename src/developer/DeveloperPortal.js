@@ -4,6 +4,7 @@ import DeveloperDashboard from './DeveloperDashboard';
 import DeveloperTenants from './DeveloperTenants';
 import DeveloperSubscriptions from './DeveloperSubscriptions';
 import DeveloperPayments from './DeveloperPayments';
+import DeveloperReviews from './DeveloperReviews';
 import DeveloperTelemetry from './DeveloperTelemetry';
 import DeveloperActivity from './DeveloperActivity';
 import { can, PERMISSIONS } from './developerPermissions';
@@ -46,6 +47,12 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
       label: 'Failed Payments',
       icon: '⚠️',
       permission: PERMISSIONS.SUBSCRIPTIONS_VIEW,
+    },
+    {
+      id: 'reviews',
+      label: 'Reviews',
+      icon: '⭐',
+      permission: null, // base portal access
     },
     {
       id: 'telemetry',
@@ -139,6 +146,7 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
             return (
               <button
                 key={item.id}
+                data-testid={`dev-nav-${item.id}`}
                 onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
                 style={{
                   display: 'flex',
@@ -321,6 +329,10 @@ export default function DeveloperPortal({ user, token, onLogout, onSwitchToApp }
                 Access denied. You lack permission <code>developer.subscriptions.view</code>.
               </div>
             )
+          )}
+
+          {activeTab === 'reviews' && (
+            <DeveloperReviews user={user} token={token} onNotify={addNotification} />
           )}
 
           {activeTab === 'telemetry' && (

@@ -7250,3 +7250,232 @@ html[data-theme="dark"] .modal-footer-responsive .receipt-modal-actions [data-te
   color: #0B1F3A !important;
   border-color: #cbd5e1 !important;
 }
+
+/* ============================================================
+   System Settings — Application Feedback Section (Owner Only)
+   ============================================================ */
+.settings-feedback-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.settings-feedback-stars-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.settings-feedback-stars-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-feedback-star-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 0 !important;
+  background: #ffffff;
+  color: #94a3b8;
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-feedback-star-btn:hover {
+  transform: translateY(-1px);
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #f59e0b;
+}
+
+.settings-feedback-star-btn.is-filled {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #f59e0b;
+}
+
+.settings-feedback-rating-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0 !important;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0B1F3A;
+}
+
+.settings-feedback-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-feedback-items-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-feedback-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 0 !important;
+  background: #f8fafc;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-feedback-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-feedback-item-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.settings-feedback-score-chip {
+  margin-left: 4px;
+  padding: 2px 7px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 0 !important;
+}
+
+.settings-feedback-cat-chip {
+  padding: 2px 8px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 0 !important;
+}
+
+.settings-feedback-item-meta {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.settings-feedback-item-comment {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.settings-feedback-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+@media (max-width: 640px) {
+  .settings-feedback-star-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+  }
+
+  .settings-feedback-form-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .settings-feedback-item {
+    padding: 14px;
+  }
+}
+
+/* Dark Mode for System Settings -> Feedback */
+html[data-theme="dark"] .dash-main .settings-feedback-header,
+html[data-theme="dark"] .dash-main .settings-feedback-form-card {
+  background: #102038 !important;
+  background-color: #102038 !important;
+  border-color: #223A5E !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-form-card .settings-card-header,
+html[data-theme="dark"] .dash-main .settings-feedback-form-header {
+  background: #fafafa !important;
+  background-color: #fafafa !important;
+  border-bottom-color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-form-card .settings-card-header h3,
+html[data-theme="dark"] .dash-main .settings-feedback-form-card .settings-card-header p,
+html[data-theme="dark"] .dash-main .settings-feedback-form-title,
+html[data-theme="dark"] .dash-main .settings-feedback-form-subtitle {
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-form-card .settings-card-header i {
+  color: #800020 !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-form-card [data-testid="feedback-submitted-confirmation"],
+html[data-theme="dark"] .dash-main .settings-feedback-form-card [data-testid="feedback-submitted-confirmation"] * {
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-form-card [data-testid="feedback-form-error"],
+html[data-theme="dark"] .dash-main .settings-feedback-form-card [data-testid="feedback-form-error"] * {
+  color: #0B1F3A !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-title {
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-subtitle {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-star-btn {
+  background: #142642 !important;
+  border-color: #2B4770 !important;
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-star-btn:hover,
+html[data-theme="dark"] .dash-main .settings-feedback-star-btn.is-filled {
+  background: #1E3A5F !important;
+  border-color: #fbbf24 !important;
+  color: #fbbf24 !important;
+}
+
+html[data-theme="dark"] .dash-main .settings-feedback-rating-label {
+  background: #142642 !important;
+  border-color: #2B4770 !important;
+  color: #ffffff !important;
+}

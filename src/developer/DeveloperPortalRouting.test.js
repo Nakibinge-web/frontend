@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import App from '../App';
 import Dashboard from '../pages/Dashboard';
 import DeveloperDashboard from './DeveloperDashboard';
+import DeveloperPortal from './DeveloperPortal';
 import DeveloperSubscriptions from './DeveloperSubscriptions';
 import DeveloperPayments from './DeveloperPayments';
 import DeveloperTenants from './DeveloperTenants';
@@ -420,5 +421,170 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     expect(row.textContent).toContain('Business Plan');
     expect(row.textContent).toContain('Insufficient Mobile Money balance');
     expect(screen.getByTestId('dev-payments-failed-count')).toHaveTextContent('1');
+  });
+
+  test('DeveloperPortal Reviews module lets developers inspect customer feedback, add review notes, and update status', async () => {
+    const devUser = makeDevUser([
+      {
+        name: 'developer',
+        permissions: [{ name: PERMISSIONS.PORTAL_ACCESS }],
+      },
+    ]);
+
+    let reviewItem = {
+      id: 91,
+      tenant_id: 5,
+      user_id: 12,
+      rating: 4,
+      category: 'feature_request',
+      comment: 'Love the mobile POS, please add WhatsApp receipt sharing.',
+      review_status: 'new',
+      developer_notes: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      created_at: '2027-01-01T10:00:00Z',
+      tenant: { id: 5, name: 'Entebbe Electronics', email: 'shop@entebbe.ug', phone: '0704276760', subscription_plan: 'business_plus' },
+      user: { id: 12, name: 'Grace Namono', email: 'grace@entebbe.ug' },
+      reviewer: null,
+    };
+    const reviewRequests = [];
+
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      const target = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+
+      if (target.includes('/developer/dashboard/stats')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                tenants: { total: 2, active: 2, suspended: 0, cancelled: 0 },
+                subscriptions: { total: 2, active: 2, trialing: 0, expired: 0 },
+                payments: { total: 0, failed: 0, failed_24h: 0, successful: 0, pending: 0 },
+                feedback: { total: 1, average_rating: 4.0, unreviewed: 1, reviewed: 0, resolved: 0, five_star: 0, low_rating: 0 },
+                telemetry_24h: { total_requests: 0, errors: 0, slow_requests: 0, avg_latency_ms: 0 },
+                recent_errors: [],
+                recent_activity: [],
+                recent_failed_payments: [],
+                recent_feedback: [reviewItem],
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (target.includes('/developer/feedback/91/review') && method === 'PATCH') {
+        const body = JSON.parse(opts.body);
+        reviewRequests.push(body);
+        reviewItem = {
+          ...reviewItem,
+          review_status: body.review_status,
+          developer_notes: body.developer_notes,
+          reviewed_by: devUser.id,
+          reviewed_at: '2027-01-01T11:05:00Z',
+          reviewer: { id: devUser.id, name: devUser.name, email: devUser.email },
+        };
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              message: 'Feedback review saved successfully.',
+              data: reviewItem,
+              summary: {
+                total: 1,
+                average_rating: 4.0,
+                unreviewed: 0,
+                reviewed: 0,
+                resolved: 1,
+                five_star: 0,
+                low_rating: 0,
+                distribution: { 5: 0, 4: 1, 3: 0, 2: 0, 1: 0 },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      if (target.includes('/developer/feedback')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: [reviewItem],
+              summary: {
+                total: 1,
+                average_rating: 4.0,
+                unreviewed: reviewItem.review_status === 'new' ? 1 : 0,
+                reviewed: reviewItem.review_status === 'reviewed' ? 1 : 0,
+                resolved: reviewItem.review_status === 'resolved' ? 1 : 0,
+                five_star: 0,
+                low_rating: 0,
+                distribution: { 5: 0, 4: 1, 3: 0, 2: 0, 1: 0 },
+              },
+              pagination: { current_page: 1, per_page: 25, total: 1, last_page: 1 },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+      }
+
+      return Promise.resolve(new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }));
+    });
+
+    // 1. Open DeveloperPortal and navigate to Reviews from the sidebar
+    render(<DeveloperPortal user={devUser} token="tok" onLogout={vi.fn()} onSwitchToApp={vi.fn()} />);
+
+    const kpiCard = await screen.findByTestId('dev-reviews-kpi');
+    expect(kpiCard.textContent).toContain('4.0 ★');
+    expect(kpiCard.textContent).toContain('1 Pending');
+
+    const reviewsNavBtn = screen.getByTestId('dev-nav-reviews');
+    fireEvent.click(reviewsNavBtn);
+
+    await screen.findByTestId('developer-reviews-view');
+    const row = await screen.findByTestId('dev-review-row-91');
+    expect(row.textContent).toContain('Entebbe Electronics');
+    expect(row.textContent).toContain('Grace Namono');
+    expect(row.textContent).toContain('Love the mobile POS, please add WhatsApp receipt sharing.');
+    expect(screen.getByTestId('dev-review-status-91')).toHaveTextContent('Pending Review');
+    expect(screen.getByTestId('dev-reviews-unreviewed-count')).toHaveTextContent('1');
+
+    // Flat corners on search, filters, and badges
+    expectFlatCorners(screen.getByTestId('dev-reviews-search'));
+    expectFlatCorners(screen.getByTestId('dev-reviews-status-filter'));
+    expectFlatCorners(screen.getByTestId('dev-reviews-rating-filter'));
+    expectFlatCorners(screen.getByTestId('dev-reviews-category-filter'));
+    expectFlatCorners(screen.getByTestId('dev-review-status-91'));
+    expectFlatCorners(screen.getByTestId('dev-review-rating-91'));
+
+    // 2. Open Review modal, set status to Resolved + add developer notes, and save
+    fireEvent.click(screen.getByTestId('dev-review-open-91'));
+    fireEvent.change(screen.getByTestId('dev-review-modal-status'), { target: { value: 'resolved' } });
+    fireEvent.change(screen.getByTestId('dev-review-modal-notes'), {
+      target: { value: 'Scheduled WhatsApp receipt sharing for next sprint.' },
+    });
+    fireEvent.click(screen.getByTestId('dev-review-modal-save'));
+
+    await waitFor(() => {
+      expect(reviewRequests).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('dev-review-modal-save')).not.toBeInTheDocument();
+    });
+    expect(reviewRequests).toEqual([
+      {
+        review_status: 'resolved',
+        developer_notes: 'Scheduled WhatsApp receipt sharing for next sprint.',
+      },
+    ]);
+    expect(screen.getByTestId('dev-review-row-91')).toHaveTextContent(
+      /Scheduled WhatsApp receipt sharing for next sprint/i
+    );
+    expect(screen.getByTestId('dev-review-status-91')).toHaveTextContent('Resolved');
+    expect(screen.getByTestId('dev-reviews-unreviewed-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('dev-reviews-resolved-count')).toHaveTextContent('1');
   });
 });

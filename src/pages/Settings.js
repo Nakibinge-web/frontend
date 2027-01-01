@@ -109,6 +109,23 @@ const SYSTEM_MODULES = [
   },
 ];
 
+const FEEDBACK_CATEGORIES = [
+  { value: 'general', label: 'General Experience' },
+  { value: 'feature_request', label: 'Feature Request' },
+  { value: 'usability', label: 'Usability & Design' },
+  { value: 'performance', label: 'Speed & Performance' },
+  { value: 'bug_report', label: 'Bug Report' },
+  { value: 'support', label: 'Customer Support' },
+];
+
+const FEEDBACK_RATING_LABELS = {
+  1: 'Poor',
+  2: 'Fair',
+  3: 'Good',
+  4: 'Very Good',
+  5: 'Excellent',
+};
+
 export default function Settings({
   user,
   token,
@@ -154,7 +171,7 @@ export default function Settings({
   const [isEditing, setIsEditing] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly');
-  const [activeTab, setActiveTab] = useState(initialTab || 'hub'); // 'hub' | 'branding' | 'contacts' | 'invoicing' | 'subscription' | 'modules'
+  const [activeTab, setActiveTab] = useState(initialTab || 'hub'); // 'hub' | 'branding' | 'contacts' | 'invoicing' | 'subscription' | 'modules' | 'feedback'
   const [sigMode, setSigMode] = useState('upload'); // 'upload' | 'draw'
   const [togglingModules, setTogglingModules] = useState({});
   const [selectedModules, setSelectedModules] = useState([]);
@@ -163,6 +180,15 @@ export default function Settings({
   const moduleRequestSeqRef = useRef(0);
   const [logoError, setLogoError] = useState('');
   const [signatureError, setSignatureError] = useState('');
+
+  // Owner application feedback submission state (write-only for tenants; reviewed in Developer Portal)
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(0);
+  const [feedbackHoverRating, setFeedbackHoverRating] = useState(0);
+  const [feedbackCategory, setFeedbackCategory] = useState('general');
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackFormError, setFeedbackFormError] = useState('');
+  const [feedbackSubmittedNotice, setFeedbackSubmittedNotice] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
@@ -202,7 +228,7 @@ export default function Settings({
 
   const handleTabClick = (tab) => {
     setActiveTab(tab);
-    if (tab === 'hub' || tab === 'modules' || tab === 'subscription') {
+    if (tab === 'hub' || tab === 'modules' || tab === 'subscription' || tab === 'feedback') {
       setIsEditing(false);
     }
     if (onTabChange) onTabChange(tab);
@@ -310,6 +336,70 @@ export default function Settings({
   useEffect(() => {
     fetchBusinessInfo();
   }, [fetchBusinessInfo]);
+
+  const resetFeedbackForm = () => {
+    setFeedbackRating(0);
+    setFeedbackHoverRating(0);
+    setFeedbackCategory('general');
+    setFeedbackComment('');
+    setFeedbackFormError('');
+  };
+
+  const handleSubmitFeedback = async (e) => {
+    e.preventDefault();
+    if (!isOwner) return;
+
+    const trimmedComment = feedbackComment.trim();
+    if (!feedbackRating || feedbackRating < 1 || feedbackRating > 5) {
+      setFeedbackFormError('Please select a star rating from 1 to 5.');
+      return;
+    }
+    if (trimmedComment.length < 3) {
+      setFeedbackFormError('Please enter a comment of at least 3 characters.');
+      return;
+    }
+
+    setFeedbackFormError('');
+    setFeedbackSubmittedNotice('');
+    setFeedbackSubmitting(true);
+
+    try {
+      const response = await fetch(`${API}/settings/feedback`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          rating: feedbackRating,
+          category: feedbackCategory || 'general',
+          comment: trimmedComment,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (response.ok && result?.success) {
+        resetFeedbackForm();
+        setFeedbackSubmittedNotice(
+          result?.message || 'Thank you! Your feedback has been sent to our team for review.'
+        );
+        toast?.success?.('Feedback Sent', 'Thank you for rating Catalog Plus and sharing your comments.');
+      } else {
+        const errMsg = result?.message || 'Could not send your feedback. Please try again.';
+        setFeedbackFormError(errMsg);
+        toast?.error?.('Submission Failed', errMsg);
+      }
+    } catch (error) {
+      console.error('Error submitting feedback:', error);
+      const errMsg = 'Network error while sending feedback. Please try again.';
+      setFeedbackFormError(errMsg);
+      toast?.error?.('Submission Failed', errMsg);
+    } finally {
+      setFeedbackSubmitting(false);
+    }
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -1213,16 +1303,28 @@ export default function Settings({
           ? `${activePlanKey.toUpperCase()} • ${remainingSubscriptionDays} ${remainingSubscriptionDays === 1 ? 'day' : 'days'} left`
           : `${activePlanKey.toUpperCase()} (${activeStatus})`,
     },
-    ...(isOwner ? [{
-      id: 'modules',
-      testId: 'settings-card-sections',
-      title: 'Section Management',
-      description: 'Turn sections of your workspace on or off (such as POS, Inventory, Purchases, Invoices, Reports, and AI Assistant).',
-      iconClass: 'fa-solid fa-sliders',
-      accent: '#7c3aed',
-      iconBg: '#f5f3ff',
-      meta: `${activeModulesCount} of ${SYSTEM_MODULES.length} Active`,
-    }] : []),
+    ...(isOwner ? [
+      {
+        id: 'modules',
+        testId: 'settings-card-sections',
+        title: 'Section Management',
+        description: 'Turn sections of your workspace on or off (such as POS, Inventory, Purchases, Invoices, Reports, and AI Assistant).',
+        iconClass: 'fa-solid fa-sliders',
+        accent: '#7c3aed',
+        iconBg: '#f5f3ff',
+        meta: `${activeModulesCount} of ${SYSTEM_MODULES.length} Active`,
+      },
+      {
+        id: 'feedback',
+        testId: 'settings-card-feedback',
+        title: 'Feedback',
+        description: 'Rate Catalog Plus with stars and share comments, suggestions, or issues directly with our product team.',
+        iconClass: 'fa-solid fa-star',
+        accent: '#800020',
+        iconBg: '#fdf2f4',
+        meta: 'Rate & Share Comments',
+      },
+    ] : []),
   ];
 
   const activeSectionMeta = settingsCards.find((card) => card.id === activeTab);
@@ -1292,7 +1394,7 @@ export default function Settings({
               <p style={styles.settingsHeroEyebrow}>Workspace Configuration</p>
               <h1 style={styles.settingsHeroTitle}>System Settings</h1>
               <p style={styles.settingsHeroSubtitle}>
-                Select any card below to manage your business profile, contacts, invoicing, subscription, or active sections.
+                Select any card below to manage your business profile, contacts, invoicing, subscription, active sections, or feedback.
               </p>
               <div className="settings-hero-controls-row" data-testid="settings-hero-controls-row">
                 <ModuleGuideButtons moduleId="settings" variant="light" />
@@ -1368,7 +1470,7 @@ export default function Settings({
               <p className="settings-detail-subtitle" style={styles.subtitle}>{activeSectionMeta?.description || 'Manage your business settings and preferences'}</p>
             </div>
           </div>
-          {activeTab !== 'modules' && activeTab !== 'subscription' && (
+          {activeTab !== 'modules' && activeTab !== 'subscription' && activeTab !== 'feedback' && (
             !isEditing ? (
               <div className="settings-detail-actions settings-detail-actions-single">
                 <Button variant="primary" onClick={() => setIsEditing(true)} icon="✏️">
@@ -1656,9 +1758,227 @@ export default function Settings({
       )}
 
       {/* ══════════════════════════════════════════
+          SECTION 6: APPLICATION FEEDBACK (OWNER ONLY)
+         ══════════════════════════════════════════ */}
+      {activeTab === 'feedback' && (
+        isOwner ? (
+          <div
+            className="settings-feedback-shell"
+            data-testid="settings-feedback-section"
+            style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+          >
+            {/* Header Banner */}
+            <div className="settings-feedback-header" style={styles.modulesHeaderCard}>
+              <div className="settings-feedback-header-row">
+                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                  <h2 className="settings-feedback-title" style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                    Application Feedback
+                  </h2>
+                  <p className="settings-feedback-subtitle" style={{ margin: '6px 0 0', fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>
+                    Tell us how Catalog Plus is helping your business. Your star rating and comments are sent privately to our development team for review.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Submit Feedback Form Card */}
+            <form
+              className="settings-feedback-form-card"
+              data-testid="settings-feedback-form"
+              onSubmit={handleSubmitFeedback}
+              style={styles.sectionCard}
+            >
+              <div className="settings-card-header settings-feedback-form-header" style={styles.cardHeader}>
+                <h3 className="settings-feedback-form-title" style={{ ...styles.cardTitle, color: '#0B1F3A' }}>
+                  <i className="fa-solid fa-comment-dots" aria-hidden="true" style={{ marginRight: 8, color: '#800020' }} />
+                  Send Application Feedback
+                </h3>
+                <p className="settings-feedback-form-subtitle" style={{ ...styles.cardSubtitle, color: '#0B1F3A' }}>
+                  Select a star rating from 1 to 5 and leave your comments below.
+                </p>
+              </div>
+
+              <div className="settings-card-body" style={styles.cardBody}>
+                {feedbackSubmittedNotice && (
+                  <div
+                    role="status"
+                    data-testid="feedback-submitted-confirmation"
+                    style={{
+                      marginBottom: 18,
+                      padding: '12px 14px',
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderLeft: '3px solid #16a34a',
+                      color: '#166534',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      borderRadius: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <i className="fa-solid fa-circle-check" aria-hidden="true" />
+                    <span>{feedbackSubmittedNotice}</span>
+                  </div>
+                )}
+
+                {/* Star Rating Picker */}
+                <div style={{ ...styles.formGroup, marginBottom: 18 }}>
+                  <label style={styles.label}>
+                    Overall Rating <span style={styles.required}>*</span>
+                  </label>
+                  <div className="settings-feedback-stars-row">
+                    <div
+                      className="settings-feedback-stars-picker"
+                      role="radiogroup"
+                      aria-label="Application star rating"
+                      onMouseLeave={() => setFeedbackHoverRating(0)}
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const activeScore = feedbackHoverRating || feedbackRating;
+                        const isFilled = star <= activeScore;
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            className={`settings-feedback-star-btn${isFilled ? ' is-filled' : ''}`}
+                            data-testid={`feedback-star-${star}`}
+                            aria-label={`Rate ${star} out of 5 stars`}
+                            aria-pressed={feedbackRating === star}
+                            onMouseEnter={() => setFeedbackHoverRating(star)}
+                            onFocus={() => setFeedbackHoverRating(star)}
+                            onBlur={() => setFeedbackHoverRating(0)}
+                            onClick={() => {
+                              setFeedbackRating(star);
+                              if (feedbackFormError) setFeedbackFormError('');
+                              if (feedbackSubmittedNotice) setFeedbackSubmittedNotice('');
+                            }}
+                            style={{ borderRadius: 0 }}
+                          >
+                            <i
+                              className={isFilled ? 'fa-solid fa-star' : 'fa-regular fa-star'}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span
+                      className="settings-feedback-rating-label"
+                      data-testid="feedback-rating-label"
+                      style={{ borderRadius: 0 }}
+                    >
+                      {(feedbackHoverRating || feedbackRating) > 0
+                        ? `${feedbackHoverRating || feedbackRating} / 5 — ${FEEDBACK_RATING_LABELS[feedbackHoverRating || feedbackRating]}`
+                        : 'Select a star rating'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Topic / Category */}
+                <div style={{ ...styles.formGroup, marginBottom: 18, maxWidth: 360 }}>
+                  <label style={styles.label} htmlFor="feedback-category">
+                    Feedback Topic
+                  </label>
+                  <select
+                    id="feedback-category"
+                    data-testid="feedback-category-select"
+                    value={feedbackCategory}
+                    onChange={(e) => setFeedbackCategory(e.target.value)}
+                    style={{ ...styles.input, borderRadius: 0 }}
+                  >
+                    {FEEDBACK_CATEGORIES.map((cat) => (
+                      <option key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Comments Textarea */}
+                <div style={{ ...styles.formGroup, marginBottom: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <label style={styles.label} htmlFor="feedback-comment">
+                      Your Comments <span style={styles.required}>*</span>
+                    </label>
+                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                      {feedbackComment.length} / 2000
+                    </span>
+                  </div>
+                  <textarea
+                    id="feedback-comment"
+                    data-testid="feedback-comment-input"
+                    rows={4}
+                    maxLength={2000}
+                    value={feedbackComment}
+                    onChange={(e) => {
+                      setFeedbackComment(e.target.value);
+                      if (feedbackFormError) setFeedbackFormError('');
+                      if (feedbackSubmittedNotice) setFeedbackSubmittedNotice('');
+                    }}
+                    placeholder="Share what you enjoy about Catalog Plus or tell us what features and improvements you would like to see..."
+                    style={{
+                      ...styles.textarea,
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      borderRadius: 0,
+                      resize: 'vertical',
+                    }}
+                  />
+                </div>
+
+                {feedbackFormError && (
+                  <div
+                    role="alert"
+                    data-testid="feedback-form-error"
+                    style={{
+                      marginBottom: 14,
+                      padding: '10px 12px',
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      borderLeft: '3px solid #dc2626',
+                      color: '#991b1b',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      borderRadius: 0,
+                    }}
+                  >
+                    <i className="fa-solid fa-circle-exclamation" aria-hidden="true" style={{ marginRight: 7 }} />
+                    {feedbackFormError}
+                  </div>
+                )}
+
+                <div className="settings-feedback-form-actions">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={feedbackSubmitting}
+                    data-testid="feedback-submit-btn"
+                    style={{ borderRadius: 0 }}
+                  >
+                    <i className="fa-solid fa-paper-plane" aria-hidden="true" />
+                    <span>Submit Feedback</span>
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div style={styles.sectionCard}>
+            <div style={styles.cardBody}>
+              <p style={{ margin: 0, fontSize: 14, color: '#64748b' }}>
+                Only business owners can submit and manage application feedback.
+              </p>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* ══════════════════════════════════════════
           SECTIONS 1-3: EDIT MODE OR VIEW MODE
          ══════════════════════════════════════════ */}
-      {activeTab !== 'hub' && activeTab !== 'modules' && activeTab !== 'subscription' && (
+      {activeTab !== 'hub' && activeTab !== 'modules' && activeTab !== 'subscription' && activeTab !== 'feedback' && (
         isEditing ? (
           /* EDIT MODE FORM */
           <form onSubmit={handleSubmit}>

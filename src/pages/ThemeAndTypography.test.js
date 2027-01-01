@@ -315,5 +315,8 @@ describe('Overall Poppins typography, Nunito Sans sidebar, and System Settings d
 
     // Verify Delete confirmation banners inside modals render navy blue text in dark mode
     expect(cssText).toMatch(/html\[data-theme="dark"\]\s+\.modal-responsive\s+\.delete-confirm-banner[\s\S]*?color:\s*#0B1F3A\s*!important;/);
+
+    // Verify System Settings -> Send Application Feedback header text renders navy blue in dark mode
+    expect(cssText).toMatch(/html\[data-theme="dark"\]\s+\.dash-main\s+\.settings-feedback-form-card\s+\.settings-card-header\s+h3,[\s\S]*?color:\s*#0B1F3A\s*!important;/);
   });
 });

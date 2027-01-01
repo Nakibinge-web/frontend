@@ -74,6 +74,10 @@ describe('Pricing packages layout & tenant package entitlements', () => {
     expect(topGrid.textContent).toContain('UGX 30,000');
     expect(topGrid.textContent).toContain('UGX 50,000');
     expect(topGrid.textContent).toContain('UGX 100,000');
+    expect(topGrid.textContent).toContain('Up to 500 products');
+    expect(topGrid.textContent).toContain('20 user accounts for one business');
+    expect(topGrid.textContent).not.toContain('(1 owner and 19 other users)');
+    expect(topGrid.textContent).not.toContain('Up to 200 products');
     expect(belowWrap.textContent).toContain('Enterprise');
 
     // Save 16% badge and annual pricing toggle
@@ -224,7 +228,7 @@ describe('Pricing packages layout & tenant package entitlements', () => {
 
   test.each([
     ['free', 500, 'Free version only accepts 500 products, upgrade to add more products'],
-    ['business', 200, 'Business package only accepts 200 products, upgrade to add more products'],
+    ['business', 500, 'Business package only accepts 500 products, upgrade to add more products'],
     ['business_plus', 1000, 'Business Plus package only accepts 1000 products, upgrade to add more products'],
   ])(
     'Shows product quota modal when %s plan reaches %i products',

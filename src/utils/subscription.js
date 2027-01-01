@@ -52,7 +52,7 @@ export const PLAN_ENTITLEMENTS = {
   starter: {
     key: 'business',
     name: 'Business',
-    maxProducts: 200,
+    maxProducts: 500,
     maxUsers: 10,
     allowedModules: {
       pos: true,
@@ -68,12 +68,12 @@ export const PLAN_ENTITLEMENTS = {
       reports: true,
       ai: false,
     },
-    productLimitMessage: 'Business package only accepts 200 products, upgrade to add more products',
+    productLimitMessage: 'Business package only accepts 500 products, upgrade to add more products',
   },
   business: {
     key: 'business',
     name: 'Business',
-    maxProducts: 200,
+    maxProducts: 500,
     maxUsers: 10,
     allowedModules: {
       pos: true,
@@ -89,13 +89,13 @@ export const PLAN_ENTITLEMENTS = {
       reports: true,
       ai: false,
     },
-    productLimitMessage: 'Business package only accepts 200 products, upgrade to add more products',
+    productLimitMessage: 'Business package only accepts 500 products, upgrade to add more products',
   },
   business_plus: {
     key: 'business_plus',
     name: 'Business Plus',
     maxProducts: 1000,
-    maxUsers: 10,
+    maxUsers: 20,
     allowedModules: {
       pos: true,
       products: true,

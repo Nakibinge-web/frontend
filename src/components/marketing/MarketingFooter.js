@@ -5,6 +5,25 @@ import { DEFAULT_APP_LOGO } from '../../utils/branding';
 
 export default function MarketingFooter() {
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
+
+  useEffect(() => {
+    const syncYear = () => {
+      const nextYear = new Date().getFullYear();
+      setCurrentYear((prev) => (prev === nextYear ? prev : nextYear));
+    };
+    syncYear();
+    const intervalId = setInterval(syncYear, 1000);
+    window.addEventListener('focus', syncYear);
+    window.addEventListener('pageshow', syncYear);
+    document.addEventListener('visibilitychange', syncYear);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', syncYear);
+      window.removeEventListener('pageshow', syncYear);
+      document.removeEventListener('visibilitychange', syncYear);
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -90,8 +109,8 @@ export default function MarketingFooter() {
 
         {/* Bottom bar */}
         <div className="sp-footer-bottom">
-          <p className="sp-footer-copyright">
-            &copy; 2026 Catalog Plus. All rights reserved.
+          <p className="sp-footer-copyright" data-testid="footer-copyright">
+            &copy; {new Date().getFullYear() || currentYear} Catalog Plus. All rights reserved.
           </p>
           <div className="sp-footer-bottom-links">
             <MarketingLink href="/terms" className="sp-footer-bottom-link">

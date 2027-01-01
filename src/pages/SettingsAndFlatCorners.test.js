@@ -131,7 +131,7 @@ describe('Flat corners across Categories, Suppliers, User Control, and 5-Card Sy
     roleAssignedBadges.forEach(expectFlat);
   });
 
-  test('System Settings opens 5 flat-corner cards including Section Management and opens each section with Back navigation', async () => {
+  test('System Settings opens 6 flat-corner cards including Feedback right after Section Management and opens each section with Back navigation', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -173,21 +173,27 @@ describe('Flat corners across Categories, Suppliers, User Control, and 5-Card Sy
     );
 
     const hubGrid = await screen.findByTestId('settings-hub-grid');
-    expect(hubGrid.children).toHaveLength(5);
+    expect(hubGrid.children).toHaveLength(6);
 
     const brandingCard = screen.getByTestId('settings-card-branding');
     const contactsCard = screen.getByTestId('settings-card-contacts');
     const invoicingCard = screen.getByTestId('settings-card-invoicing');
     const subscriptionCard = screen.getByTestId('settings-card-subscription');
     const sectionsCard = screen.getByTestId('settings-card-sections');
+    const feedbackCard = screen.getByTestId('settings-card-feedback');
 
-    [brandingCard, contactsCard, invoicingCard, subscriptionCard, sectionsCard].forEach(expectFlat);
+    [brandingCard, contactsCard, invoicingCard, subscriptionCard, sectionsCard, feedbackCard].forEach(expectFlat);
+
+    // Feedback must appear directly after Section Management
+    const hubChildren = Array.from(hubGrid.children);
+    expect(hubChildren.indexOf(feedbackCard)).toBe(hubChildren.indexOf(sectionsCard) + 1);
 
     expect(within(brandingCard).getByText('Business Profile & Branding')).toBeInTheDocument();
     expect(within(contactsCard).getByText('Contact & Location')).toBeInTheDocument();
     expect(within(invoicingCard).getByText('Invoicing, Tax & Remittances')).toBeInTheDocument();
     expect(within(subscriptionCard).getByText('Subscription & Billing')).toBeInTheDocument();
     expect(within(sectionsCard).getByText('Section Management')).toBeInTheDocument();
+    expect(within(feedbackCard).getByText('Feedback')).toBeInTheDocument();
     expect(screen.queryByText(/Module Management/i)).not.toBeInTheDocument();
 
     // Open Section Management card
@@ -754,5 +760,131 @@ describe('Flat corners across Categories, Suppliers, User Control, and 5-Card Sy
       expect(savedModulePayloads[4][modId]).toBe(false);
     });
     expect(screen.getByText('0 of 12 Active')).toBeInTheDocument();
+  });
+
+  test('System Settings Feedback section lets owners send stars & comments without exposing sent reviews back to tenants, and is hidden from non-owners', async () => {
+    const submittedPayloads = [];
+    const feedbackGetRequests = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, opts = {}) => {
+      const urlStr = String(url);
+      const method = (opts.method || 'GET').toUpperCase();
+
+      if (urlStr.includes('/settings/feedback')) {
+        if (method === 'GET') {
+          feedbackGetRequests.push(urlStr);
+          return { ok: false, status: 405, json: async () => ({ success: false }) };
+        }
+        if (method === 'POST') {
+          const body = JSON.parse(opts.body);
+          submittedPayloads.push(body);
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              message: 'Thank you! Your feedback has been sent to our team for review.',
+              data: { id: 101, submitted: true },
+            }),
+          };
+        }
+      }
+
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            id: 1,
+            name: 'Catalog Plus Store',
+            email: 'owner@catalogplus.test',
+            subscription_plan: 'business',
+            subscription_status: 'active',
+            subscription_expires_at: '2099-01-01T00:00:00.000Z',
+            enabled_modules: { pos: true, products: true },
+          },
+        }),
+      };
+    });
+
+    const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() };
+    const { unmount } = render(
+      <Settings
+        user={{
+          id: 1,
+          tenant_id: 1,
+          name: 'Sarah Owner',
+          roles: [{ name: 'owner' }],
+          tenant: { id: 1, name: 'Catalog Plus Store', subscription_plan: 'business', subscription_status: 'active' },
+        }}
+        token="tok"
+        toast={toast}
+        isOwner={true}
+      />
+    );
+
+    const feedbackCard = await screen.findByTestId('settings-card-feedback');
+    expectFlat(feedbackCard);
+    fireEvent.click(feedbackCard);
+
+    await screen.findByTestId('settings-feedback-section');
+
+    // Tenants must never fetch or see a list of sent reviews in the tenant app
+    expect(feedbackGetRequests).toHaveLength(0);
+    expect(screen.queryByTestId('settings-feedback-list')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your Submitted Feedback/i)).not.toBeInTheDocument();
+
+    // Validation requires selecting a star rating first
+    fireEvent.click(screen.getByTestId('feedback-submit-btn'));
+    expect(screen.getByTestId('feedback-form-error')).toHaveTextContent(/select a star rating/i);
+
+    // Select 5 stars, pick topic, write comment, and submit
+    const star5 = screen.getByTestId('feedback-star-5');
+    expectFlat(star5);
+    fireEvent.click(star5);
+    expect(screen.getByTestId('feedback-rating-label')).toHaveTextContent('5 / 5 — Excellent');
+
+    fireEvent.change(screen.getByTestId('feedback-category-select'), { target: { value: 'feature_request' } });
+    fireEvent.change(screen.getByTestId('feedback-comment-input'), {
+      target: { value: 'Excellent POS workflow and crystal clear reports!' },
+    });
+    fireEvent.click(screen.getByTestId('feedback-submit-btn'));
+
+    await waitFor(() => {
+      expect(submittedPayloads).toHaveLength(1);
+    });
+    expect(submittedPayloads[0]).toEqual({
+      rating: 5,
+      category: 'feature_request',
+      comment: 'Excellent POS workflow and crystal clear reports!',
+    });
+
+    // Confirmation displays and form clears, while the sent review itself is NOT rendered to the tenant
+    expect(await screen.findByTestId('feedback-submitted-confirmation')).toHaveTextContent(
+      /Thank you! Your feedback has been sent to our team for review\./i
+    );
+    expect(screen.getByTestId('feedback-comment-input')).toHaveValue('');
+    expect(screen.queryByText('Excellent POS workflow and crystal clear reports!')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('settings-feedback-list')).not.toBeInTheDocument();
+
+    // Non-owner should NOT see the Feedback card in System Settings hub
+    unmount();
+    render(
+      <Settings
+        user={{
+          id: 2,
+          tenant_id: 1,
+          name: 'John Cashier',
+          roles: [{ name: 'cashier' }],
+          tenant: { id: 1, name: 'Catalog Plus Store', subscription_plan: 'business', subscription_status: 'active' },
+        }}
+        token="tok"
+        toast={toast}
+        isOwner={false}
+      />
+    );
+
+    const staffHub = await screen.findByTestId('settings-hub-grid');
+    expect(staffHub.children).toHaveLength(4);
+    expect(screen.queryByTestId('settings-card-feedback')).not.toBeInTheDocument();
   });
 });

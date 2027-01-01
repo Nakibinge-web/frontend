@@ -8,7 +8,7 @@ import { CheckIcon } from '../../components/marketing/Icons';
 export default function ContactPage() {
   usePageMeta(
     'Contact Catalog Plus Uganda — Business Support & Demos',
-    'Contact the Catalog Plus team in Kampala, Uganda for POS and inventory demonstrations, onboarding support, Mobile Money billing help, and multi-branch enterprise inquiries.',
+    'Contact the Catalog Plus team in Entebbe, Uganda for POS and inventory demonstrations, onboarding support, Mobile Money billing help, and multi-branch enterprise inquiries.',
     {
       path: '/contact',
       breadcrumbs: [
@@ -20,7 +20,7 @@ export default function ContactPage() {
           '@type': 'ContactPage',
           name: 'Contact Catalog Plus Uganda',
           url: 'https://catalogplus.app/contact',
-          description: 'Business inquiries, live product demonstrations, and customer support for Catalog Plus in Kampala, Uganda.',
+          description: 'Business inquiries, live product demonstrations, and customer support for Catalog Plus in Entebbe, Uganda.',
         },
       ],
     }
@@ -149,8 +149,8 @@ export default function ContactPage() {
                   <div className="sp-contact-spec-item">
                     <div className="sp-contact-spec-label">EMAIL</div>
                     <div className="sp-contact-spec-val">
-                      <a href="mailto:support@catalogplus.com" className="sp-contact-method-link">
-                        support@catalogplus.com
+                      <a href="mailto:nakibingecollins@gmail.com" className="sp-contact-method-link">
+                        nakibingecollins@gmail.com
                       </a>
                     </div>
                     <div className="sp-contact-spec-sub">Direct support response within 2 business hours</div>
@@ -158,9 +158,26 @@ export default function ContactPage() {
 
                   <div className="sp-contact-spec-item">
                     <div className="sp-contact-spec-label">PHONE &amp; WHATSAPP</div>
-                    <div className="sp-contact-spec-val">
-                      <a href="tel:+256700000000" className="sp-contact-method-link">
-                        +256 700 000 000
+                    <div className="sp-contact-spec-val" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <a
+                        href="tel:0704276760"
+                        className="sp-contact-method-link"
+                        data-testid="contact-phone-link"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                      >
+                        <i className="fa-solid fa-phone" aria-hidden="true" style={{ width: 16, textAlign: 'center' }} />
+                        <span>0704276760</span>
+                      </a>
+                      <a
+                        href="https://wa.me/256781327479"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="sp-contact-method-link"
+                        data-testid="contact-whatsapp-link"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                      >
+                        <i className="fa-brands fa-whatsapp" aria-hidden="true" style={{ width: 16, textAlign: 'center', fontSize: 16 }} />
+                        <span>0781327479</span>
                       </a>
                     </div>
                     <div className="sp-contact-spec-sub">Available Monday through Saturday</div>
@@ -168,8 +185,7 @@ export default function ContactPage() {
 
                   <div className="sp-contact-spec-item">
                     <div className="sp-contact-spec-label">LOCATION</div>
-                    <div className="sp-contact-spec-val">Kampala, Uganda</div>
-                    <div className="sp-contact-spec-sub">East Africa Commerce Hub</div>
+                    <div className="sp-contact-spec-val">Entebbe, Uganda</div>
                   </div>
 
                   <div className="sp-contact-spec-item">

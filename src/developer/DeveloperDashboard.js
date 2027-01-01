@@ -164,6 +164,32 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
           </div>
         </div>
 
+        {/* Customer Reviews KPI */}
+        <div
+          data-testid="dev-reviews-kpi"
+          style={{
+            ...cardStyle,
+            cursor: 'pointer',
+            borderTop: (stats?.feedback?.unreviewed ?? 0) > 0 ? '3px solid #f59e0b' : '1px solid #e2e8f0',
+          }}
+          onClick={() => onNavigate('reviews')}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <span style={statLabelStyle}>Customer Reviews</span>
+            <Badge variant={(stats?.feedback?.unreviewed ?? 0) > 0 ? 'warning' : 'success'} style={{ borderRadius: 0 }}>
+              {(stats?.feedback?.unreviewed ?? 0) > 0 ? `${stats.feedback.unreviewed} Pending` : 'Reviewed'}
+            </Badge>
+          </div>
+          <div style={{ ...statNumberStyle, color: '#0f172a' }}>
+            {loading ? '...' : `${Number(stats?.feedback?.average_rating ?? 0).toFixed(1)} ★`}
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '12px', fontSize: '12px', color: '#475569', flexWrap: 'wrap' }}>
+            <span><strong>{stats?.feedback?.total ?? 0}</strong> reviews</span>
+            <span>•</span>
+            <span><strong>{stats?.feedback?.unreviewed ?? 0}</strong> pending</span>
+          </div>
+        </div>
+
         {/* 24h Requests */}
         <div style={cardStyle}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -232,6 +258,21 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
             <span style={{ fontSize: '13px', fontWeight: 600, color: '#4f46e5' }}>Manage Subscriptions →</span>
           </div>
         )}
+
+        <div
+          style={{ ...cardStyle, cursor: 'pointer', transition: 'all 0.15s ease' }}
+          onClick={() => onNavigate('reviews')}
+          onMouseEnter={e => e.currentTarget.style.borderColor = '#6366f1'}
+          onMouseLeave={e => e.currentTarget.style.borderColor = '#e2e8f0'}
+        >
+          <div style={{ fontSize: '18px', fontWeight: 600, color: '#0f172a', marginBottom: '6px' }}>
+            ⭐ Customer Reviews
+          </div>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px 0' }}>
+            Review star ratings and comments submitted by business owners, add internal notes, and resolve feedback.
+          </p>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: '#4f46e5' }}>Open Reviews Console →</span>
+        </div>
 
         {can(user, PERMISSIONS.TELEMETRY_VIEW) && (
           <div
@@ -346,7 +387,22 @@ export default function DeveloperDashboard({ user, token, onNavigate, onNotify }
             <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', margin: 0 }}>
               Recent Telemetry Errors
             </h2>
-            {can(user, PERMISSIONS.TELEMETRY_VIEW) && (
+            <div
+          style={{ ...cardStyle, cursor: 'pointer', transition: 'all 0.15s ease' }}
+          onClick={() => onNavigate('reviews')}
+          onMouseEnter={e => e.currentTarget.style.borderColor = '#6366f1'}
+          onMouseLeave={e => e.currentTarget.style.borderColor = '#e2e8f0'}
+        >
+          <div style={{ fontSize: '18px', fontWeight: 600, color: '#0f172a', marginBottom: '6px' }}>
+            ⭐ Customer Reviews
+          </div>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px 0' }}>
+            Review star ratings and comments submitted by business owners, add internal notes, and resolve feedback.
+          </p>
+          <span style={{ fontSize: '13px', fontWeight: 600, color: '#4f46e5' }}>Open Reviews Console →</span>
+        </div>
+
+        {can(user, PERMISSIONS.TELEMETRY_VIEW) && (
               <button
                 onClick={() => onNavigate('telemetry')}
                 style={{ background: 'none', border: 'none', color: '#4f46e5', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
