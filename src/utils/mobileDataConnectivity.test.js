@@ -8,6 +8,9 @@ import {
   verifyConnectivity,
 } from './networkStatus';
 import { isBrowserOffline } from './offlineStore';
+import { resolveApiConfig } from '../config/api';
+import { resolveMediaUrl } from './branding';
+import worker, { buildUpstreamRequest, shouldProxyPath } from '../../worker/index.js';
 import { useOnlineStatus } from '../hooks/usePwa';
 import AuthPage from '../pages/AuthPage';
 import Dashboard from '../pages/Dashboard';
@@ -307,5 +310,104 @@ describe('Mobile Data (Airtel/Cellular) & Wi-Fi Connectivity Resilience', () => 
     });
     expect(await screen.findByText('Sugar 1kg')).toBeInTheDocument();
     expect(productsCalls).toBe(initialProductsCalls);
+  });
+
+  test('resolveApiConfig routes Cloudflare production origins through same-origin /api proxy and branding rewrites Railway media URLs', () => {
+    // Production Cloudflare custom domain uses same-origin `/api` even when VITE_API_URL points at Railway
+    const prodCustom = resolveApiConfig({
+      envUrl: 'https://backend-production-2984.up.railway.app/api',
+      mode: 'production',
+      isDev: false,
+      location: { protocol: 'https:', hostname: 'catalogplus.app', port: '' },
+    });
+    expect(prodCustom).toEqual({ apiUrl: '/api', apiBaseUrl: '' });
+
+    // Production workers.dev preview also uses same-origin `/api`
+    const prodWorkersDev = resolveApiConfig({
+      envUrl: 'https://backend-production-2984.up.railway.app/api',
+      mode: 'production',
+      isDev: false,
+      location: { protocol: 'https:', hostname: 'catalog-plus-frontend.nakibingecollins1.workers.dev', port: '' },
+    });
+    expect(prodWorkersDev).toEqual({ apiUrl: '/api', apiBaseUrl: '' });
+
+    // Localhost dev keeps its configured backend URL
+    const localDev = resolveApiConfig({
+      envUrl: 'http://localhost:8000/api',
+      mode: 'development',
+      isDev: true,
+      location: { protocol: 'http:', hostname: 'localhost', port: '3000' },
+    });
+    expect(localDev).toEqual({ apiUrl: 'http://localhost:8000/api', apiBaseUrl: 'http://localhost:8000' });
+
+    // Media URLs from Railway rewrite to same-origin `/api/media/...` on Cloudflare hosted pages
+    const origLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { protocol: 'https:', hostname: 'catalogplus.app', host: 'catalogplus.app' },
+    });
+    try {
+      expect(
+        resolveMediaUrl('https://backend-production-2984.up.railway.app/api/media/products/9?v=abc', '')
+      ).toBe('/api/media/products/9?v=abc');
+      expect(
+        resolveMediaUrl('https://backend-production-2984.up.railway.app/storage/logos/shop.png', '')
+      ).toBe('/api/media/public/logos/shop.png');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+    }
+  });
+
+  test('Cloudflare Worker proxies /api/* to Railway with client IP headers and returns JSON 502 if upstream fails', async () => {
+    expect(shouldProxyPath('/api/login')).toBe(true);
+    expect(shouldProxyPath('/api/health')).toBe(true);
+    expect(shouldProxyPath('/sanctum/csrf-cookie')).toBe(true);
+    expect(shouldProxyPath('/storage/products/a.png')).toBe(true);
+    expect(shouldProxyPath('/overview')).toBe(false);
+    expect(shouldProxyPath('/')).toBe(false);
+
+    const incoming = new Request('https://catalogplus.app/api/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'CF-Connecting-IP': '102.89.12.34',
+      },
+      body: JSON.stringify({ login: 'owner@shop.ug', password: 'secret' }),
+    });
+
+    const upstreamReq = buildUpstreamRequest(incoming, 'https://backend-production-2984.up.railway.app');
+    expect(upstreamReq.url).toBe('https://backend-production-2984.up.railway.app/api/login');
+    expect(upstreamReq.headers.get('x-forwarded-for')).toBe('102.89.12.34');
+    expect(upstreamReq.headers.get('x-real-ip')).toBe('102.89.12.34');
+    expect(upstreamReq.headers.get('x-forwarded-host')).toBe('catalogplus.app');
+    expect(upstreamReq.headers.get('cf-connecting-ip')).toBeNull();
+
+    // Verify full Worker fetch forwards response and tags proxy header
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true, status: 'ok' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const res = await worker.fetch(
+      new Request('https://catalogplus.app/api/health', { method: 'GET' }),
+      { API_UPSTREAM_URL: 'https://backend-production-2984.up.railway.app' }
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-catalogplus-proxy')).toBe('cloudflare-edge');
+    expect(await res.json()).toEqual({ ok: true, status: 'ok' });
+
+    // Upstream failure returns clean JSON 502 instead of Cloudflare HTML error page
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Upstream down'));
+    const errRes = await worker.fetch(
+      new Request('https://catalogplus.app/api/login', { method: 'POST', body: '{}' }),
+      { API_UPSTREAM_URL: 'https://backend-production-2984.up.railway.app' }
+    );
+    expect(errRes.status).toBe(502);
+    const errJson = await errRes.json();
+    expect(errJson.success).toBe(false);
+    expect(errJson.code).toBe('UPSTREAM_UNREACHABLE');
   });
 });

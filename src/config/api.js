@@ -6,9 +6,24 @@
 const envApiUrl = (import.meta.env.VITE_API_URL || import.meta.env.REACT_APP_API_URL || '').trim();
 const isLoopbackUrl = (url) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url);
 
+const isCloudflareHostedOrigin = (loc) => {
+  if (!loc || !loc.hostname) return false;
+  const host = String(loc.hostname).toLowerCase();
+  return (
+    host === 'catalogplus.app' ||
+    host === 'www.catalogplus.app' ||
+    host.endsWith('.catalogplus.app') ||
+    host.endsWith('.workers.dev')
+  );
+};
+
 /**
  * Resolve API endpoints cleanly across Vitest, localhost, LAN IPs, and production builds.
- * Loopback env URLs are ignored on non-loopback LAN clients so phones never call their own localhost.
+ *
+ * On Cloudflare Workers origins (catalogplus.app / *.workers.dev), routes API requests
+ * same-origin through `/api` so our Cloudflare Worker proxies them to Railway over
+ * Cloudflare's dual-stack (IPv4 + IPv6 / HTTP/3) network — avoiding mobile carrier
+ * (MTN / Airtel Uganda) IPv6/NAT64 & `*.up.railway.app` connectivity failures.
  */
 export function resolveApiConfig({
   envUrl = envApiUrl,
@@ -23,6 +38,15 @@ export function resolveApiConfig({
     return {
       apiUrl,
       apiBaseUrl: apiUrl.replace(/\/api\/?$/, ''),
+    };
+  }
+
+  // On Cloudflare production origins, always prefer the same-origin Worker API proxy (`/api`)
+  // so phones on MTN/Airtel mobile data never make direct cross-origin requests to IPv4-only Railway.
+  if (!isDev && isCloudflareHostedOrigin(location)) {
+    return {
+      apiUrl: '/api',
+      apiBaseUrl: '',
     };
   }
 

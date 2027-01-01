@@ -4,9 +4,9 @@
 // strictly managed in IndexedDB for POS sales, adding products, and adding categories only.
 
 const CACHE_PREFIX = 'stockpro-pwa-shell-';
-const DEFAULT_SHELL_CACHE = `${CACHE_PREFIX}v5`;
-const RUNTIME_STATIC_CACHE = 'stockpro-pwa-static-v5';
-const FONT_CACHE = 'stockpro-pwa-fonts-v5';
+const DEFAULT_SHELL_CACHE = `${CACHE_PREFIX}v6`;
+const RUNTIME_STATIC_CACHE = 'stockpro-pwa-static-v6';
+const FONT_CACHE = 'stockpro-pwa-fonts-v6';
 
 const CORE_ASSETS = [
   '/',

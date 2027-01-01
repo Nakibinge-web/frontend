@@ -16,6 +16,9 @@ function pwaPrecacheManifestPlugin() {
       outDir = config.build?.outDir || 'build';
     },
     writeBundle(options, bundle) {
+      if (this.environment?.config?.consumer && this.environment.config.consumer !== 'client') {
+        return;
+      }
       const targetDir = options.dir ? path.resolve(options.dir) : path.resolve(outDir);
       const assets = new Set([
         '/',

@@ -66,6 +66,13 @@ export function resolveMediaUrl(rawUrl, apiBaseUrl = API_BASE_URL) {
             : '';
         const isBrowserOnNonLoopback = Boolean(pageHost) && !LOOPBACK_HOST_RE.test(pageHost);
         const isMixedContent = pageProtocol === 'https:' && parsed.protocol === 'http:';
+        const isRailwayHost = parsed.hostname.toLowerCase().endsWith('.up.railway.app');
+
+        // When using the Cloudflare same-origin API proxy (`base === ''`), rewrite Railway media URLs
+        // to same-origin `/api/media/...` so logos, signatures & product images load on MTN/Airtel mobile data.
+        if (isRailwayHost && !base && isBrowserOnNonLoopback) {
+          return `${normalizedPath}${parsed.search}`;
+        }
 
         if ((isLoopback && isBrowserOnNonLoopback) || isMixedContent) {
           if (base) {
