@@ -2163,7 +2163,7 @@ export default function Dashboard({ user, token, onLogout, onUserUpdate }) {
           {activeTab === 'ai' && <AiTab token={token} data={data} user={user} />}
           {activeTab === 'stock-movements' && <StockMovementsTab token={token} products={data.products} canCreate={hasPermission('stock.view')} />}
           {activeTab === 'users' && (isOwnerOrAdmin || hasPermission('users.view') || hasPermission('roles.view')) && (
-            <UsersTab token={token} user={user} toast={toast}
+            <UsersTab token={token} user={user} toast={toast} onUserUpdate={onUserUpdate}
               canCreate={isOwnerOrAdmin || hasPermission('users.create')}
               canEdit={isOwnerOrAdmin || hasPermission('users.edit')}
               canDelete={isOwnerOrAdmin || hasPermission('users.delete')}

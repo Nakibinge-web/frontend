@@ -6,6 +6,13 @@ import Modal from '../components/ui/Modal';
 import ModuleGuideButtons from '../components/ui/ModuleGuideButtons';
 import styles, { supS } from '../styles/dashboardStyles';
 import { formatDate } from '../utils/dateFormat';
+import {
+  getStrength,
+  MIN_PASSWORD_STRENGTH,
+  STRENGTH_LABEL,
+  STRENGTH_COLOR,
+  isValidUsername,
+} from '../utils/passwordStrength';
 
 
 
@@ -133,15 +140,20 @@ const EyeOffIcon = () => (
 
 import { API_URL } from '../config/api';
 
-function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit = false, canDelete = false, canViewRoles = false }) {
+function UsersTab({ token, user: currentUser, toast, onUserUpdate, canCreate = false, canEdit = false, canDelete = false, canViewRoles = false }) {
   const EMPTY_FORM = {
-    name: '', username: '', email: '', password: '',
+    name: '', username: '', email: '', password: '', password_confirmation: '',
     is_active: true,
     role_ids: [],
     useCustomRole: false,
     customRoleName: '', customRoleDesc: '', customPermIds: [],
     // for editing existing custom role permissions
     editCustomRoleId: null, editCustomPermIds: [],
+  };
+  const EMPTY_PW_FORM = {
+    current_password: '',
+    password: '',
+    password_confirmation: '',
   };
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -153,6 +165,13 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [showChangePwModal, setShowChangePwModal] = useState(false);
+  const [pwForm, setPwForm] = useState(EMPTY_PW_FORM);
+  const [pwError, setPwError] = useState(null);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null); // holds user object pending deletion
@@ -198,6 +217,70 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
     setShowModal(true);
   };
 
+  const openChangePassword = () => {
+    setPwForm(EMPTY_PW_FORM);
+    setPwError(null);
+    setShowCurrentPw(false);
+    setShowNewPw(false);
+    setShowConfirmPw(false);
+    setShowChangePwModal(true);
+  };
+
+  const handleChangeOwnPassword = async (e) => {
+    e.preventDefault();
+    setPwError(null);
+
+    if (!pwForm.current_password) {
+      setPwError('Please enter your current password.');
+      return;
+    }
+    if (!pwForm.password || pwForm.password.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (getStrength(pwForm.password) < MIN_PASSWORD_STRENGTH) {
+      setPwError('New password must be Good or Strong (at least 8 characters and include at least 2 of: uppercase & lowercase letters, numbers, or symbols).');
+      return;
+    }
+    if (pwForm.password !== pwForm.password_confirmation) {
+      setPwError('New passwords do not match.');
+      return;
+    }
+    if (pwForm.password === pwForm.current_password) {
+      setPwError('New password must be different from your current password.');
+      return;
+    }
+
+    setPwSaving(true);
+    try {
+      const res = await fetch(`${API_URL}/users/me/password`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          current_password: pwForm.current_password,
+          password: pwForm.password,
+          password_confirmation: pwForm.password_confirmation,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        const firstFieldError = json?.errors
+          ? Object.values(json.errors).flat().find(Boolean)
+          : null;
+        setPwError(firstFieldError || json?.message || 'Failed to update password.');
+        return;
+      }
+
+      toast.success('Password updated', json?.message || 'Your password has been updated successfully.');
+      setShowChangePwModal(false);
+      setPwForm(EMPTY_PW_FORM);
+    } catch {
+      setPwError('Could not reach the server.');
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
   // Load full user details (including custom role permissions) before opening edit modal
   const openEdit = async (u) => {
     setFormError(null);
@@ -207,7 +290,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
     try {
       const res = await fetch(`${API_URL}/users/${u.id}`, { headers });
       const json = await res.json();
-      const fullUser = res.ok ? json.data : u;
+      const fullUser = res.ok && json?.data ? json.data : u;
 
       // Detect if any of the user's roles is a custom (non-default, tenant-owned) role
       const customRole = (fullUser.roles || []).find(r => r.is_custom);
@@ -216,10 +299,10 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       setEditTarget(fullUser);
       setForm({
         ...EMPTY_FORM,
-        name: fullUser.name,
-        username: fullUser.username || '',
-        email: fullUser.email || '',
-        is_active: fullUser.is_active !== undefined ? fullUser.is_active : true,
+        name: fullUser.name ?? u.name ?? '',
+        username: fullUser.username ?? u.username ?? '',
+        email: fullUser.email ?? u.email ?? '',
+        is_active: fullUser.is_active !== undefined ? fullUser.is_active : (u.is_active !== undefined ? u.is_active : true),
         role_ids: (fullUser.roles || []).map(r => r.id),
         editCustomRoleId: customRole ? customRole.id : null,
         editCustomPermIds,
@@ -266,22 +349,32 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       return;
     }
 
-    if (cleanUsername && cleanUsername.length < 3) {
-      setFormError('Username must be at least 3 characters');
+    if (cleanUsername && (cleanUsername.length < 3 || cleanUsername.length > 30)) {
+      setFormError('Username must be between 3 and 30 characters.');
       return;
     }
 
-    if (cleanUsername && !/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
-      setFormError('Username can only contain letters, numbers, dashes, underscores, and dots.');
+    if (cleanUsername && !isValidUsername(cleanUsername)) {
+      setFormError('Username cannot contain spaces. Letters, numbers, and special characters are allowed.');
       return;
     }
+
+    const isEditingSelf = !!editTarget && editTarget.id === currentUser.id;
 
     if (!editTarget && !form.password) {
       setFormError('Password is required for new users');
       return;
     }
-    if (!editTarget && form.password && form.password.length < 8) {
+    if (form.password && form.password.length < 8) {
       setFormError('Password must be at least 8 characters');
+      return;
+    }
+    if (form.password && getStrength(form.password) < MIN_PASSWORD_STRENGTH) {
+      setFormError('Password must be Good or Strong (at least 8 characters and include at least 2 of: uppercase & lowercase letters, numbers, or symbols).');
+      return;
+    }
+    if (isEditingSelf && form.password && form.password !== form.password_confirmation) {
+      setFormError('New passwords do not match.');
       return;
     }
 
@@ -357,8 +450,8 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             name: form.name.trim(),
             username: cleanUsername || null,
             email: cleanEmail || null,
-            is_active: form.is_active,
-            role_ids: form.role_ids,
+            is_active: isEditingSelf ? true : form.is_active,
+            ...(isEditingSelf ? {} : { role_ids: form.role_ids }),
             ...(form.password ? { password: form.password } : {})
           }
         : {
@@ -389,10 +482,23 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
 
       if (isEdit) {
         setUsers(prev => prev.map(u => u.id === editTarget.id ? json.data : u));
+        if (isEditingSelf && onUserUpdate) {
+          const updatedSelf = {
+            ...currentUser,
+            name: json.data.name,
+            username: json.data.username,
+            email: json.data.email,
+          };
+          try { localStorage.setItem('user', JSON.stringify(updatedSelf)); } catch { /* ignore */ }
+          onUserUpdate(updatedSelf);
+        }
       } else {
         setUsers(prev => [...prev, json.data]);
       }
-      toast.success(isEdit ? 'User updated' : 'User added', `"${json.data.name}" has been ${isEdit ? 'updated' : 'added'}.`);
+      toast.success(
+        isEdit ? (isEditingSelf && form.password ? 'Account & password updated' : 'User updated') : 'User added',
+        `"${json.data.name}" has been ${isEdit ? 'updated' : 'added'}.`
+      );
       setShowModal(false);
     } catch { setFormError('Could not reach the server.'); }
     finally { setSaving(false); }
@@ -445,9 +551,14 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
 
   const filtered = users.filter(u =>
     u.name?.toLowerCase().includes(search.toLowerCase()) ||
-    u.email?.toLowerCase().includes(search.toLowerCase())
+    u.email?.toLowerCase().includes(search.toLowerCase()) ||
+    u.username?.toLowerCase().includes(search.toLowerCase())
   );
   const { paged: pagedUsers, page: uPage, setPage: setUPage, totalPages: uTotalPages, total: uTotal, pageSize: uPageSize } = usePagination(filtered);
+
+  const isEditingSelf = !!editTarget && editTarget.id === currentUser.id;
+  const formPasswordStrength = getStrength(form.password);
+  const changePwStrength = getStrength(pwForm.password);
 
   const roleColors = { owner: '#7c3aed', admin: '#2563eb', manager: '#0891b2', cashier: '#16a34a' };
   const getRoleColor = (name) => roleColors[name] || '#64748b';
@@ -457,7 +568,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
       <div className="section-hero" style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)',
         borderRadius: 0, padding: '28px 32px', marginBottom: 28,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16,
         boxShadow: '0 4px 24px rgba(15,23,42,0.14)',
       }}>
         <div>
@@ -466,10 +577,27 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>Manage team members and their access roles</p>
           <ModuleGuideButtons moduleId="users" variant="light" />
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           {users.length > 0 && (
             <input data-testid="users-search-input" style={{ padding: '9px 14px', borderRadius: 0, border: '1px solid #334155', background: '#1e293b', color: '#f1f5f9', fontSize: 13, outline: 'none', width: 220 }}
               placeholder="Search users…" value={search} onChange={e => setSearch(e.target.value)} />
+          )}
+          {isOwner && (
+            <button
+              type="button"
+              data-testid="owner-change-password-btn"
+              onClick={openChangePassword}
+              style={{
+                padding: '9px 16px', borderRadius: 0, border: '1px solid #cbd5e1',
+                background: '#ffffff', color: '#0B1F3A', cursor: 'pointer',
+                fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 8,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = '#800020'; e.currentTarget.style.color = '#ffffff'; e.currentTarget.style.borderColor = '#800020'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#0B1F3A'; e.currentTarget.style.borderColor = '#cbd5e1'; }}
+            >
+              <i className="fa-solid fa-key" aria-hidden="true" />
+              <span>Change My Password</span>
+            </button>
           )}
           {canCreate && (
             <button onClick={openAdd} style={{ padding: '9px 20px', borderRadius: 0, border: 'none', background: '#4f46e5', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600 }}
@@ -497,7 +625,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid #f1f5f9' }}>
-                  {['User', 'Username', 'Email', 'Status', 'Roles', 'Joined', ...(canEdit || canDelete ? ['Actions'] : [])].map(h => (
+                  {['User', 'Username', 'Email', 'Status', 'Roles', 'Joined', ...(canEdit || canDelete || isOwner ? ['Actions'] : [])].map(h => (
                     <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</th>
                   ))}
                 </tr>
@@ -525,7 +653,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                     </td>
                     {/* Username */}
                     <td style={{ padding: '14px 14px', color: '#475569', fontSize: 13, fontFamily: 'monospace' }}>
-                      {u.username ? `@${u.username}` : <span style={{ color: '#cbd5e1' }}>—</span>}
+                      {u.username ? (u.username.startsWith('@') ? u.username : `@${u.username}`) : <span style={{ color: '#cbd5e1' }}>—</span>}
                     </td>
                     {/* Email */}
                     <td style={{ padding: '14px 14px', color: '#475569', fontSize: 14 }}>
@@ -563,9 +691,24 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                       {u.created_at ? formatDate(u.created_at) : '—'}
                     </td>
                     {/* Actions */}
-                    {(canEdit || canDelete) && (
+                    {(canEdit || canDelete || isOwner) && (
                       <td style={{ padding: '14px 14px' }}>
-                        <div style={{ display: 'flex', gap: 8 }}>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {isOwner && u.id === currentUser.id && (
+                            <button
+                              type="button"
+                              data-testid="owner-row-change-password-btn"
+                              onClick={openChangePassword}
+                              style={{
+                                padding: '5px 12px', borderRadius: 0, border: '1px solid #800020',
+                                background: '#fdf2f4', color: '#800020', cursor: 'pointer', fontSize: 13, fontWeight: 600,
+                                display: 'inline-flex', alignItems: 'center', gap: 6,
+                              }}
+                            >
+                              <i className="fa-solid fa-key" aria-hidden="true" />
+                              <span>Change Password</span>
+                            </button>
+                          )}
                           {canEdit && (
                             <button onClick={() => openEdit(u)} style={{
                               padding: '5px 12px', borderRadius: 6, border: '1px solid #3b82f6',
@@ -786,11 +929,152 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
         )}
       </Modal>
 
+      {/* Owner Change My Password Modal */}
+      <Modal
+        isOpen={showChangePwModal}
+        onClose={() => setShowChangePwModal(false)}
+        title="Change My Password"
+        size="md"
+      >
+        <form onSubmit={handleChangeOwnPassword} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+            Update your owner account password. Your new password must be rated <strong>Good</strong> or <strong>Strong</strong> (at least 8 characters with at least 2 of: uppercase &amp; lowercase letters, numbers, or symbols).
+          </p>
+
+          {/* Current Password */}
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <label htmlFor="owner-current-password" style={supS.label}>
+              Current Password <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                id="owner-current-password"
+                style={{ ...supS.input, borderRadius: 0, paddingRight: 44 }}
+                type={showCurrentPw ? 'text' : 'password'}
+                placeholder="Enter your current password"
+                value={pwForm.current_password}
+                onChange={e => setPwForm(f => ({ ...f, current_password: e.target.value }))}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw(v => !v)}
+                aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  background: 'none', border: 'none', cursor: 'pointer', color: '#64748b',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 6,
+                }}
+              >
+                {showCurrentPw ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+          </div>
+
+          {/* New Password */}
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <label htmlFor="owner-new-password" style={supS.label}>
+              New Password <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                id="owner-new-password"
+                style={{ ...supS.input, borderRadius: 0, paddingRight: 44 }}
+                type={showNewPw ? 'text' : 'password'}
+                placeholder="Enter a new password (min. 8 characters)"
+                value={pwForm.password}
+                onChange={e => setPwForm(f => ({ ...f, password: e.target.value }))}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPw(v => !v)}
+                aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  background: 'none', border: 'none', cursor: 'pointer', color: '#64748b',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 6,
+                }}
+              >
+                {showNewPw ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+            {pwForm.password && (
+              <div className="strength-wrap" style={{ marginTop: 6 }}>
+                <div className="strength-bars">
+                  {[1, 2, 3, 4].map(i => (
+                    <div
+                      key={i}
+                      className="strength-bar"
+                      style={{ backgroundColor: i <= changePwStrength ? STRENGTH_COLOR[changePwStrength] : undefined }}
+                    />
+                  ))}
+                </div>
+                <span className="strength-label" style={{ color: STRENGTH_COLOR[changePwStrength] }}>
+                  {STRENGTH_LABEL[changePwStrength]} password
+                  {changePwStrength < MIN_PASSWORD_STRENGTH
+                    ? ' — must be Good or Strong (8+ chars with at least 2 of: upper & lowercase, numbers, symbols)'
+                    : ''}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Confirm New Password */}
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <label htmlFor="owner-confirm-password" style={supS.label}>
+              Confirm New Password <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <input
+                id="owner-confirm-password"
+                style={{ ...supS.input, borderRadius: 0, paddingRight: 44 }}
+                type={showConfirmPw ? 'text' : 'password'}
+                placeholder="Re-enter your new password"
+                value={pwForm.password_confirmation}
+                onChange={e => setPwForm(f => ({ ...f, password_confirmation: e.target.value }))}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPw(v => !v)}
+                aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  background: 'none', border: 'none', cursor: 'pointer', color: '#64748b',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 6,
+                }}
+              >
+                {showConfirmPw ? <EyeOffIcon /> : <EyeIcon />}
+              </button>
+            </div>
+          </div>
+
+          {pwError && (
+            <div role="alert" style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 0, color: '#b91c1c', fontSize: 13 }}>
+              {pwError}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 12, paddingTop: 8, borderTop: '1px solid #f1f5f9', marginTop: 4 }}>
+            <Button type="button" variant="secondary" onClick={() => setShowChangePwModal(false)} style={{ flex: 1, borderRadius: 0 }}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={pwSaving} style={{ flex: 1, borderRadius: 0 }}>
+              {pwSaving ? 'Updating…' : 'Update Password'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Add / Edit Modal */}
       <Modal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
-        title={editTarget ? 'Edit User' : 'Add New User'}
+        title={isEditingSelf ? 'Edit My Account' : editTarget ? 'Edit User' : 'Add New User'}
         size="lg"
       >
         {loadingUserDetail ? (
@@ -804,19 +1088,19 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <label style={supS.label}>
-                  Staff Full Name <span style={{ color: '#ef4444' }}>*</span>
+                  {isEditingSelf ? 'Full Name' : 'Staff Full Name'} <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input style={supS.input} placeholder="e.g., John Mukasa" value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <label style={supS.label}>
-                  Staff Username {form.email?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no email)</span>}
+                  {isEditingSelf ? 'Username' : 'Staff Username'} {form.email?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no email)</span>}
                 </label>
-                <input style={supS.input} placeholder="e.g., jmukasa" value={form.username}
+                <input style={supS.input} placeholder="e.g., jmukasa, john256, or john_#1" value={form.username}
                   onChange={e => setForm(f => ({ ...f, username: e.target.value }))} />
                 <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                  Staff can use this username to log in without an email.
+                  Letters, numbers, and special characters are allowed (3–30 chars, no spaces). Once used, a username cannot be reused.
                 </span>
               </div>
             </div>
@@ -825,12 +1109,12 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <label style={supS.label}>
-                  Staff Email Address {form.username?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no username)</span>}
+                  {isEditingSelf ? 'Email Address' : 'Staff Email Address'} {form.username?.trim() ? <span style={{ fontSize: 11, fontWeight: 400, color: '#64748b' }}>(Optional)</span> : <span style={{ color: '#ef4444' }}>* (Required if no username)</span>}
                 </label>
                 <input style={supS.input} type="email" placeholder="staff@zziwa.com (leave blank if none)" value={form.email}
                   onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
                 <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                  Optional if a staff username is provided above.
+                  Optional if a username is provided above.
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -850,9 +1134,13 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                   </button>
                   <button
                     type="button"
-                    onClick={() => setForm(f => ({ ...f, is_active: false }))}
+                    disabled={isEditingSelf}
+                    title={isEditingSelf ? 'You cannot disable your own account' : undefined}
+                    onClick={() => { if (!isEditingSelf) setForm(f => ({ ...f, is_active: false })); }}
                     style={{
-                      flex: 1, padding: '8px 0', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                      flex: 1, padding: '8px 0', borderRadius: 8, fontSize: 13, fontWeight: 600,
+                      cursor: isEditingSelf ? 'not-allowed' : 'pointer',
+                      opacity: isEditingSelf ? 0.45 : 1,
                       border: `1.5px solid ${!form.is_active ? '#dc2626' : '#cbd5e1'}`,
                       background: !form.is_active ? '#fee2e2' : '#fff',
                       color: !form.is_active ? '#991b1b' : '#64748b',
@@ -897,7 +1185,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                 <input
                   style={{ ...supS.input, paddingRight: 44 }}
                   type={showPassword ? 'text' : 'password'}
-                  placeholder={editTarget ? '••••••••' : 'Minimum 8 characters with uppercase, lowercase & number'}
+                  placeholder={editTarget ? '••••••••' : 'Min. 8 chars (Good or Strong password)'}
                   value={form.password}
                   onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                   required={!editTarget}
@@ -930,12 +1218,48 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
                   {showPassword ? <EyeOffIcon /> : <EyeIcon />}
                 </button>
               </div>
+              {form.password && (
+                <div className="strength-wrap" style={{ marginTop: 6 }}>
+                  <div className="strength-bars">
+                    {[1, 2, 3, 4].map(i => (
+                      <div
+                        key={i}
+                        className="strength-bar"
+                        style={{ backgroundColor: i <= formPasswordStrength ? STRENGTH_COLOR[formPasswordStrength] : undefined }}
+                      />
+                    ))}
+                  </div>
+                  <span className="strength-label" style={{ color: STRENGTH_COLOR[formPasswordStrength] }}>
+                    {STRENGTH_LABEL[formPasswordStrength]} password
+                    {formPasswordStrength < MIN_PASSWORD_STRENGTH
+                      ? ' — must be Good or Strong (8+ chars with at least 2 of: upper & lowercase, numbers, symbols)'
+                      : ''}
+                  </span>
+                </div>
+              )}
               <span style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
                 {showPassword
-                  ? 'Password is visible so you can note it down or verify it for the staff member.'
+                  ? 'Password is visible so you can note it down or verify it.'
                   : 'Click the eye icon to verify or reveal the password.'}
               </span>
             </div>
+
+            {isEditingSelf && form.password && (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <label htmlFor="edit-self-confirm-password" style={supS.label}>
+                  Confirm New Password <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  id="edit-self-confirm-password"
+                  style={supS.input}
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Re-enter your new password"
+                  value={form.password_confirmation}
+                  onChange={e => setForm(f => ({ ...f, password_confirmation: e.target.value }))}
+                  required
+                />
+              </div>
+            )}
 
             {/* Role Mode Toggle — only shown when adding a new user (owners only can create custom roles) */}
             {!editTarget && isOwner && (
@@ -970,7 +1294,7 @@ function UsersTab({ token, user: currentUser, toast, canCreate = false, canEdit 
             )}
 
             {/* ── PREDEFINED ROLE PICKER ── */}
-            {(!form.useCustomRole || editTarget) && !(editTarget && form.editCustomRoleId) && (<div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {(!form.useCustomRole || editTarget) && !(editTarget && form.editCustomRoleId) && !isEditingSelf && (<div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <label style={supS.label}>Assign User Roles (Required)</label>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

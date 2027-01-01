@@ -11,20 +11,15 @@ import {
 import PwaInstallControl from '../components/pwa/PwaInstallControl';
 import { DEFAULT_APP_LOGO } from '../utils/branding';
 import { markNetworkReachable } from '../utils/networkStatus';
+import {
+  getStrength,
+  MIN_REGISTRATION_PASSWORD_STRENGTH,
+  STRENGTH_LABEL,
+  STRENGTH_COLOR,
+  isValidUsername,
+} from '../utils/passwordStrength';
 
-/* ── Password strength evaluation ── */
-function getStrength(pwd) {
-  if (!pwd) return 0;
-  let s = 0;
-  if (pwd.length >= 8) s++;
-  if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) s++;
-  if (/[0-9]/.test(pwd)) s++;
-  if (/[^A-Za-z0-9]/.test(pwd)) s++;
-  return s;
-}
-
-const STRENGTH_LABEL = ['', 'Weak', 'Fair', 'Good', 'Strong'];
-const STRENGTH_COLOR = ['', '#ef4444', '#f59e0b', '#10b981', '#059669'];
+export { getStrength, MIN_REGISTRATION_PASSWORD_STRENGTH };
 
 /* ── SVG icons ── */
 const EyeIcon = () => (
@@ -88,6 +83,9 @@ function PasswordField({ name, label, placeholder, value, onChange, showStrength
           </div>
           <span className="strength-label" style={{ color: STRENGTH_COLOR[strength] }}>
             {STRENGTH_LABEL[strength]} password
+            {strength < MIN_REGISTRATION_PASSWORD_STRENGTH
+              ? ' — must be Good or Strong (8+ chars with at least 2 of: upper & lowercase, numbers, symbols)'
+              : ''}
           </span>
         </div>
       )}
@@ -209,11 +207,6 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
         setLoading(false);
         return;
       }
-      if (loginIdentifier.includes('@') && !emailRegex.test(loginIdentifier)) {
-        setError('Please enter a valid email address');
-        setLoading(false);
-        return;
-      }
     } else {
       if (!form.name.trim()) {
         setError('Full name is required');
@@ -230,13 +223,23 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
         setLoading(false);
         return;
       }
+      if (getStrength(form.password) < MIN_REGISTRATION_PASSWORD_STRENGTH) {
+        setError('Password must be Good or Strong (at least 8 characters and include at least 2 of: uppercase & lowercase letters, numbers, or symbols)');
+        setLoading(false);
+        return;
+      }
       if (form.password !== form.password_confirmation) {
         setError('Passwords do not match');
         setLoading(false);
         return;
       }
-      if (!trimmedUsername || trimmedUsername.length < 3 || trimmedUsername.length > 30 || !/^[a-zA-Z0-9_]+$/.test(trimmedUsername)) {
-        setError('Username must be 3-30 characters (letters, numbers, underscores)');
+      if (!trimmedUsername || trimmedUsername.length < 3 || trimmedUsername.length > 30) {
+        setError('Username must be 3-30 characters');
+        setLoading(false);
+        return;
+      }
+      if (!isValidUsername(trimmedUsername)) {
+        setError('Username cannot contain spaces. Letters, numbers, and special characters are allowed');
         setLoading(false);
         return;
       }
@@ -1077,13 +1080,12 @@ export default function AuthPage({ initialMode, onAuthSuccess, onLogout }) {
                         className="field-input"
                         name="username"
                         type="text"
-                        placeholder="e.g. john_doe (3-30 chars, letters/numbers/underscores)"
+                        placeholder="e.g. john, john256, or john_#1 (3-30 chars, no spaces)"
                         value={form.username}
                         onChange={handle}
                         required
                         minLength={3}
                         maxLength={30}
-                        pattern="^[a-zA-Z0-9_]+$"
                       />
                     </div>
 
