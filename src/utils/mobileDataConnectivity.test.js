@@ -1,4 +1,7 @@
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -409,5 +412,20 @@ describe('Mobile Data (Airtel/Cellular) & Wi-Fi Connectivity Resilience', () => 
     const errJson = await errRes.json();
     expect(errJson.success).toBe(false);
     expect(errJson.code).toBe('UPSTREAM_UNREACHABLE');
+  });
+
+  test('Service Worker avoids Safari redirected-response crash by stripping response.redirected and never precaching /index.html', () => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const swText = fs.readFileSync(path.resolve(dir, '../../public/service-worker.js'), 'utf8');
+    const viteCfgText = fs.readFileSync(path.resolve(dir, '../../vite.config.js'), 'utf8');
+    const swRegText = fs.readFileSync(path.resolve(dir, '../serviceWorkerRegistration.js'), 'utf8');
+
+    // Never precache /index.html (Cloudflare Static Assets 307-redirects /index.html -> /, breaking iOS Safari SW)
+    expect(swText).not.toMatch(/['"]\/index\.html['"],/);
+    expect(swText).toContain('async function cleanResponse(');
+    expect(swText).toContain('if (!response.redirected) return response;');
+    expect(swText).toContain("redirect: 'follow'");
+    expect(viteCfgText).not.toMatch(/['"]\/index\.html['"],/);
+    expect(swRegText).toContain("updateViaCache: 'none'");
   });
 });

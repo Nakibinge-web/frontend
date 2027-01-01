@@ -15,14 +15,16 @@ export function register(config = {}) {
     const swUrl = `${base}/service-worker.js`;
 
     navigator.serviceWorker
-      .register(swUrl, { scope: '/' })
+      .register(swUrl, { scope: '/', updateViaCache: 'none' })
       .then((registration) => {
-        // Trigger periodic update checks when user returns to the app
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
+        // Trigger update checks whenever the user returns to the app (including iOS standalone pageshow)
+        const triggerUpdateCheck = () => {
+          if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
             registration.update().catch(() => {});
           }
-        });
+        };
+        document.addEventListener('visibilitychange', triggerUpdateCheck);
+        window.addEventListener('pageshow', triggerUpdateCheck);
 
         registration.onupdatefound = () => {
           const installingWorker = registration.installing;

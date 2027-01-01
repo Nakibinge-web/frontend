@@ -119,11 +119,12 @@ async function probeOnce(url, timeoutMs) {
       }, timeoutMs);
     }
 
-    // Simple CORS GET request (no custom headers -> avoids extra OPTIONS preflight on mobile data)
+    // Simple GET request (no custom headers -> avoids extra OPTIONS preflight on mobile data)
     const res = await fetch(url, {
       method: 'GET',
       cache: 'no-store',
-      credentials: 'omit',
+      credentials: 'same-origin',
+      redirect: 'follow',
       ...(controller ? { signal: controller.signal } : {}),
     });
 
@@ -155,7 +156,7 @@ async function probeOnce(url, timeoutMs) {
 export async function verifyConnectivity({
   apiUrl = API_URL,
   timeoutMs = PROBE_TIMEOUT_MS,
-  retries = 1,
+  retries = 2,
   retryDelayMs = RETRY_DELAY_MS,
 } = {}) {
   if (inFlightProbe) {

@@ -22,7 +22,6 @@ function pwaPrecacheManifestPlugin() {
       const targetDir = options.dir ? path.resolve(options.dir) : path.resolve(outDir);
       const assets = new Set([
         '/',
-        '/index.html',
         '/manifest.json',
         '/favicon.ico',
         '/icons/icon-192.png',
@@ -36,9 +35,9 @@ function pwaPrecacheManifestPlugin() {
 
       Object.keys(bundle || {}).forEach((fileName) => {
         if (fileName.endsWith('.map')) return;
-        if (fileName === 'service-worker.js' || fileName === 'precache-manifest.json') return;
+        if (fileName === 'index.html' || fileName === 'service-worker.js' || fileName === 'precache-manifest.json') return;
         // Precache core app shell code, stylesheets, fonts, and SVGs; large marketing photos are cached on demand
-        if (/\.(html|js|mjs|css|svg|ico|woff2?|ttf)$/i.test(fileName)) {
+        if (/\.(js|mjs|css|svg|ico|woff2?|ttf)$/i.test(fileName)) {
           assets.add(`/${fileName.replace(/^\/+/, '')}`);
         }
       });

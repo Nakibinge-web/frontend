@@ -61,7 +61,7 @@ export function detectDevicePlatform() {
   return { isIos, isAndroid, isDesktop };
 }
 
-const OFFLINE_RECHECK_INTERVAL_MS = 20000;
+const OFFLINE_RECHECK_BACKOFF_MS = [3000, 6000, 15000];
 
 /**
  * Tracks live connectivity across Wi-Fi and mobile data (Airtel, MTN, etc.).
@@ -124,6 +124,7 @@ export function useOnlineStatus({
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('focus', handleResumeCheck);
+    window.addEventListener('pageshow', handleResumeCheck);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleResumeCheck);
     }
@@ -139,22 +140,31 @@ export function useOnlineStatus({
     // If the browser booted with `navigator.onLine === false` (frequent on Android/iOS cellular bundles),
     // verify real reachability immediately instead of trapping the user in Offline Mode.
     if (enableAutoProbe && !getEffectiveOnline()) {
-      verifyConnectivity({ retries: 1, ...(probeOptions || {}) }).then((reachable) => {
+      verifyConnectivity({ retries: 2, ...(probeOptions || {}) }).then((reachable) => {
         setIsOnline(reachable);
       });
     }
 
-    // While flagged offline on a visible tab, periodically re-check in case cellular data returned
-    // without the OS firing a browser `online` event.
-    let intervalId = null;
-    if (enableAutoProbe) {
-      intervalId = setInterval(() => {
-        if (isOnlineRef.current) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        verifyConnectivity({ retries: 0, ...(probeOptions || {}) }).then((reachable) => {
+    // While flagged offline on a visible screen (e.g. iPhone user just toggled Mobile Data ON),
+    // re-check quickly (3s -> 6s -> 15s) so recovery happens automatically without waiting for OS `online` event.
+    let recheckTimer = null;
+    let recheckStep = 0;
+    const scheduleNextOfflineCheck = () => {
+      if (!enableAutoProbe) return;
+      const delay = OFFLINE_RECHECK_BACKOFF_MS[Math.min(recheckStep, OFFLINE_RECHECK_BACKOFF_MS.length - 1)];
+      recheckTimer = setTimeout(async () => {
+        if (!isOnlineRef.current && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+          const reachable = await verifyConnectivity({ retries: 0, ...(probeOptions || {}) });
           setIsOnline(reachable);
-        });
-      }, OFFLINE_RECHECK_INTERVAL_MS);
+          recheckStep = reachable ? 0 : recheckStep + 1;
+        } else {
+          recheckStep = 0;
+        }
+        scheduleNextOfflineCheck();
+      }, delay);
+    };
+    if (enableAutoProbe) {
+      scheduleNextOfflineCheck();
     }
 
     return () => {
@@ -162,13 +172,14 @@ export function useOnlineStatus({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('focus', handleResumeCheck);
+      window.removeEventListener('pageshow', handleResumeCheck);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleResumeCheck);
       }
       if (connection && typeof connection.removeEventListener === 'function') {
         connection.removeEventListener('change', handleConnectionChange);
       }
-      if (intervalId) clearInterval(intervalId);
+      if (recheckTimer) clearTimeout(recheckTimer);
     };
   }, [enableAutoProbe, probeOptions]);
 
