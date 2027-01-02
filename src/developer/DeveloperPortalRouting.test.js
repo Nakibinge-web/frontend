@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -300,15 +303,27 @@ describe('Developer Portal strict role+permission & no-URL access', () => {
     const optionLabels = Array.from(planSelect.querySelectorAll('option')).map((o) => o.textContent);
     expect(optionLabels).toEqual(['All Plans', 'Free', 'Business', 'Business Plus', 'Business Max']);
 
-    // Flat corners on tenant search, filters, status, plan, and remaining days columns
-    expectFlatCorners(screen.getByTestId('dev-tenants-search'));
-    expectFlatCorners(screen.getByTestId('dev-tenants-status-filter'));
-    expectFlatCorners(planSelect);
-    expectFlatCorners(screen.getByTestId('dev-tenants-date-from'));
-    expectFlatCorners(screen.getByTestId('dev-tenants-date-to'));
+    // Flat corners and crisp navy blue text on white background for tenant search & filters
+    const tenantFilterControls = [
+      screen.getByTestId('dev-tenants-search'),
+      screen.getByTestId('dev-tenants-status-filter'),
+      planSelect,
+      screen.getByTestId('dev-tenants-date-from'),
+      screen.getByTestId('dev-tenants-date-to'),
+    ];
+    tenantFilterControls.forEach((el) => {
+      expectFlatCorners(el);
+      expect(el.style.color).toBe('rgb(11, 31, 58)');
+      expect(el.style.backgroundColor).toBe('rgb(255, 255, 255)');
+    });
     expectFlatCorners(screen.getByTestId('dev-tenant-status-1'));
     expectFlatCorners(screen.getByTestId('dev-tenant-plan-1'));
     expectFlatCorners(screen.getByTestId('dev-tenant-days-1'));
+
+    const currentDir = path.dirname(fileURLToPath(import.meta.url));
+    const cssText = fs.readFileSync(path.resolve(currentDir, '../index.css'), 'utf8');
+    expect(cssText).toContain('html[data-theme="dark"] .dev-portal-shell select');
+    expect(cssText).toMatch(/\.dev-filter-toolbar select[\s\S]*?color:\s*#0B1F3A\s*!important;/);
     tenantsView.unmount();
 
     // Flat corners on Telemetry & Activity search and filters

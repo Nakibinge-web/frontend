@@ -271,20 +271,24 @@ export default function DeveloperTenants({ user, token, onNotify }) {
       </div>
 
       {/* Filter Toolbar */}
-      <div style={{
-        backgroundColor: '#ffffff',
-        borderRadius: 0,
-        border: '1px solid #e2e8f0',
-        padding: '16px',
-        display: 'flex',
-        flexWrap: 'wrap',
-        gap: '12px',
-        alignItems: 'center',
-      }}>
+      <div
+        className="dev-filter-toolbar"
+        style={{
+          backgroundColor: '#ffffff',
+          borderRadius: 0,
+          border: '1px solid #e2e8f0',
+          padding: '16px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '12px',
+          alignItems: 'center',
+        }}
+      >
         {/* Search */}
         <div style={{ flex: '1 1 240px', minWidth: '200px' }}>
           <input
             type="text"
+            className="dev-filter-control"
             data-testid="dev-tenants-search"
             placeholder="Search by name, email, or TIN..."
             value={search}
@@ -296,6 +300,8 @@ export default function DeveloperTenants({ user, token, onNotify }) {
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
               boxSizing: 'border-box',
+              backgroundColor: '#ffffff',
+              color: '#0B1F3A',
             }}
           />
         </div>
@@ -304,6 +310,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         <div style={{ width: '150px' }}>
           <select
             aria-label="Filter by status"
+            className="dev-filter-control"
             data-testid="dev-tenants-status-filter"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
@@ -313,7 +320,8 @@ export default function DeveloperTenants({ user, token, onNotify }) {
               borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
-              backgroundColor: '#fff',
+              backgroundColor: '#ffffff',
+              color: '#0B1F3A',
             }}
           >
             <option value="">All Statuses</option>
@@ -327,6 +335,7 @@ export default function DeveloperTenants({ user, token, onNotify }) {
         <div style={{ width: '165px' }}>
           <select
             aria-label="Filter by plan"
+            className="dev-filter-control"
             data-testid="dev-tenants-plan-filter"
             value={planFilter}
             onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
@@ -336,7 +345,8 @@ export default function DeveloperTenants({ user, token, onNotify }) {
               borderRadius: 0,
               border: '1px solid #cbd5e1',
               fontSize: '13.5px',
-              backgroundColor: '#fff',
+              backgroundColor: '#ffffff',
+              color: '#0B1F3A',
             }}
           >
             <option value="">All Plans</option>
@@ -348,25 +358,41 @@ export default function DeveloperTenants({ user, token, onNotify }) {
 
         {/* Date From */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '12px', color: '#64748b' }}>From:</span>
+          <span style={{ fontSize: '12px', color: '#0B1F3A', fontWeight: 500 }}>From:</span>
           <input
             type="date"
+            className="dev-filter-control"
             data-testid="dev-tenants-date-from"
             value={dateFrom}
             onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
-            style={{ padding: '7px 8px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+            style={{
+              padding: '7px 8px',
+              borderRadius: 0,
+              border: '1px solid #cbd5e1',
+              fontSize: '12.5px',
+              backgroundColor: '#ffffff',
+              color: '#0B1F3A',
+            }}
           />
         </div>
 
         {/* Date To */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '12px', color: '#64748b' }}>To:</span>
+          <span style={{ fontSize: '12px', color: '#0B1F3A', fontWeight: 500 }}>To:</span>
           <input
             type="date"
+            className="dev-filter-control"
             data-testid="dev-tenants-date-to"
             value={dateTo}
             onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
-            style={{ padding: '7px 8px', borderRadius: 0, border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+            style={{
+              padding: '7px 8px',
+              borderRadius: 0,
+              border: '1px solid #cbd5e1',
+              fontSize: '12.5px',
+              backgroundColor: '#ffffff',
+              color: '#0B1F3A',
+            }}
           />
         </div>
 

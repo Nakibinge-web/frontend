@@ -7565,3 +7565,42 @@ html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-opti
 html[data-theme="dark"] .modal-responsive .user-role-option-card .user-role-option-check {
   color: #ffffff !important;
 }
+
+/* Developer Portal: keep all search/filter controls crisp Navy Blue text (#0B1F3A) on white in light & dark mode */
+.dev-portal-shell,
+html[data-theme="dark"] .dev-portal-shell {
+  color-scheme: light !important;
+}
+
+.dev-portal-shell input,
+.dev-portal-shell select,
+.dev-portal-shell textarea,
+.dev-filter-toolbar input,
+.dev-filter-toolbar select,
+html[data-theme="dark"] .dev-portal-shell input,
+html[data-theme="dark"] .dev-portal-shell select,
+html[data-theme="dark"] .dev-portal-shell textarea,
+html[data-theme="dark"] .dev-filter-toolbar input,
+html[data-theme="dark"] .dev-filter-toolbar select {
+  background-color: #ffffff !important;
+  color: #0B1F3A !important;
+  color-scheme: light !important;
+}
+
+.dev-portal-shell select option,
+.dev-filter-toolbar select option,
+html[data-theme="dark"] .dev-portal-shell select option,
+html[data-theme="dark"] .dev-filter-toolbar select option {
+  background-color: #ffffff !important;
+  color: #0B1F3A !important;
+}
+
+.dev-portal-shell input::placeholder,
+.dev-portal-shell textarea::placeholder,
+.dev-filter-toolbar input::placeholder,
+html[data-theme="dark"] .dev-portal-shell input::placeholder,
+html[data-theme="dark"] .dev-portal-shell textarea::placeholder,
+html[data-theme="dark"] .dev-filter-toolbar input::placeholder {
+  color: #0B1F3A !important;
+  opacity: 0.72;
+}
